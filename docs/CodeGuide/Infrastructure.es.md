@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Tres ficheros directamente bajo `Infrastructure/` (los dos manejadores de excepciones y `StartupSecurity`). Lo que cuelga de `Infrastructure/Persistence/` se explica aparte, en [Persistence.es.md](./Persistence.es.md).
+Cuatro ficheros directamente bajo `Infrastructure/` (los dos manejadores de excepciones, `SpanishProblemDetails` y `StartupSecurity`). Lo que cuelga de `Infrastructure/Persistence/` se explica aparte, en [Persistence.es.md](./Persistence.es.md).
 
 ---
 
@@ -72,6 +72,39 @@ Mismo patrón que el anterior, con dos diferencias importantes:
 - **La comprobación es doble**: `exception is not DbUpdateException dbUpdateException` usa el patrón de **asignación por patrón** de C# — si la comprobación de tipo pasa, el resultado queda disponible como la variable `dbUpdateException` (tipada ya como `DbUpdateException`, sin necesidad de un cast aparte) para usarla en el resto del método. El `||` encadena una segunda condición: aunque sí sea un `DbUpdateException`, **solo** se reclama si además `IsConstraintViolation()` (ver `DbUpdateExceptionExtensions.cs` más abajo) devuelve `true`. Esto es deliberado: EF Core lanza `DbUpdateException` para **cualquier** fallo al guardar, no solo por una restricción violada — por ejemplo, un bloqueo temporal de SQLite bajo escrituras concurrentes también es un `DbUpdateException`, pero **no** es un conflicto de datos; si se tratara igual, un error transitorio de infraestructura se le reportaría al cliente como "esto ya existe", que sería mentira.
 - Si no es una violación de restricción genuina, este manejador devuelve `false` igualmente — la excepción sigue sin reclamar, y como no hay un tercer manejador registrado, acaba siendo un `500` real (correcto: un bloqueo transitorio de base de datos es un fallo del servidor, no un error del cliente).
 - El mensaje de `Detail` aquí es genérico (no reutiliza `exception.Message`, al contrario que el manejador anterior) porque el mensaje real de una `DbUpdateException`/`SqliteException` suele incluir detalles técnicos de SQL poco útiles para quien consume la API.
+
+---
+
+## `SpanishProblemDetails.cs`
+
+```csharp
+public static class SpanishProblemDetails
+{
+    public static void Customize(ProblemDetailsContext context)
+    {
+        context.ProblemDetails.Title = context.ProblemDetails.Status switch
+        {
+            StatusCodes.Status400BadRequest => "Petición no válida.",
+            StatusCodes.Status404NotFound => "No encontrado.",
+            _ => context.ProblemDetails.Title
+        };
+
+        if (context.ProblemDetails is ValidationProblemDetails validationProblemDetails)
+        {
+            validationProblemDetails.Errors = validationProblemDetails.Errors
+                .ToDictionary(error => ToCamelCase(error.Key), error => error.Value);
+        }
+    }
+
+    private static string ToCamelCase(string value) =>
+        string.IsNullOrEmpty(value) ? value : string.Concat(char.ToLowerInvariant(value[0]), value[1..]);
+}
+```
+Se registra en `Program.cs` como `options.CustomizeProblemDetails = SpanishProblemDetails.Customize;` — ASP.NET Core llama a este método justo antes de escribir **cualquier** `ProblemDetails` que genere él mismo (nunca los que escriben a mano los dos manejadores de arriba, que no pasan por aquí). Dos cosas distintas, ambas necesarias porque el framework genera sus propios textos en inglés y en PascalCase por defecto:
+
+- **El `Title`**, con un `switch` sobre el código de estado — solo traduce los dos que de verdad puede generar la app (`400` de la validación automática de modelo, `404` de un `NotFound()` sin cuerpo); cualquier otro código deja el `Title` tal cual venía (la rama `_ => context.ProblemDetails.Title`).
+- **Las claves del diccionario `Errors`**, solo cuando el `ProblemDetails` es en realidad un `ValidationProblemDetails` (el patrón `is ValidationProblemDetails validationProblemDetails` de nuevo). Por defecto, esas claves son el nombre del parámetro C# tal cual (`"BillingCycle"`, en PascalCase) — inconsistente con el resto del JSON de la API, que es camelCase. `ToDictionary(...)` reconstruye el diccionario entero con las mismas claves pasadas por `ToCamelCase` (bajar la primera letra); hace falta reconstruirlo porque no se pueden renombrar las claves de un diccionario ya existente una a una, solo quitar y volver a poner.
+- `ToCamelCase` es deliberadamente simple (solo baja la primera letra) — suficiente para los nombres de campo de este proyecto (`BillingCycle`, `NewStatus`...), sin intentar replicar toda la lógica de la política de nombres de System.Text.Json para casos más raros (siglas, etc.) que aquí no se dan.
 
 ---
 

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using SubscriptionManager.API.Infrastructure;
 using SubscriptionManager.API.Infrastructure.Persistence;
@@ -20,21 +19,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddExceptionHandler<ArgumentExceptionHandler>();
 builder.Services.AddExceptionHandler<DbUpdateExceptionHandler>();
 
-// Covers the ProblemDetails ASP.NET Core generates on its own (automatic model
-// validation, bare NotFound()/BadRequest() results) — the two IExceptionHandlers above
-// write their own ProblemDetails directly, in Spanish already, and never go through this.
-builder.Services.AddProblemDetails(options =>
-{
-    options.CustomizeProblemDetails = context =>
-    {
-        context.ProblemDetails.Title = context.ProblemDetails.Status switch
-        {
-            StatusCodes.Status400BadRequest => "Petición no válida.",
-            StatusCodes.Status404NotFound => "No encontrado.",
-            _ => context.ProblemDetails.Title
-        };
-    };
-});
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = SpanishProblemDetails.Customize);
 
 builder.Services.AddSingleton(TimeProvider.System);
 

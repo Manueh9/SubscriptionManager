@@ -107,6 +107,7 @@ SubscriptionManager/
 │   │       │   ├── ArgumentExceptionHandler.cs    # Fallos de validación del dominio -> 400
 │   │       │   ├── DbUpdateExceptionHandler.cs     # Violaciones de restricción de la BD -> 409
 │   │       │   ├── StartupSecurity.cs              # Rechaza arrancar si no es solo loopback
+│   │       │   ├── SpanishProblemDetails.cs        # Traduce los ProblemDetails automáticos del framework
 │   │       │   └── Persistence/
 │   │       │       ├── Configurations/ # Configuración Fluent API de EF Core por entidad
 │   │       │       ├── SubscriptionManagerDbContext.cs

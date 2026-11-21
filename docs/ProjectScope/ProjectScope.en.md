@@ -107,6 +107,7 @@ SubscriptionManager/
 │   │       │   ├── ArgumentExceptionHandler.cs    # Domain guard-clause failures -> 400
 │   │       │   ├── DbUpdateExceptionHandler.cs     # DB constraint violations -> 409
 │   │       │   ├── StartupSecurity.cs              # Refuses to start unless loopback-only
+│   │       │   ├── SpanishProblemDetails.cs        # Translates the framework's own ProblemDetails
 │   │       │   └── Persistence/
 │   │       │       ├── Configurations/ # EF Core Fluent API per entity
 │   │       │       ├── SubscriptionManagerDbContext.cs

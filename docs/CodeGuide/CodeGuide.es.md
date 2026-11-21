@@ -195,29 +195,16 @@ Registra el generador del documento OpenAPI (la descripción máquina-legible de
 builder.Services.AddExceptionHandler<ArgumentExceptionHandler>();
 builder.Services.AddExceptionHandler<DbUpdateExceptionHandler>();
 
-builder.Services.AddProblemDetails(options =>
-{
-    options.CustomizeProblemDetails = context =>
-    {
-        context.ProblemDetails.Title = context.ProblemDetails.Status switch
-        {
-            StatusCodes.Status400BadRequest => "Petición no válida.",
-            StatusCodes.Status404NotFound => "No encontrado.",
-            _ => context.ProblemDetails.Title
-        };
-    };
-});
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = SpanishProblemDetails.Customize);
 ```
 Registra los dos manejadores de excepciones (detallados en [Infrastructure.es.md](./Infrastructure.es.md)) en el orden en que se probarán cuando algo lance una excepción sin capturar. `AddProblemDetails()` activa el formato de error estándar [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) (`{ "status": ..., "title": ..., "detail": ... }`) como forma por defecto de reportar errores — incluidos los que no reclama ningún `IExceptionHandler` registrado (acaban en un `500` con este mismo formato).
 
-El `options.CustomizeProblemDetails` que se le pasa es un *hook* que ASP.NET Core llama justo antes de escribir **cualquier** `ProblemDetails` que él mismo genere automáticamente — no los que escriben a mano `ArgumentExceptionHandler`/`DbUpdateExceptionHandler` (esos ya hacen `WriteAsJsonAsync` directamente, sin pasar por aquí). Esto cubre dos casos que de otro modo quedarían en inglés: la validación automática de modelo de `[ApiController]` (p. ej. un `billingCycle` que no es ninguno de los valores del enum) y los resultados "en blanco" como `NotFound()`/`BadRequest()` sin cuerpo propio — el `switch` sobre `context.ProblemDetails.Status` les pone el `Title` en español según el código de estado.
+`options.CustomizeProblemDetails` es un *hook* que ASP.NET Core llama justo antes de escribir **cualquier** `ProblemDetails` que él mismo genere automáticamente — no los que escriben a mano `ArgumentExceptionHandler`/`DbUpdateExceptionHandler` (esos ya hacen `WriteAsJsonAsync` directamente, sin pasar por aquí). `SpanishProblemDetails.Customize` (ver [Infrastructure.es.md](./Infrastructure.es.md)) es el método que se le pasa como delegado — cubre dos casos que de otro modo quedarían en inglés y en PascalCase: la validación automática de modelo de `[ApiController]` (p. ej. un `billingCycle` que no es ninguno de los valores del enum) y los resultados "en blanco" como `NotFound()`/`BadRequest()` sin cuerpo propio.
 
 ```csharp
 builder.Services.AddSingleton(TimeProvider.System);
 ```
-Registra `TimeProvider.System` (el reloj real del sistema) como instancia única (`Singleton` — una sola instancia compartida por toda la vida de la app, en vez de una nueva por petición). Cualquier clase que, en su constructor, pida un `TimeProvider`, recibirá esta. En los tests, se sustituye por uno falso (ver [Concepts.md § TimeProvider](../Concepts/Concepts.es.md#-timeprovider-por-qué-no-usar-datetimenow-directamente)).
-
-> **Nota de estado**: a día de hoy, este `TimeProvider` solo lo usa `DatabaseMigrationService` (para la marca de tiempo de las copias de seguridad). El resto del dominio (`Subscription.GetNextRenewalDate`, etc.) todavía llama a `DateTime.UtcNow` directamente — eso es precisamente lo que queda pendiente en el próximo sub-paso de la Fase 0 ("`TimeProvider` en toda la lógica que use 'hoy'").
+Registra `TimeProvider.System` (el reloj real del sistema) como instancia única (`Singleton` — una sola instancia compartida por toda la vida de la app, en vez de una nueva por petición). Cualquier clase que, en su constructor, pida un `TimeProvider`, recibirá esta. En los tests, se sustituye por uno falso (ver [Concepts.md § TimeProvider](../Concepts/Concepts.es.md#-timeprovider-por-qué-no-usar-datetimenow-directamente)). Lo usan `DatabaseMigrationService` (marca de tiempo de las copias de seguridad) y `SubscriptionsController` (para calcular "hoy" al resolver `/upcoming` — ver [Controllers.es.md](./Controllers.es.md)); el resto del dominio (`CreatedAt`/`UpdatedAt`/`ChangedAt`) sigue con `DateTime.UtcNow` directo, a propósito, porque ningún test necesita controlarlos.
 
 ```csharp
 var connectionString = DatabaseConnectionStringProvider.Resolve(
