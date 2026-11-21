@@ -23,7 +23,7 @@ public class ArgumentExceptionHandler : IExceptionHandler
         await httpContext.Response.WriteAsJsonAsync(new ProblemDetails
         {
             Status = StatusCodes.Status400BadRequest,
-            Title = "Invalid request.",
+            Title = "Petición no válida.",
             Detail = exception.Message
         }, cancellationToken);
 
@@ -36,7 +36,7 @@ public class ArgumentExceptionHandler : IExceptionHandler
 
 - `if (exception is not ArgumentException) return false;` — el patrón `is not T` comprueba el tipo en tiempo de ejecución; si la excepción no es (ni hereda de) `ArgumentException`, este manejador dice "esto no es para mí" devolviendo `false`, y el middleware pasa al siguiente manejador registrado. Importante: `ArgumentOutOfRangeException` **hereda** de `ArgumentException`, así que este `if` también la atrapa — de ahí que tanto `Subscription.ChangeStatus` (que lanza `ArgumentOutOfRangeException`) como `Category.EnsureIsValid` (que lanza `ArgumentException` directamente) acaben los dos aquí.
 - `httpContext.Response.StatusCode = ...` — fija el código de estado HTTP de la respuesta a mano.
-- `WriteAsJsonAsync(new ProblemDetails {...}, cancellationToken)` — serializa un objeto `ProblemDetails` (el formato estándar RFC 7807 — `status`/`title`/`detail`) y lo escribe como cuerpo de la respuesta, en JSON. `Detail = exception.Message` reutiliza directamente el mensaje de la excepción C# original como explicación legible del error — por ejemplo, el mensaje que genera `ArgumentException.ThrowIfNullOrWhiteSpace` o `ArgumentOutOfRangeException.ThrowIfNegative`.
+- `WriteAsJsonAsync(new ProblemDetails {...}, cancellationToken)` — serializa un objeto `ProblemDetails` (el formato estándar RFC 7807 — `status`/`title`/`detail`) y lo escribe como cuerpo de la respuesta, en JSON. `Detail = exception.Message` reutiliza directamente el mensaje de la excepción C# original como explicación legible del error. Por eso las entidades de `Domain/` (ver [Domain.es.md](./Domain.es.md)) escriben sus mensajes de validación **a mano, en español**, en vez de usar los helpers cortos de .NET (`ArgumentException.ThrowIfNullOrWhiteSpace`, etc.) — esos helpers generan el mensaje en inglés, y es justo este `Detail = exception.Message` el que lo expondría tal cual a quien consuma la API.
 - `return true;` — "ya está manejado, no sigas probando otros manejadores ni dejes que esto se convierta en un 500".
 
 ---
@@ -58,8 +58,8 @@ public class DbUpdateExceptionHandler : IExceptionHandler
         await httpContext.Response.WriteAsJsonAsync(new ProblemDetails
         {
             Status = StatusCodes.Status409Conflict,
-            Title = "Conflict.",
-            Detail = "The request conflicts with the current state of the data (e.g. a record still referenced by another, or a duplicate)."
+            Title = "Conflicto.",
+            Detail = "La petición entra en conflicto con el estado actual de los datos (p. ej. un registro todavía referenciado por otro, o un duplicado)."
         }, cancellationToken);
 
         return true;

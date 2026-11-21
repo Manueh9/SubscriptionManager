@@ -46,6 +46,6 @@ public class ExpensesController(SubscriptionManagerDbContext dbContext) : Contro
         BillingCycle.Day => price * 365,
         BillingCycle.Monthly => price * 12,
         BillingCycle.Yearly => price,
-        _ => throw new ArgumentOutOfRangeException(nameof(billingCycle))
+        _ => throw new ArgumentOutOfRangeException("Ciclo de facturación no soportado.", innerException: null)
     };
 }

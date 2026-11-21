@@ -72,7 +72,7 @@ public class CategoriesController(SubscriptionManagerDbContext dbContext) : Cont
 
         if (nameInUse)
         {
-            return Conflict($"A category named '{request.Name}' already exists.");
+            return Conflict($"Ya existe una categoría llamada '{request.Name}'.");
         }
 
         var category = new Category(request.Name);
@@ -81,7 +81,7 @@ public class CategoriesController(SubscriptionManagerDbContext dbContext) : Cont
 
         if (!await dbContext.TrySaveChangesAsync())
         {
-            return Conflict($"A category named '{request.Name}' already exists.");
+            return Conflict($"Ya existe una categoría llamada '{request.Name}'.");
         }
 
         return CreatedAtAction(nameof(GetById), new { id = category.Id }, ToResponse(category));
@@ -111,14 +111,14 @@ public class CategoriesController(SubscriptionManagerDbContext dbContext) : Cont
 
         if (nameInUse)
         {
-            return Conflict($"A category named '{request.Name}' already exists.");
+            return Conflict($"Ya existe una categoría llamada '{request.Name}'.");
         }
 
         category.Rename(request.Name);
 
         if (!await dbContext.TrySaveChangesAsync())
         {
-            return Conflict($"A category named '{request.Name}' already exists.");
+            return Conflict($"Ya existe una categoría llamada '{request.Name}'.");
         }
 
         return NoContent();

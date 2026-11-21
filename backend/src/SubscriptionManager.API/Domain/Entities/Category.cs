@@ -25,7 +25,10 @@ public class Category
 
     private static void EnsureIsValid(string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("El nombre no puede estar vacío.");
+        }
     }
 
     private Category()

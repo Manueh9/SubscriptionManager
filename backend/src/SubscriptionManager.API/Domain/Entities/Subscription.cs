@@ -53,7 +53,10 @@ public class Subscription
 
     public void ChangeStatus(SubscriptionStatus newStatus)
     {
-        ArgumentOutOfRangeException.ThrowIfEqual(newStatus, Status);
+        if (newStatus == Status)
+        {
+            throw new ArgumentOutOfRangeException("El nuevo estado no puede ser igual al actual.", innerException: null);
+        }
 
         Status = newStatus;
         UpdatedAt = DateTime.UtcNow;
@@ -81,7 +84,7 @@ public class Subscription
                 BillingCycle.Day => today,
                 BillingCycle.Monthly => NextMonthlyOccurrence(start, today, monthsPerCycle: 1),
                 BillingCycle.Yearly => NextMonthlyOccurrence(start, today, monthsPerCycle: 12),
-                _ => throw new ArgumentOutOfRangeException(nameof(BillingCycle))
+                _ => throw new ArgumentOutOfRangeException("Ciclo de facturación no soportado.", innerException: null)
             };
 
         if (EndDate is not null && next > EndDate.Value.Date)
@@ -119,8 +122,15 @@ public class Subscription
 
     private static void EnsureIsValid(string name, decimal price)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentOutOfRangeException.ThrowIfNegative(price);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("El nombre no puede estar vacío.");
+        }
+
+        if (price < 0)
+        {
+            throw new ArgumentOutOfRangeException("El precio no puede ser negativo.", innerException: null);
+        }
     }
 
     private Subscription()

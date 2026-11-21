@@ -66,10 +66,13 @@ La única forma de cambiar el nombre después de creada. Misma validación que e
 ```csharp
     private static void EnsureIsValid(string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("El nombre no puede estar vacío.");
+        }
     }
 ```
-Método `private static` — no forma parte de la API pública de la clase, es un detalle interno de implementación compartido entre el constructor y `Rename`. `ArgumentException.ThrowIfNullOrWhiteSpace` es un método estático de .NET (añadido en versiones recientes del framework) que lanza `ArgumentException` si el string es `null`, `""`, o solo espacios en blanco — ahorra escribir el `if` a mano. Esta excepción es la que `ArgumentExceptionHandler` convierte en una respuesta `400` (ver [Infrastructure.es.md](./Infrastructure.es.md)).
+Método `private static` — no forma parte de la API pública de la clase, es un detalle interno de implementación compartido entre el constructor y `Rename`. `string.IsNullOrWhiteSpace(name)` es `true` si el string es `null`, `""`, o solo espacios en blanco. El mensaje de la excepción se escribe **a mano, en español** — a propósito, en vez de usar los helpers `ArgumentException.ThrowIfNullOrWhiteSpace(...)` de .NET: esos helpers son más cortos de escribir, pero generan el mensaje en inglés, y además el constructor de `ArgumentException` que acepta un `paramName` le añade automáticamente el sufijo `" (Parameter 'name')"` al final del mensaje — así que, para que el texto que acaba viendo quien llama a la API sea español puro, aquí se usa el constructor de un solo argumento (`new ArgumentException("mensaje")`, sin `paramName`), que no añade nada por su cuenta. Esta excepción es la que `ArgumentExceptionHandler` convierte en una respuesta `400` (ver [Infrastructure.es.md](./Infrastructure.es.md)).
 
 ```csharp
     private Category()
@@ -144,13 +147,18 @@ La única forma de cambiar `Price`. Importante el orden: primero construye el `P
 ```csharp
     public void ChangeStatus(SubscriptionStatus newStatus)
     {
-        ArgumentOutOfRangeException.ThrowIfEqual(newStatus, Status);
+        if (newStatus == Status)
+        {
+            throw new ArgumentOutOfRangeException("El nuevo estado no puede ser igual al actual.", innerException: null);
+        }
 
         Status = newStatus;
         UpdatedAt = DateTime.UtcNow;
     }
 ```
-`ArgumentOutOfRangeException.ThrowIfEqual(newStatus, Status)` lanza si los dos valores son iguales — es decir, **rechaza explícitamente un cambio que no cambia nada** (pasar de `Active` a `Active`). Esto no es un detalle cosmético: evita que alguien, por error, piense que "reactivar" algo que ya estaba activo tiene sentido como operación — si el estado no cambia, no hay nada que hacer, y el código lo deja claro lanzando en vez de aceptarlo en silencio.
+Rechaza explícitamente un cambio que no cambia nada (pasar de `Active` a `Active`). Esto no es un detalle cosmético: evita que alguien, por error, piense que "reactivar" algo que ya estaba activo tiene sentido como operación — si el estado no cambia, no hay nada que hacer, y el código lo deja claro lanzando en vez de aceptarlo en silencio.
+
+El constructor usado aquí, `ArgumentOutOfRangeException(string? message, Exception? innerException)`, es el mismo truco que en `Category.EnsureIsValid`, pero adaptado a este tipo de excepción: la sobrecarga que acepta un `paramName` (la más habitual, `ThrowIfEqual` la usa por debajo) añadiría automáticamente `" (Parameter 'x')\nActual value was Y."` en inglés al mensaje — pasando `innerException: null` por esta otra sobrecarga, el mensaje queda exactamente como se escribió, en español puro.
 
 ```csharp
     public DateTime? GetNextRenewalDate(DateTime asOf)
@@ -170,7 +178,7 @@ La única forma de cambiar `Price`. Importante el orden: primero construye el `P
                 BillingCycle.Day => today,
                 BillingCycle.Monthly => NextMonthlyOccurrence(start, today, monthsPerCycle: 1),
                 BillingCycle.Yearly => NextMonthlyOccurrence(start, today, monthsPerCycle: 12),
-                _ => throw new ArgumentOutOfRangeException(nameof(BillingCycle))
+                _ => throw new ArgumentOutOfRangeException("Ciclo de facturación no soportado.", innerException: null)
             };
 
         if (EndDate is not null && next > EndDate.Value.Date)
@@ -224,8 +232,15 @@ Actualiza todo **salvo el precio** (nótese que `EnsureIsValid(name, Price)` usa
 ```csharp
     private static void EnsureIsValid(string name, decimal price)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentOutOfRangeException.ThrowIfNegative(price);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("El nombre no puede estar vacío.");
+        }
+
+        if (price < 0)
+        {
+            throw new ArgumentOutOfRangeException("El precio no puede ser negativo.", innerException: null);
+        }
     }
 
     private Subscription()
@@ -234,7 +249,7 @@ Actualiza todo **salvo el precio** (nótese que `EnsureIsValid(name, Price)` usa
     }
 }
 ```
-Mismo patrón que en `Category`: validación compartida, y constructor privado sin parámetros solo para que EF Core pueda materializar instancias desde filas de la base de datos.
+Mismo patrón que en `Category` (validación compartida, constructor privado sin parámetros solo para que EF Core pueda materializar instancias desde filas de la base de datos) y los mismos constructores "largos" de las excepciones, explicados arriba, para que el mensaje llegue en español puro al cliente de la API.
 
 ---
 
@@ -265,9 +280,20 @@ public class PriceHistory
 
     private static void EnsureIsValid(decimal oldPrice, decimal newPrice)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(oldPrice);
-        ArgumentOutOfRangeException.ThrowIfNegative(newPrice);
-        ArgumentOutOfRangeException.ThrowIfEqual(newPrice, oldPrice);
+        if (oldPrice < 0)
+        {
+            throw new ArgumentOutOfRangeException("El precio anterior no puede ser negativo.", innerException: null);
+        }
+
+        if (newPrice < 0)
+        {
+            throw new ArgumentOutOfRangeException("El precio nuevo no puede ser negativo.", innerException: null);
+        }
+
+        if (newPrice == oldPrice)
+        {
+            throw new ArgumentOutOfRangeException("El precio nuevo no puede ser igual al anterior.", innerException: null);
+        }
     }
 
     private PriceHistory()

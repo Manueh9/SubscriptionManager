@@ -28,8 +28,8 @@ public class DbUpdateExceptionHandler : IExceptionHandler
         await httpContext.Response.WriteAsJsonAsync(new ProblemDetails
         {
             Status = StatusCodes.Status409Conflict,
-            Title = "Conflict.",
-            Detail = "The request conflicts with the current state of the data (e.g. a record still referenced by another, or a duplicate)."
+            Title = "Conflicto.",
+            Detail = "La petición entra en conflicto con el estado actual de los datos (p. ej. un registro todavía referenciado por otro, o un duplicado)."
         }, cancellationToken);
 
         return true;

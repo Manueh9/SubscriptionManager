@@ -59,7 +59,7 @@ public async Task<ActionResult<CategoryResponse>> Create(CategoryRequest request
 
     if (nameInUse)
     {
-        return Conflict($"A category named '{request.Name}' already exists.");
+        return Conflict($"Ya existe una categoría llamada '{request.Name}'.");
     }
 
     var category = new Category(request.Name);
@@ -68,7 +68,7 @@ public async Task<ActionResult<CategoryResponse>> Create(CategoryRequest request
 
     if (!await dbContext.TrySaveChangesAsync())
     {
-        return Conflict($"A category named '{request.Name}' already exists.");
+        return Conflict($"Ya existe una categoría llamada '{request.Name}'.");
     }
 
     return CreatedAtAction(nameof(GetById), new { id = category.Id }, ToResponse(category));
@@ -97,14 +97,14 @@ public async Task<IActionResult> Update(int id, CategoryRequest request)
 
     if (nameInUse)
     {
-        return Conflict($"A category named '{request.Name}' already exists.");
+        return Conflict($"Ya existe una categoría llamada '{request.Name}'.");
     }
 
     category.Rename(request.Name);
 
     if (!await dbContext.TrySaveChangesAsync())
     {
-        return Conflict($"A category named '{request.Name}' already exists.");
+        return Conflict($"Ya existe una categoría llamada '{request.Name}'.");
     }
 
     return NoContent();
@@ -156,7 +156,7 @@ Igual patrón que `CategoriesController.GetById`.
 [HttpGet("upcoming")]
 public async Task<ActionResult<IEnumerable<UpcomingRenewalResponse>>> GetUpcoming([FromQuery] int withinDays = 30)
 {
-    var today = DateTime.UtcNow.Date;
+    var today = timeProvider.GetUtcNow().UtcDateTime.Date;
     var horizon = today.AddDays(withinDays);
 
     var subscriptions = await dbContext.Subscriptions
@@ -183,6 +183,8 @@ La ruta `"upcoming"`, al no llevar `{}`, es un segmento literal — se combina c
 
 `[FromQuery] int withinDays = 30` — viene de la *query string* (`?withinDays=45`), con `30` como valor por defecto si no se especifica.
 
+`var today = timeProvider.GetUtcNow().UtcDateTime.Date;` — este controller recibe un `TimeProvider` más en su constructor primario (`SubscriptionsController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider) : ControllerBase`), inyectado igual que el `DbContext`. Es el único sitio de todo el backend donde "qué día es hoy" **decide algo** (qué entra o no en la ventana de próximas renovaciones) — los demás usos de `DateTime.UtcNow` en el proyecto son solo marcas de tiempo (`CreatedAt`/`UpdatedAt`/`ChangedAt`), que no necesitan ser sustituibles en los tests. `GetUtcNow()` devuelve un `DateTimeOffset`; `.UtcDateTime` lo convierte a `DateTime` (el tipo que espera `GetNextRenewalDate`); `.Date` descarta la hora, igual que ya hace el propio método de dominio con sus parámetros.
+
 El cálculo real pasa por **dos fases**, y esto es importante entenderlo:
 1. **Primera consulta** (sí llega a SQL): trae **todas** las suscripciones `Active`, sin ningún filtro de fecha — porque `GetNextRenewalDate` (la lógica de calendario de `Subscription`) no es algo que EF Core pueda traducir a una cláusula `WHERE` de SQL; es código C# normal, con un `switch` y aritmética de fechas.
 2. **Resto en memoria** (sobre la lista ya cargada, con LINQ a objetos, no a SQL): `.Select(subscription => (subscription, nextRenewalDate: subscription.GetNextRenewalDate(today)))` — una **tupla con nombres** (`(subscription, nextRenewalDate: ...)`), para llevar emparejados el objeto original y el resultado calculado, sin crear una clase aparte solo para esto. Luego `.Where(...)` descarta las que no tienen próxima renovación (`null` — pausadas/canceladas no debería pasar aquí porque ya se filtró `Active` arriba, pero también cubre el caso de `EndDate` ya superado) o que caen más allá del horizonte pedido. `.OrderBy(x => x.nextRenewalDate)` las ordena de la más próxima a la más lejana. El `.Select` final construye el DTO, usando `x.nextRenewalDate!.Value` — el `!` porque, aunque es `DateTime?`, en este punto el `.Where` de arriba ya garantizó que no es `null` (el compilador no puede saberlo por sí solo, así que hace falta decírselo).
@@ -193,7 +195,7 @@ var category = await dbContext.Categories.FindAsync(request.CategoryId);
 
 if (category is null)
 {
-    return BadRequest($"Category {request.CategoryId} does not exist.");
+    return BadRequest($"La categoría {request.CategoryId} no existe.");
 }
 
 var nameInUse = await dbContext.Subscriptions
@@ -201,7 +203,7 @@ var nameInUse = await dbContext.Subscriptions
 
 if (nameInUse)
 {
-    return Conflict($"A subscription named '{request.Name}' already exists in this category.");
+    return Conflict($"Ya existe una suscripción llamada '{request.Name}' en esta categoría.");
 }
 
 var subscription = new Subscription(
@@ -216,7 +218,7 @@ dbContext.Subscriptions.Add(subscription);
 
 if (!await dbContext.TrySaveChangesAsync())
 {
-    return Conflict($"A subscription named '{request.Name}' already exists in this category.");
+    return Conflict($"Ya existe una suscripción llamada '{request.Name}' en esta categoría.");
 }
 
 return CreatedAtAction(nameof(GetById), new { id = subscription.Id }, ToResponse(subscription));
@@ -318,7 +320,7 @@ private static decimal ToYearlyCost(decimal price, BillingCycle billingCycle) =>
     BillingCycle.Day => price * 365,
     BillingCycle.Monthly => price * 12,
     BillingCycle.Yearly => price,
-    _ => throw new ArgumentOutOfRangeException(nameof(billingCycle))
+    _ => throw new ArgumentOutOfRangeException("Ciclo de facturación no soportado.", innerException: null)
 };
 ```
 - `.Select(subscription => new { subscription.Price, subscription.BillingCycle })` — proyecta a un **tipo anónimo** con solo las dos columnas que hacen falta para el cálculo, en vez de traer la suscripción entera (ni siquiera como DTO) — no hace falta nada más para sumar.

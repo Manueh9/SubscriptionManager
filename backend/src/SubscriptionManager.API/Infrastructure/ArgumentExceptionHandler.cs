@@ -25,7 +25,7 @@ public class ArgumentExceptionHandler : IExceptionHandler
         await httpContext.Response.WriteAsJsonAsync(new ProblemDetails
         {
             Status = StatusCodes.Status400BadRequest,
-            Title = "Invalid request.",
+            Title = "Petición no válida.",
             Detail = exception.Message
         }, cancellationToken);
 

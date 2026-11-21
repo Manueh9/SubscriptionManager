@@ -27,9 +27,20 @@ public class PriceHistory
 
     private static void EnsureIsValid(decimal oldPrice, decimal newPrice)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(oldPrice);
-        ArgumentOutOfRangeException.ThrowIfNegative(newPrice);
-        ArgumentOutOfRangeException.ThrowIfEqual(newPrice, oldPrice);
+        if (oldPrice < 0)
+        {
+            throw new ArgumentOutOfRangeException("El precio anterior no puede ser negativo.", innerException: null);
+        }
+
+        if (newPrice < 0)
+        {
+            throw new ArgumentOutOfRangeException("El precio nuevo no puede ser negativo.", innerException: null);
+        }
+
+        if (newPrice == oldPrice)
+        {
+            throw new ArgumentOutOfRangeException("El precio nuevo no puede ser igual al anterior.", innerException: null);
+        }
     }
 
     private PriceHistory()

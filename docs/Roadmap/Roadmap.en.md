@@ -26,7 +26,7 @@
 
 | Phase | What | Status |
 |---|---|---|
-| 0 | Base: license/CLA, SPDX headers, DB location, startup security, `TimeProvider`, Spanish messages | 🟡 In progress |
+| 0 | Base: license/CLA, SPDX headers, DB location, startup security, `TimeProvider`, Spanish messages | ✅ Done |
 | 1 | Data model & migration: `RecurringExpense`, `ChargeRecord`, new enums, end of `Category` | 🔲 Not started |
 | 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | 🔲 Not started |
 | 3 | Catalog of ~33 Spanish services | 🔲 Not started |
@@ -44,7 +44,7 @@
 - [x] SPDX header (`SPDX-License-Identifier` + `Copyright`) on all 42 existing `.cs` files.
 - [x] Configurable database location (`%AppData%/SubscriptionManager/data.db`) + automatic backup before each migration (keeping the 10 most recent). Pending migrations apply themselves on startup.
 - [x] Listen only on `127.0.0.1` (the app refuses to start otherwise), validate the `Host` header (`400` on anything else), 10MB upload limit. CORS is deferred to Phase 8, once a real frontend exists to configure it against.
-- [ ] Injected `TimeProvider` everywhere "today" matters; Spanish `ProblemDetails` messages.
+- [x] Injected `TimeProvider` at the one place "today" actually decides something (`SubscriptionsController`, for `/upcoming`); `ProblemDetails`, controller, and domain-validation messages now in plain Spanish.
 
 ## 🧩 Phase 1 — Data Model & Migration
 

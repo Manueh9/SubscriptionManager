@@ -15,7 +15,7 @@ namespace SubscriptionManager.API.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
-public class SubscriptionsController(SubscriptionManagerDbContext dbContext) : ControllerBase
+public class SubscriptionsController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider) : ControllerBase
 {
     #region Get All
 
@@ -82,7 +82,7 @@ public class SubscriptionsController(SubscriptionManagerDbContext dbContext) : C
     [HttpGet("upcoming")]
     public async Task<ActionResult<IEnumerable<UpcomingRenewalResponse>>> GetUpcoming([FromQuery] int withinDays = 30)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = timeProvider.GetUtcNow().UtcDateTime.Date;
         var horizon = today.AddDays(withinDays);
 
         var subscriptions = await dbContext.Subscriptions
@@ -121,7 +121,7 @@ public class SubscriptionsController(SubscriptionManagerDbContext dbContext) : C
 
         if (category is null)
         {
-            return BadRequest($"Category {request.CategoryId} does not exist.");
+            return BadRequest($"La categoría {request.CategoryId} no existe.");
         }
 
         var nameInUse = await dbContext.Subscriptions
@@ -129,7 +129,7 @@ public class SubscriptionsController(SubscriptionManagerDbContext dbContext) : C
 
         if (nameInUse)
         {
-            return Conflict($"A subscription named '{request.Name}' already exists in this category.");
+            return Conflict($"Ya existe una suscripción llamada '{request.Name}' en esta categoría.");
         }
 
         var subscription = new Subscription(
@@ -144,7 +144,7 @@ public class SubscriptionsController(SubscriptionManagerDbContext dbContext) : C
 
         if (!await dbContext.TrySaveChangesAsync())
         {
-            return Conflict($"A subscription named '{request.Name}' already exists in this category.");
+            return Conflict($"Ya existe una suscripción llamada '{request.Name}' en esta categoría.");
         }
 
         return CreatedAtAction(nameof(GetById), new { id = subscription.Id }, ToResponse(subscription));
@@ -174,7 +174,7 @@ public class SubscriptionsController(SubscriptionManagerDbContext dbContext) : C
 
         if (category is null)
         {
-            return BadRequest($"Category {request.CategoryId} does not exist.");
+            return BadRequest($"La categoría {request.CategoryId} no existe.");
         }
 
         var nameInUse = await dbContext.Subscriptions
@@ -182,14 +182,14 @@ public class SubscriptionsController(SubscriptionManagerDbContext dbContext) : C
 
         if (nameInUse)
         {
-            return Conflict($"A subscription named '{request.Name}' already exists in this category.");
+            return Conflict($"Ya existe una suscripción llamada '{request.Name}' en esta categoría.");
         }
 
         subscription.UpdateDetails(request.Name, request.Description, request.BillingCycle, request.StartDate, request.EndDate, category);
 
         if (!await dbContext.TrySaveChangesAsync())
         {
-            return Conflict($"A subscription named '{request.Name}' already exists in this category.");
+            return Conflict($"Ya existe una suscripción llamada '{request.Name}' en esta categoría.");
         }
 
         return NoContent();

@@ -58,7 +58,7 @@ Ahora, `POST /api/Subscriptions` con `{"name":"Netflix","description":"","price"
    VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9)
    RETURNING "Id";
    ```
-5. Repitiendo la misma petición exacta una segunda vez, la comprobación del paso 3 esta vez devuelve `true`, y el controller responde directamente `409` con `"A subscription named 'Netflix' already exists in this category."` — **sin llegar siquiera a intentar el `INSERT`**. Este es el camino de "lo detecté yo antes de guardar". El otro camino — "lo detectó la base de datos al guardar, por una carrera de verdad entre dos peticiones simultáneas" — es el que cubre `TrySaveChangesAsync` (ver [Persistence.es.md](./Persistence.es.md)); con una sola petición de curl secuencial, como aquí, no se puede provocar ese segundo camino, pero el código que lo maneja es el mismo `if (!await dbContext.TrySaveChangesAsync())` en los dos casos.
+5. Repitiendo la misma petición exacta una segunda vez, la comprobación del paso 3 esta vez devuelve `true`, y el controller responde directamente `409` con `"Ya existe una suscripción llamada 'Netflix' en esta categoría."` — **sin llegar siquiera a intentar el `INSERT`**. Este es el camino de "lo detecté yo antes de guardar". El otro camino — "lo detectó la base de datos al guardar, por una carrera de verdad entre dos peticiones simultáneas" — es el que cubre `TrySaveChangesAsync` (ver [Persistence.es.md](./Persistence.es.md)); con una sola petición de curl secuencial, como aquí, no se puede provocar ese segundo camino, pero el código que lo maneja es el mismo `if (!await dbContext.TrySaveChangesAsync())` en los dos casos.
 
 **Caso 2 — cambiar el precio de esa suscripción** (`PUT /api/Subscriptions/1/price` con `{"newPrice":16.99}`):
 

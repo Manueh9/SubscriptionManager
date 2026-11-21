@@ -174,7 +174,7 @@ Te habrás fijado en que hay dos "versiones" de cada cosa: `Subscription` (en `D
 Dos tipos distintos de validación, en dos sitios distintos, a propósito:
 
 - **Validación de formato**, en los DTOs — por ejemplo, `[EnumDataType(typeof(BillingCycle))]` sobre una propiedad rechaza un número que no corresponde a ningún valor del enum, **antes** de que la petición llegue siquiera al controller.
-- **Reglas de negocio**, en las entidades de `Domain/` — por ejemplo, "el precio no puede ser negativo" es `ArgumentOutOfRangeException.ThrowIfNegative(price)` dentro del constructor de `Subscription`, no en el controller ni en el DTO. Así, sea cual sea el camino por el que se intente crear una suscripción (hoy el controller, en el futuro quizá el importador bancario de la V1), la regla se cumple siempre, porque está pegada al propio objeto, no a quien lo usa.
+- **Reglas de negocio**, en las entidades de `Domain/` — por ejemplo, "el precio no puede ser negativo" se comprueba dentro del constructor de `Subscription` (lanzando `ArgumentOutOfRangeException` con un mensaje en español, no con los helpers de .NET que lo generarían en inglés), no en el controller ni en el DTO. Así, sea cual sea el camino por el que se intente crear una suscripción (hoy el controller, en el futuro quizá el importador bancario de la V1), la regla se cumple siempre, porque está pegada al propio objeto, no a quien lo usa.
 
 ---
 
@@ -182,7 +182,7 @@ Dos tipos distintos de validación, en dos sitios distintos, a propósito:
 
 Si el código llamara directamente a `DateTime.Now` para saber "qué día es hoy", sería casi imposible escribir un test que compruebe "¿qué pasa si hoy es 31 de enero?" — tendrías que esperar literalmente a que fuera 31 de enero.
 
-`TimeProvider` es una pieza de .NET pensada exactamente para esto: en vez de preguntar directamente al reloj del sistema, el código pide "la hora de ahora" a un `TimeProvider` inyectado (igual que el `DbContext`). En producción, ese `TimeProvider` es `TimeProvider.System` (el reloj real). En los tests, se puede sustituir por uno falso que diga "hoy es el día que yo quiera" — por ejemplo, `DatabaseMigrationServiceTests` usa uno fijado al 2026-11-21 para que el nombre del fichero de copia de seguridad sea predecible y comprobable.
+`TimeProvider` es una pieza de .NET pensada exactamente para esto: en vez de preguntar directamente al reloj del sistema, el código pide "la hora de ahora" a un `TimeProvider` inyectado (igual que el `DbContext`). En producción, ese `TimeProvider` es `TimeProvider.System` (el reloj real). En los tests, se puede sustituir por uno falso que diga "hoy es el día que yo quiera" — por ejemplo, `DatabaseMigrationServiceTests` usa uno fijado al 2026-11-21 para que el nombre del fichero de copia de seguridad sea predecible y comprobable. El otro sitio donde ya se usa es `SubscriptionsController`, para calcular "hoy" al resolver `/api/Subscriptions/upcoming` — el único punto del backend donde el código decide algo (qué entra en la ventana de próximas renovaciones) basándose en la fecha actual; las marcas de tiempo de las entidades (`CreatedAt`, `UpdatedAt`...) siguen usando `DateTime.UtcNow` directo, porque ningún test necesita controlarlas.
 
 ---
 

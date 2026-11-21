@@ -174,7 +174,7 @@ Why not just use `Subscription` directly as the response? Because this way, the 
 Two different kinds of validation, in two different places, on purpose:
 
 - **Shape validation**, in the DTOs — e.g. `[EnumDataType(typeof(BillingCycle))]` on a property rejects a number that doesn't match any enum value, **before** the request even reaches the controller.
-- **Business rules**, in the `Domain/` entities — e.g. "price can't be negative" is `ArgumentOutOfRangeException.ThrowIfNegative(price)` inside `Subscription`'s constructor, not in the controller or the DTO. That way, no matter which path tries to create a subscription (today the controller, maybe tomorrow the V1's bank importer), the rule always holds, because it's attached to the object itself, not to whoever's using it.
+- **Business rules**, in the `Domain/` entities — e.g. "price can't be negative" is checked inside `Subscription`'s constructor (throwing `ArgumentOutOfRangeException` with a Spanish message, not the .NET helpers that would generate one in English), not in the controller or the DTO. That way, no matter which path tries to create a subscription (today the controller, maybe tomorrow the V1's bank importer), the rule always holds, because it's attached to the object itself, not to whoever's using it.
 
 ---
 
@@ -182,7 +182,7 @@ Two different kinds of validation, in two different places, on purpose:
 
 If the code called `DateTime.Now` directly to find out "what day is it today," it would be nearly impossible to write a test checking "what happens if today is January 31st?" — you'd have to literally wait until it was January 31st.
 
-`TimeProvider` is a piece of .NET built exactly for this: instead of asking the system clock directly, code asks an injected `TimeProvider` (just like the `DbContext`) for "now." In production, that `TimeProvider` is `TimeProvider.System` (the real clock). In tests, it can be swapped for a fake one that says "today is whatever day I pick" — for example, `DatabaseMigrationServiceTests` uses one fixed to 2026-11-21 so the backup file's name is predictable and checkable.
+`TimeProvider` is a piece of .NET built exactly for this: instead of asking the system clock directly, code asks an injected `TimeProvider` (just like the `DbContext`) for "now." In production, that `TimeProvider` is `TimeProvider.System` (the real clock). In tests, it can be swapped for a fake one that says "today is whatever day I pick" — for example, `DatabaseMigrationServiceTests` uses one fixed to 2026-11-21 so the backup file's name is predictable and checkable. The other place it's already used is `SubscriptionsController`, to compute "today" when resolving `/api/Subscriptions/upcoming` — the only spot in the backend where the code actually decides something (what falls within the upcoming-renewals window) based on the current date; entity timestamps (`CreatedAt`, `UpdatedAt`...) still use `DateTime.UtcNow` directly, since no test needs to control them.
 
 ---
 
