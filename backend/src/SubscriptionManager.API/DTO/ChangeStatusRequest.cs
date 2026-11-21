@@ -6,4 +6,5 @@ using SubscriptionManager.API.Domain.Enum;
 
 namespace SubscriptionManager.API.DTO;
 
-public record ChangeStatusRequest([EnumDataType(typeof(SubscriptionStatus))] SubscriptionStatus NewStatus);
+public record ChangeStatusRequest(
+    [EnumDataType(typeof(SubscriptionStatus), ErrorMessage = "El estado indicado no es válido.")] SubscriptionStatus NewStatus);

@@ -9,7 +9,7 @@ namespace SubscriptionManager.API.DTO;
 public record SubscriptionUpdateRequest(
     string Name,
     string Description,
-    [EnumDataType(typeof(BillingCycle))] BillingCycle BillingCycle,
+    [EnumDataType(typeof(BillingCycle), ErrorMessage = "El ciclo de facturación indicado no es válido.")] BillingCycle BillingCycle,
     DateTime StartDate,
     DateTime? EndDate,
     int CategoryId);

@@ -10,6 +10,6 @@ public record SubscriptionCreateRequest(
     string Name,
     string Description,
     decimal Price,
-    [EnumDataType(typeof(BillingCycle))] BillingCycle BillingCycle,
+    [EnumDataType(typeof(BillingCycle), ErrorMessage = "El ciclo de facturación indicado no es válido.")] BillingCycle BillingCycle,
     DateTime StartDate,
     int CategoryId);

@@ -34,9 +34,10 @@ El cuerpo de `PUT /api/Subscriptions/{id}/price`. Un único campo. La validació
 
 ## `ChangeStatusRequest.cs`
 ```csharp
-public record ChangeStatusRequest([EnumDataType(typeof(SubscriptionStatus))] SubscriptionStatus NewStatus);
+public record ChangeStatusRequest(
+    [EnumDataType(typeof(SubscriptionStatus), ErrorMessage = "El estado indicado no es válido.")] SubscriptionStatus NewStatus);
 ```
-Primer DTO con un atributo de validación de verdad. `[EnumDataType(typeof(SubscriptionStatus))]` se evalúa **antes** de que la petición llegue a la acción del controller (durante el *model binding* de ASP.NET Core): si el JSON trae, por ejemplo, `{ "newStatus": 999 }` — un número que no corresponde a ningún valor definido del enum (`Active`=0, `Paused`=1, `Cancelled`=2) —, la petición se rechaza automáticamente con `400` y un `ValidationProblemDetails` generado por el propio framework, sin que ninguna línea de código de este proyecto se ejecute siquiera. Esto es justamente lo que impide que un valor de enum "inventado" llegue nunca a tocar `Subscription.ChangeStatus`.
+Primer DTO con un atributo de validación de verdad. `[EnumDataType(typeof(SubscriptionStatus), ...)]` se evalúa **antes** de que la petición llegue a la acción del controller (durante el *model binding* de ASP.NET Core): si el JSON trae, por ejemplo, `{ "newStatus": 999 }` — un número que no corresponde a ningún valor definido del enum (`Active`=0, `Paused`=1, `Cancelled`=2) —, la petición se rechaza automáticamente con `400` y un `ValidationProblemDetails` generado por el propio framework, sin que ninguna línea de código de este proyecto se ejecute siquiera. Esto es justamente lo que impide que un valor de enum "inventado" llegue nunca a tocar `Subscription.ChangeStatus`. El `ErrorMessage` explícito es necesario porque, sin él, el atributo genera su mensaje por defecto en inglés (`"The field NewStatus is invalid."`) — y el `Title` del propio `ValidationProblemDetails` que lo envuelve se traduce aparte, en `Program.cs` (ver [CodeGuide.es.md](./CodeGuide.es.md)).
 
 ## `ExpensesSummaryResponse.cs`
 ```csharp
@@ -61,7 +62,7 @@ public record SubscriptionCreateRequest(
     string Name,
     string Description,
     decimal Price,
-    [EnumDataType(typeof(BillingCycle))] BillingCycle BillingCycle,
+    [EnumDataType(typeof(BillingCycle), ErrorMessage = "El ciclo de facturación indicado no es válido.")] BillingCycle BillingCycle,
     DateTime StartDate,
     int CategoryId);
 ```
@@ -89,7 +90,7 @@ Lo que se devuelve al leer una suscripción — sin atributos de validación (no
 public record SubscriptionUpdateRequest(
     string Name,
     string Description,
-    [EnumDataType(typeof(BillingCycle))] BillingCycle BillingCycle,
+    [EnumDataType(typeof(BillingCycle), ErrorMessage = "El ciclo de facturación indicado no es válido.")] BillingCycle BillingCycle,
     DateTime StartDate,
     DateTime? EndDate,
     int CategoryId);

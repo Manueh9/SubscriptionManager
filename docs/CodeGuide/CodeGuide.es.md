@@ -194,9 +194,23 @@ Registra el generador del documento OpenAPI (la descripción máquina-legible de
 ```csharp
 builder.Services.AddExceptionHandler<ArgumentExceptionHandler>();
 builder.Services.AddExceptionHandler<DbUpdateExceptionHandler>();
-builder.Services.AddProblemDetails();
+
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        context.ProblemDetails.Title = context.ProblemDetails.Status switch
+        {
+            StatusCodes.Status400BadRequest => "Petición no válida.",
+            StatusCodes.Status404NotFound => "No encontrado.",
+            _ => context.ProblemDetails.Title
+        };
+    };
+});
 ```
 Registra los dos manejadores de excepciones (detallados en [Infrastructure.es.md](./Infrastructure.es.md)) en el orden en que se probarán cuando algo lance una excepción sin capturar. `AddProblemDetails()` activa el formato de error estándar [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) (`{ "status": ..., "title": ..., "detail": ... }`) como forma por defecto de reportar errores — incluidos los que no reclama ningún `IExceptionHandler` registrado (acaban en un `500` con este mismo formato).
+
+El `options.CustomizeProblemDetails` que se le pasa es un *hook* que ASP.NET Core llama justo antes de escribir **cualquier** `ProblemDetails` que él mismo genere automáticamente — no los que escriben a mano `ArgumentExceptionHandler`/`DbUpdateExceptionHandler` (esos ya hacen `WriteAsJsonAsync` directamente, sin pasar por aquí). Esto cubre dos casos que de otro modo quedarían en inglés: la validación automática de modelo de `[ApiController]` (p. ej. un `billingCycle` que no es ninguno de los valores del enum) y los resultados "en blanco" como `NotFound()`/`BadRequest()` sin cuerpo propio — el `switch` sobre `context.ProblemDetails.Status` les pone el `Title` en español según el código de estado.
 
 ```csharp
 builder.Services.AddSingleton(TimeProvider.System);
