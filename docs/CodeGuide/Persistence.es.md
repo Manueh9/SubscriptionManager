@@ -336,9 +336,9 @@ Cada migración tiene dos métodos: `Up()` (qué hacer para **aplicar** el cambi
 
 `Down()` simplemente borra las tres tablas, en el orden inverso al que se crearon (primero las que dependen de otras, por las claves foráneas).
 
-### `20261101113331_AddUniqueNameConstraints.cs`
+### `20261121104359_AddNoCaseCollation.cs`
 
-La segunda migración, que **modifica** lo que ya existía en vez de crear algo nuevo:
+La segunda migración, que **modifica** una columna que ya existía en vez de crear algo nuevo:
 
 ```csharp
 migrationBuilder.AlterColumn<string>(
@@ -352,9 +352,28 @@ migrationBuilder.AlterColumn<string>(
     oldType: "TEXT",
     oldMaxLength: 200);
 ```
-`AlterColumn` cambia una columna que ya existía — aquí, le añade la colación `NOCASE` que no tenía en la migración anterior. Los parámetros `old*` describen cómo era la columna **antes** del cambio — EF Core los necesita para poder generar correctamente el `Down()` (volver a como estaba) y, en otros motores de base de datos, para saber exactamente qué `ALTER` emitir; en SQLite en particular, cambiar la colación de una columna existente implica, por debajo, recrear la tabla entera, algo que EF Core gestiona de forma transparente.
+`AlterColumn` cambia una columna que ya existía — aquí, le añade la colación `NOCASE` que no tenía en la migración anterior. Los parámetros `old*` describen cómo era la columna **antes** del cambio — EF Core los necesita para poder generar correctamente el `Down()` (volver a como estaba) y, en otros motores de base de datos, para saber exactamente qué `ALTER` emitir; en SQLite en particular, cambiar la colación de una columna existente implica, por debajo, **recrear la tabla entera** (crear una nueva con la forma final, copiar los datos, borrar la vieja, renombrar) — algo que EF Core gestiona de forma transparente, pero que trae una advertencia real: SQLite necesita desactivar las claves foráneas (`PRAGMA foreign_keys = 0;`) mientras dura ese proceso, y ese `PRAGMA` en concreto **no puede ejecutarse dentro de una transacción**. Si la app se interrumpiera justo en ese momento, la migración quedaría a medio aplicar y habría que repararla a mano — por eso `DatabaseMigrationService` hace copia de seguridad del `.db` *antes* de intentar migrar nada (ver arriba), y por eso esta migración está **sola**, sin nada más mezclado: así, si algo fallara, el daño queda acotado a "esta colación en concreto", no a un lote más grande de cambios.
 
-Después, crea los dos índices únicos (`IX_Subscriptions_Name_CategoryId` e `IX_Categories_Name`) que ya se vieron en las configuraciones — esta migración es la que los añadió por primera vez; antes de ella, los nombres no tenían ninguna restricción de unicidad.
+### `20261121104413_AddUniqueNameIndexes.cs`
+
+La tercera migración, separada de la anterior a propósito (ver el aviso de arriba), crea los dos índices únicos que ya se vieron en las configuraciones — esta es la que los añadió por primera vez; antes de ella, los nombres no tenían ninguna restricción de unicidad:
+
+```csharp
+migrationBuilder.CreateIndex(
+    name: "IX_Subscriptions_Name_CategoryId",
+    table: "Subscriptions",
+    columns: new[] { "Name", "CategoryId" },
+    unique: true);
+
+migrationBuilder.CreateIndex(
+    name: "IX_Categories_Name",
+    table: "Categories",
+    column: "Name",
+    unique: true);
+```
+`CreateIndex` sobre una tabla que ya existe, sin tocar ninguna columna, es una operación de SQLite normal y corriente — a diferencia de la migración anterior, esta sí se ejecuta entera dentro de una transacción, sin ningún aviso.
+
+> **Nota histórica**: estas dos migraciones nacieron, en su momento, como una sola (`AddUniqueNameConstraints`), que mezclaba el `AlterColumn` de la colación con los dos `CreateIndex`. Se dividió en dos, siguiendo la recomendación textual del propio aviso de EF Core ("Create a separate migration that contains just this operation"), para que un fallo a mitad de la parte arriesgada (la colación) nunca pudiera arrastrar también a los índices. El esquema final — columnas, colación, índices — es exactamente el mismo de antes; solo cambió cómo se reparte entre ficheros de migración.
 
 ### `*.Designer.cs` y `SubscriptionManagerDbContextModelSnapshot.cs`
 
