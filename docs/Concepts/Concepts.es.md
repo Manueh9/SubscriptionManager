@@ -122,6 +122,8 @@ Esta es la pieza que probablemente menos intuitiva te resulte, así que con calm
 
 Una peculiaridad importante para este proyecto: SQLite no tiene un tipo numérico `DECIMAL` nativo capaz de guardar dinero sin errores de redondeo. Por eso, EF Core guarda los campos `decimal` (como `Price`) como **texto**, en un formato que conserva la precisión exacta. Esto tiene una consecuencia práctica: no se pueden sumar precios con una consulta SQL directamente (SQLite los trataría como texto, no como números) — por eso el resumen de gastos (`ExpensesController`) carga las suscripciones y suma los precios **en memoria**, en C#, no con una consulta de agregación en la base de datos.
 
+Otra peculiaridad, esta con fechas: SQLite tampoco tiene ningún concepto de zona horaria, así que EF Core, al releer una fecha guardada, siempre la devuelve marcada como "sin zona especificada" — aunque se guardara en UTC. En la práctica, esto hacía que la misma fecha se sirviera de forma distinta en el JSON según de dónde viniera: con `Z` al final si se acababa de calcular en memoria con `DateTime.UtcNow`, sin `Z` si se había releído de la base de datos sin tocarla. Se arregla con dos *value converters* configurados una sola vez, para cualquier fecha de cualquier entidad, en `SubscriptionManagerDbContext.ConfigureConventions` (ver [CodeGuide: Persistence](../CodeGuide/Persistence.es.md#utcdatetimeconverterscs) para el detalle).
+
 ---
 
 ## 🔌 Inyección de dependencias: quién construye qué

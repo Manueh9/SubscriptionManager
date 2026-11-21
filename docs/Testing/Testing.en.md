@@ -77,6 +77,7 @@ Some of the test files skip HTTP entirely, because what they cover is better tes
 - `DatabaseMigrationServiceTests` freezes a real database (in a temp folder) on the first migration only, to confirm that starting up with a pending migration backs up the file before migrating and keeps only the 10 most recent backups — and that nothing happens when no migration is pending.
 - `StartupSecurityTests` calls `StartupSecurity.EnsureLoopbackOnly` directly with various URLs, confirming it accepts `localhost`/`127.0.0.1`/`::1` and rejects anything else (`0.0.0.0`, a network IP, `*`, `+`).
 - `SpanishProblemDetailsTests` calls `SpanishProblemDetails.Customize` directly with a hand-built `ProblemDetailsContext`, confirming it translates the `Title` based on the status code and converts a `ValidationProblemDetails.Errors` dictionary's keys to camelCase — no real server needed.
+- `UtcDateTimeConvertersTests` calls `ConvertFromProvider` on the two value converters directly, confirming a `Kind=Unspecified` date (what EF Core returns when reading from SQLite) always comes back as `Kind=Utc` — a regression test for a real inconsistency found while exercising the full HTTP flow, where the same timestamp serialized with or without a trailing "Z" depending on whether it had just been assigned in memory or reloaded from the database.
 
 `UpcomingRenewalsEndpointsTests` still includes one HTTP-level regression test for the day-31 case, confirming the controller wires the (separately, exhaustively tested) domain calculation through correctly end-to-end.
 

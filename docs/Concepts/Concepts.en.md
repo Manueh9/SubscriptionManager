@@ -122,6 +122,8 @@ This is probably the least intuitive piece, so let's take it slow.
 
 One quirk that matters here: SQLite has no native `DECIMAL` numeric type that can store money without rounding errors. So EF Core stores `decimal` fields (like `Price`) as **text**, in a format that keeps the exact precision. That has a practical consequence: prices can't be summed with a direct SQL query (SQLite would treat them as text, not numbers) — which is why the expense summary (`ExpensesController`) loads the subscriptions and sums the prices **in memory**, in C#, rather than with a database aggregation query.
 
+Another quirk, this one with dates: SQLite also has no concept of time zones, so EF Core always hands back a reloaded date marked as "unspecified" — even though it was stored as UTC. In practice, that made the same date serialize differently depending on where it came from: with a trailing "Z" if it had just been computed in memory with `DateTime.UtcNow`, without one if it had been reloaded from the database untouched. It's fixed with two value converters, configured once for any date on any entity, in `SubscriptionManagerDbContext.ConfigureConventions` (see [CodeGuide: Persistence](../CodeGuide/Persistence.es.md#utcdatetimeconverterscs) for the detail).
+
 ---
 
 ## 🔌 Dependency injection: who builds what

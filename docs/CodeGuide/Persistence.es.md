@@ -19,12 +19,43 @@ public class SubscriptionManagerDbContext(DbContextOptions<SubscriptionManagerDb
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(SubscriptionManagerDbContext).Assembly);
     }
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<UtcNullableDateTimeConverter>();
+    }
 }
 ```
 
 - `public class SubscriptionManagerDbContext(DbContextOptions<SubscriptionManagerDbContext> options) : DbContext(options)` — esto es un **constructor primario** (característica reciente de C#): el parámetro `options` declarado junto al nombre de la clase se convierte automáticamente en el constructor de la clase, y además queda disponible como variable capturada en todo el cuerpo de la clase. `: DbContext(options)` pasa ese mismo valor al constructor de la clase base (`DbContext`, de EF Core), que es quien realmente sabe qué hacer con él (contiene, entre otras cosas, la cadena de conexión fijada en `Program.cs` vía `UseSqlite`).
 - `public DbSet<Category> Categories => Set<Category>();` — una propiedad de solo lectura (cuerpo de expresión, `=>`) que, cada vez que se accede, llama a `Set<Category>()` (heredado de `DbContext`). `Set<T>()` devuelve el `DbSet<T>` correspondiente a esa entidad — el punto de entrada para consultarla (`dbContext.Categories.Where(...)`) o modificarla (`dbContext.Categories.Add(...)`). Se usan las tres igual, una por cada tabla.
 - `OnModelCreating` es un método que EF Core llama **una vez**, la primera vez que necesita construir el modelo completo (qué tablas hay, qué columnas, qué relaciones) — no en cada petición. `modelBuilder.ApplyConfigurationsFromAssembly(...)` busca, por reflexión, **todas** las clases del ensamblado actual que implementen `IEntityTypeConfiguration<T>` (las tres de `Configurations/`, ver abajo) y las aplica automáticamente — así, añadir una entidad nueva con su configuración no obliga a tocar este fichero para "registrarla a mano".
+- `ConfigureConventions` es distinto de `OnModelCreating`: en vez de configurar una entidad o columna concreta, configura una regla que se aplica **a cualquier propiedad de un tipo dado**, en todo el modelo, de forma automática. Aquí se usa para que **toda** propiedad `DateTime` (y `DateTime?`) de cualquier entidad pase por `UtcDateTimeConverter`/`UtcNullableDateTimeConverter` (ver más abajo) al leerla de la base de datos — sin tener que acordarse de aplicarlo campo a campo en cada `*Configuration.cs`, ni de volver a hacerlo cuando se añada una entidad nueva con sus propias columnas de fecha.
+
+---
+
+## `UtcDateTimeConverters.cs`
+
+```csharp
+public sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+    convertToProviderExpression: v => v,
+    convertFromProviderExpression: v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+public sealed class UtcNullableDateTimeConverter() : ValueConverter<DateTime?, DateTime?>(
+    convertToProviderExpression: v => v,
+    convertFromProviderExpression: v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+```
+
+Arregla una inconsistencia real que se detectó probando el flujo completo por HTTP: en la misma respuesta de `PUT /api/Subscriptions/{id}/price`, `UpdatedAt` salía con `Z` al final (`"2026-11-21T08:19:48.380718Z"`) pero `CreatedAt` no (`"2026-11-21T08:19:48.305605"`), siendo los dos UTC de verdad. La causa: `UpdatedAt` se acababa de asignar en memoria con `DateTime.UtcNow` (que marca `Kind = Utc`, y System.Text.Json añade la `Z` cuando serializa eso), mientras que `CreatedAt` venía de releer la fila de SQLite — y SQLite no tiene ningún concepto de zona horaria, así que EF Core, al convertir el texto de vuelta a `DateTime`, siempre devuelve `Kind = Unspecified`, sin importar lo que se guardara.
+
+Un `ValueConverter<TModel, TProvider>` de EF Core es, exactamente, un par de funciones: una para convertir el valor de C# a lo que se guarda (`convertToProviderExpression`), y otra para el camino inverso, al leer (`convertFromProviderExpression`). Aquí:
+- Al escribir (`v => v`), no se toca nada — el valor se guarda tal cual, porque ya es UTC.
+- Al leer (`v => DateTime.SpecifyKind(v, DateTimeKind.Utc)`), se fuerza el `Kind` a `Utc` — `DateTime.SpecifyKind` no convierte nada, solo cambia la etiqueta de qué tipo de hora es, sin tocar el número de ticks.
+
+El segundo converter (`UtcNullableDateTimeConverter`) es necesario aparte porque el convenio de `ConfigureConventions` (en `SubscriptionManagerDbContext.cs`, ver arriba) distingue `DateTime` de `DateTime?` como dos tipos distintos — una propiedad anulable como `Subscription.EndDate` no quedaría cubierta por el converter no anulable. `v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v` simplemente deja pasar `null` tal cual, sin intentar llamar a `SpecifyKind` sobre un valor que no existe.
+
+**Por qué esto no exige una migración nueva**: el converter no cambia qué tipo de columna usa SQLite (sigue siendo `TEXT`, igual que antes) — solo cambia cómo interpreta EF Core, en memoria, el valor que ya hay ahí. Confirmado con `dotnet ef migrations has-pending-model-changes`, que no detecta ningún cambio pendiente tras añadir esto.
 
 ---
 

@@ -111,6 +111,7 @@ SubscriptionManager/
 │   │       │   └── Persistence/
 │   │       │       ├── Configurations/ # EF Core Fluent API per entity
 │   │       │       ├── SubscriptionManagerDbContext.cs
+│   │       │       ├── UtcDateTimeConverters.cs    # Forces Kind=Utc when reading dates from SQLite
 │   │       │       ├── DatabaseConnectionStringProvider.cs # DB path (%AppData%/... by default)
 │   │       │       └── DatabaseMigrationService.cs # Backup + migrate on startup
 │   │       ├── Migrations/             # EF Core migrations (SQLite schema history)
