@@ -121,7 +121,7 @@ public class Subscription
         Description = description;
         Price = price;
         BillingCycle = billingCycle;
-        StartDate = startDate;
+        StartDate = AsUtc(startDate);
         Category = category;
         CategoryId = category.Id;
         CreatedAt = DateTime.UtcNow;
@@ -130,6 +130,8 @@ public class Subscription
     }
 ```
 El constructor recibe el objeto `Category` entero (no solo su id) — así puede sacar `category.Id` él mismo (`CategoryId = category.Id`), en vez de que quien llama tenga que pasar el id por duplicado y arriesgarse a que no coincida con el objeto. Toda suscripción nueva nace `Active` — no hay forma de crear una ya pausada o cancelada; tiene sentido, porque algo que acabas de dar de alta, por definición, está activo.
+
+`AsUtc(startDate)` (definido al final de la clase, ver más abajo) es la segunda mitad del arreglo de la inconsistencia de fechas: `CreatedAt`/`UpdatedAt` siempre nacen de `DateTime.UtcNow` (ya `Kind = Utc`), pero `startDate` llega como parámetro desde fuera — en la práctica, desde `SubscriptionCreateRequest.StartDate`, deserializado por System.Text.Json a partir de un JSON como `"2026-11-21"`, sin zona. Cuando no hay ninguna pista de zona en el texto, System.Text.Json deja el `DateTime` resultante como `Kind = Unspecified`. Sin este `AsUtc`, la respuesta de `POST /api/Subscriptions` devolvía `startDate` **sin** `Z` justo al crear (el objeto en memoria todavía no había pasado por ningún `ValueConverter` de EF Core — eso solo pasa al **leer** de la base de datos, ver [Persistence.es.md](./Persistence.es.md#utcdatetimeconverterscs)), aunque sí lo llevara `createdAt`/`updatedAt` en la misma respuesta — una inconsistencia real, detectada repitiendo el flujo completo por HTTP.
 
 ```csharp
     public PriceHistory ChangePrice(decimal newPrice)
@@ -220,14 +222,14 @@ El método más delicado de todo el backend — calcula, dada una fecha de refer
         Name = name;
         Description = description;
         BillingCycle = billingCycle;
-        StartDate = startDate;
-        EndDate = endDate;
+        StartDate = AsUtc(startDate);
+        EndDate = AsUtc(endDate);
         Category = category;
         CategoryId = category.Id;
         UpdatedAt = DateTime.UtcNow;
     }
 ```
-Actualiza todo **salvo el precio** (nótese que `EnsureIsValid(name, Price)` usa el `Price` **actual**, el que ya tenía la entidad — no recibe uno nuevo como parámetro). Esto es intencional: cambiar el precio tiene una regla de negocio propia (dejar rastro en `PriceHistory`), así que se hace solo a través de `ChangePrice`, nunca aquí — de ahí que este método ni siquiera acepte un parámetro `price`.
+Actualiza todo **salvo el precio** (nótese que `EnsureIsValid(name, Price)` usa el `Price` **actual**, el que ya tenía la entidad — no recibe uno nuevo como parámetro). Esto es intencional: cambiar el precio tiene una regla de negocio propia (dejar rastro en `PriceHistory`), así que se hace solo a través de `ChangePrice`, nunca aquí — de ahí que este método ni siquiera acepte un parámetro `price`. Mismo `AsUtc` que en el constructor, por el mismo motivo: `startDate`/`endDate` llegan aquí desde `SubscriptionUpdateRequest`, deserializados por System.Text.Json, y pueden venir con `Kind = Unspecified`.
 
 ```csharp
     private static void EnsureIsValid(string name, decimal price)
@@ -247,9 +249,16 @@ Actualiza todo **salvo el precio** (nótese que `EnsureIsValid(name, Price)` usa
     {
         // Required by EF Core.
     }
+
+    private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+    private static DateTime? AsUtc(DateTime? value) =>
+        value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
 }
 ```
 Mismo patrón que en `Category` (validación compartida, constructor privado sin parámetros solo para que EF Core pueda materializar instancias desde filas de la base de datos) y los mismos constructores "largos" de las excepciones, explicados arriba, para que el mensaje llegue en español puro al cliente de la API.
+
+Los dos `AsUtc` son una **sobrecarga de método** (mismo nombre, distinta firma — una para `DateTime`, otra para `DateTime?`), para poder llamar a `AsUtc(startDate)` o `AsUtc(endDate)` sin tener que acordarse de cuál usar en cada sitio. `DateTime.SpecifyKind(value, DateTimeKind.Utc)` **no convierte nada** — no suma ni resta horas, solo cambia la etiqueta de qué tipo de hora es. Esto es correcto aquí porque, cuando el valor de entrada ya viene con zona (`"Z"` o un desplazamiento explícito en el JSON), System.Text.Json ya lo habría convertido a UTC él solo durante la deserialización — este método solo entra en juego, de hecho, cuando la fecha de entrada **no** traía ninguna pista de zona y quedó `Unspecified`; en ese caso, la convención de este proyecto es tratarla como UTC de todas formas.
 
 ---
 

@@ -33,7 +33,7 @@ public class Subscription
         Description = description;
         Price = price;
         BillingCycle = billingCycle;
-        StartDate = startDate;
+        StartDate = AsUtc(startDate);
         Category = category;
         CategoryId = category.Id;
         CreatedAt = DateTime.UtcNow;
@@ -113,8 +113,8 @@ public class Subscription
         Name = name;
         Description = description;
         BillingCycle = billingCycle;
-        StartDate = startDate;
-        EndDate = endDate;
+        StartDate = AsUtc(startDate);
+        EndDate = AsUtc(endDate);
         Category = category;
         CategoryId = category.Id;
         UpdatedAt = DateTime.UtcNow;
@@ -132,6 +132,14 @@ public class Subscription
             throw new ArgumentOutOfRangeException("El precio no puede ser negativo.", innerException: null);
         }
     }
+
+    // Callers (JSON-bound DTOs included) may hand us a DateTime with Kind=Unspecified —
+    // this project treats every DateTime as UTC, so it's relabeled as such rather than
+    // left ambiguous. DateTime.SpecifyKind never shifts the value, only its Kind tag.
+    private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+    private static DateTime? AsUtc(DateTime? value) =>
+        value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
 
     private Subscription()
     {
