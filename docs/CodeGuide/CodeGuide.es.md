@@ -2,7 +2,7 @@
 
 > Referencia exhaustiva, para programador, de **todo** el código del backend, método a método y a menudo línea a línea. Distinta de [`Concepts.md`](../Concepts/Concepts.es.md) (introducción conceptual, para quien no lee código) y de [`Architecture.md`](../Architecture/Architecture.es.md) (diagramas de alto nivel, sin entrar en el cuerpo de cada método). Aquí se explica **qué hace cada línea y por qué**. Solo backend + base de datos; el frontend se documenta así cuando empiece la Fase 8.
 >
-> Estado del código documentado: Fase 0 completa + los 6 enums nuevos de la Fase 1 (`ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource`, en [Domain.es.md](./Domain.es.md#enums-nuevos-de-la-fase-1-en-curso)), 2026-12-12 — ver el [Roadmap](../Roadmap/Roadmap.es.md). Si el código cambia y esto no, confía en el código: cada sub-paso nuevo trae su actualización correspondiente a esta guía.
+> Estado del código documentado: Fase 0 completa + el arranque de la Fase 1 (6 enums nuevos y el constructor/validación de `RecurringExpense`, todavía sin tabla ni comportamiento — ver [Domain.es.md](./Domain.es.md#enums-nuevos-de-la-fase-1-en-curso)), 2026-12-12 — ver el [Roadmap](../Roadmap/Roadmap.es.md). Si el código cambia y esto no, confía en el código: cada sub-paso nuevo trae su actualización correspondiente a esta guía.
 
 ## 🧩 Cómo funciona todo junto
 

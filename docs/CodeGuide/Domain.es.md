@@ -104,6 +104,168 @@ Este no va en `RecurringExpense`, sino en la entidad nueva `ChargeRecord` (el co
 
 ---
 
+## `Domain/Entities/RecurringExpense.cs` (Fase 1, en curso)
+
+La entidad nueva que sustituirá a `Subscription` (apartado 4.3 de la especificación). De momento **solo existe el fichero**: no la usa el `DbContext`, no tiene tabla, no hay controllers que la toquen — es el primer sub-paso de la Fase 1, solo los datos y las reglas de creación. Los métodos de comportamiento (cambiar el estado, cambiar el importe generando `PriceHistory`, actualizar detalles...) llegarán en un sub-paso posterior, igual que en `Subscription`.
+
+```csharp
+public int Id { get; private set; }
+
+public string Name { get; private set; } = string.Empty;
+public string Description { get; private set; } = string.Empty;
+
+public ExpenseKind Kind { get; private set; }
+public ExpenseStatus Status { get; private set; }
+
+public int IntervalCount { get; private set; }
+public IntervalUnit IntervalUnit { get; private set; }
+
+public DateOnly? AnchorDate { get; private set; }
+public int? ActiveMonths { get; private set; }
+public DateOnly? StartDate { get; private set; }
+public DateOnly? EndDate { get; private set; }
+// ... el resto de campos del apartado 4.3, todos DateOnly?/decimal?/string? cuando son opcionales
+```
+25 propiedades en total, todas `private set` — mismo patrón que `Subscription`. Dos detalles nuevos respecto a esa:
+- Las fechas de calendario (`AnchorDate`, `StartDate`, `EndDate`, `CommitmentEndDate`, `PromoEndDate`, `TrialEndDate`) son `DateOnly?`, no `DateTime?` — la especificación (apartado 4.1) separa a propósito "fecha de calendario" (`DateOnly`, sin hora ni zona) de "marca de tiempo" (`DateTime`, en UTC, para `CreatedAt`/`UpdatedAt`). `DateOnly` no tiene `Kind` — así que, a diferencia de `Subscription.StartDate`, aquí no hace falta ningún `AsUtc`: el problema que ese método resolvía (un `DateTime` sin zona) no puede darse en un tipo que nunca tuvo zona.
+- `NoticeUnit NoticeUnit { get; private set; }` — la propiedad se llama igual que su tipo, igual que ya pasa con `Category Category { get; private set; }` en `Subscription`: es válido en C# (nombres de tipo y de miembro viven en "espacios" distintos que el compilador resuelve por contexto), y ya es un patrón usado en este proyecto.
+
+```csharp
+private static readonly IReadOnlySet<string> ValidIcons = new HashSet<string>
+{
+    "play", "music", "cloud", "box", "terminal", "code", "book", "bolt", "flame",
+    "drop", "wifi", "phone", "home", "car", "shield", "heart", "paw", "building",
+    "landmark", "gym", "school", "bank", "key", "receipt"
+};
+
+private static readonly IReadOnlyDictionary<ExpenseKind, (string Color, string Icon)> DefaultsByKind =
+    new Dictionary<ExpenseKind, (string Color, string Icon)>
+    {
+        [ExpenseKind.Subscription] = ("#8C9BB4", "play"),
+        // ... una entrada por cada ExpenseKind, tabla del apartado 4.9
+    };
+```
+Dos tablas de consulta **estáticas** (una por clase, no una por instancia — no tiene sentido duplicarlas en cada `RecurringExpense` creado): el catálogo cerrado de iconos válidos del apartado 4.9, y el color/icono por defecto de cada `ExpenseKind`, también del apartado 4.9. `(string Color, string Icon)` es una **tupla con nombre** — en vez de crear una clase pequeña solo para agrupar dos strings, C# permite nombrar los elementos de una tupla (`.Color`, `.Icon`) sin declarar ningún tipo nuevo.
+
+```csharp
+public RecurringExpense(
+    string name,
+    ExpenseKind kind,
+    string description = "",
+    int intervalCount = 1,
+    IntervalUnit intervalUnit = IntervalUnit.Month,
+    // ... 19 parámetros opcionales más, cada uno con el valor por defecto de la tabla 4.3
+    string? accentColor = null,
+    string? icon = null,
+    string? catalogId = null,
+    bool isDemo = false)
+{
+    var resolvedAccentColor = accentColor ?? DefaultsByKind[kind].Color;
+    var resolvedIcon = icon ?? DefaultsByKind[kind].Icon;
+
+    EnsureIsValid(/* ... */);
+
+    // asigna todos los campos, incluyendo:
+    RemindBeforeCharge = ChargesPerYear(intervalCount, intervalUnit, activeMonths) <= 6;
+    AccentColor = resolvedAccentColor;
+    Icon = resolvedIcon;
+    Status = ExpenseStatus.Active;
+    CreatedAt = DateTime.UtcNow;
+    UpdatedAt = DateTime.UtcNow;
+}
+```
+Solo `name` y `kind` son obligatorios — los otros 23 parámetros tienen el valor por defecto que marca la tabla del apartado 4.3 (`intervalCount = 1`, `intervalUnit = Month`, `amountMode = Fixed`, `remindBeforeDeadline = true`...). Con tantos parámetros, el código que llame a este constructor casi siempre debería usar **argumentos con nombre** (`new RecurringExpense(name: "Netflix", kind: ExpenseKind.Subscription, amount: 15.99m, ...)`) en vez de posicionales — así cada valor queda claro sin tener que contar parámetros.
+
+Dos valores se calculan **dentro** del constructor en vez de recibirse tal cual, porque ya tiene todo lo que necesita para decidirlos él solo, sin depender de ninguna pieza de la Fase 2:
+- `resolvedAccentColor`/`resolvedIcon`: si quien llama no pasa un color/icono explícito (`null`, el valor por defecto del parámetro), se usa el que le corresponde a `kind` según `DefaultsByKind`. Si lo pasa, se respeta tal cual (validado después, eso sí).
+- `RemindBeforeCharge`: ni siquiera es un parámetro del constructor — siempre se calcula, con `ChargesPerYear(...)` (ver abajo), a partir de datos que el propio constructor ya tiene (`intervalCount`, `intervalUnit`, `activeMonths`).
+
+```csharp
+public bool IsIncomplete => MissingFields.Count > 0;
+
+public IReadOnlyList<string> MissingFields
+{
+    get
+    {
+        var missing = new List<string>();
+
+        if (AnchorDate is null)
+        {
+            missing.Add(nameof(AnchorDate));
+        }
+
+        switch (AmountMode)
+        {
+            case AmountMode.Fixed:
+            case AmountMode.Variable:
+                if (Amount is null) { missing.Add(nameof(Amount)); }
+                break;
+            case AmountMode.Approximate:
+                if (AmountMin is null) { missing.Add(nameof(AmountMin)); }
+                if (AmountMax is null) { missing.Add(nameof(AmountMax)); }
+                break;
+        }
+
+        return missing;
+    }
+}
+```
+Dos **propiedades calculadas**: no guardan nada (no hay ningún campo de respaldo), se recalculan cada vez que se leen, a partir de los demás campos. Son la pieza que decide si un gasto es "incompleto" en el sentido del apartado 4.3 — y, a propósito, **no** son parte de `EnsureIsValid`: a un `RecurringExpense` le puede faltar `AnchorDate`, o el `Amount` en modo `Fixed`, y aun así se guarda sin problema — solo que no contará en ningún total, previsión ni calendario hasta que se completen. Es una distinción deliberada entre "inválido" (el constructor lo rechaza, nunca llega a existir) e "incompleto" (existe, se puede consultar y editar, pero la API lo marcará con `isIncomplete: true` cuando llegue el momento de construir esa respuesta — todavía no, en este sub-paso). `nameof(AnchorDate)` da el string `"AnchorDate"` sin escribirlo a mano — si la propiedad se renombrara algún día, esto se actualizaría solo, en vez de quedar un string suelto desincronizado.
+
+Nótese que esto, tal cual, EF Core intentaría mapearlas como si fueran columnas de la tabla (una propiedad pública con captador es, por defecto, "parte del modelo" para EF Core) — habrá que decirle explícitamente que las ignore (`builder.Ignore(x => x.IsIncomplete)`, etc.) en `RecurringExpenseConfiguration`, cuando se cree en un sub-paso posterior.
+
+```csharp
+private static decimal ChargesPerYear(int intervalCount, IntervalUnit intervalUnit, int? activeMonths)
+{
+    var chargesPerYear = intervalUnit switch
+    {
+        IntervalUnit.Day => 365m / intervalCount,
+        IntervalUnit.Week => 52m / intervalCount,
+        IntervalUnit.Month => 12m / intervalCount,
+        IntervalUnit.Year => 1m / intervalCount,
+        _ => throw new ArgumentOutOfRangeException("Unidad de intervalo no soportada.", innerException: null)
+    };
+
+    if (activeMonths is not null && intervalUnit != IntervalUnit.Year)
+    {
+        chargesPerYear *= BitOperations.PopCount((uint)activeMonths.Value) / 12m;
+    }
+
+    return chargesPerYear;
+}
+```
+Implementa **solo la mitad** del apartado 5.3 (`chargesPerYear`), no el motor de cálculo completo de la Fase 2 (que todavía no existe) — la parte mínima necesaria para decidir el valor por defecto de `RemindBeforeCharge` en el constructor de arriba. `365m / intervalCount`: el sufijo `m` marca un literal `decimal` (en vez de `double`) — necesario porque `intervalCount` es `int` y, sin el sufijo, `365 / intervalCount` haría división de **enteros** (truncando el resultado) en vez de la división decimal que hace falta aquí. `BitOperations.PopCount((uint)activeMonths.Value)` cuenta cuántos bits a `1` tiene la máscara de meses activos — es decir, cuántos meses están marcados — sin tener que escribir un bucle a mano; dividir por `12m` da la fracción del año que esos meses representan (el ejemplo del IBI del apartado 5.3: 2 meses activos de 12 → cobros × 2/12).
+
+```csharp
+private static void EnsureIsValid(/* ... 17 parámetros ... */)
+{
+    if (string.IsNullOrWhiteSpace(name)) { throw new ArgumentException("El nombre no puede estar vacío."); }
+    if (name.Length > 100) { throw new ArgumentOutOfRangeException("El nombre no puede superar los 100 caracteres.", innerException: null); }
+    // ... una comprobación por regla del apartado 4.3, mismo estilo que Subscription.EnsureIsValid
+    if (activeMonths is not null)
+    {
+        if (intervalUnit == IntervalUnit.Year) { throw new ArgumentOutOfRangeException("Los meses activos no se pueden usar con una unidad de intervalo anual.", innerException: null); }
+        if (activeMonths is < 1 or > 0b1111_1111_1111) { throw new ArgumentOutOfRangeException("Los meses activos deben marcar al menos un mes válido.", innerException: null); }
+    }
+    if (noticeAmount is null != noticeUnit is null) { throw new ArgumentException("El preaviso necesita tanto la cantidad como la unidad, o ninguna de las dos."); }
+    // ...
+}
+```
+Mismo patrón que `Subscription.EnsureIsValid` (validación compartida, llamada una vez desde el constructor), pero con muchas más reglas porque la entidad tiene muchos más campos con reglas cruzadas entre sí. Tres detalles de sintaxis nuevos respecto a `Subscription`:
+- `0b1111_1111_1111` — un literal **binario** (prefijo `0b`), con guiones bajos solo como separador visual cada 4 bits (no cambian el valor, es puramente legibilidad) — 12 unos, uno por cada mes del año, el valor máximo posible de la máscara de bits `ActiveMonths`.
+- `activeMonths is < 1 or > 0b1111_1111_1111` — un **patrón relacional combinado**: comprueba en una sola expresión que el valor sea menor que 1 *o* mayor que el máximo, sin repetir `activeMonths` dos veces ni encadenar `||`.
+- `noticeAmount is null != noticeUnit is null` — aquí el orden de evaluación importa y no es obvio a primera vista: en C#, `is` tiene **más prioridad** que `!=`, así que esto se lee como `(noticeAmount is null) != (noticeUnit is null)` — es verdadero (y por tanto lanza) exactamente cuando uno de los dos es `null` y el otro no, que es la regla "los dos o ninguno" del apartado 4.3 expresada sin un `if`/`else` explícito.
+
+```csharp
+private RecurringExpense()
+{
+    // Required by EF Core.
+}
+```
+El mismo constructor privado sin parámetros que ya tienen `Category`, `Subscription` y `PriceHistory`, por el mismo motivo: EF Core lo necesita para materializar instancias leyendo filas de la base de datos, sin pasar por `EnsureIsValid`. Todavía no se usa de verdad (no hay tabla), pero tiene que estar desde ya — si se añadiera después, cualquier entidad ya guardada antes de ese momento no se podría releer.
+
+---
+
 ## `Domain/Entities/Category.cs`
 
 ```csharp
