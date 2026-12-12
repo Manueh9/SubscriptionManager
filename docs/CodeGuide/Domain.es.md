@@ -307,6 +307,70 @@ El mismo constructor privado sin parámetros que ya tienen `Category`, `Subscrip
 
 ---
 
+## `Domain/Entities/ChargeRecord.cs` (Fase 1, en curso)
+
+El cobro real, individual, del apartado 4.4 — igual que `RecurringExpense`, de momento solo el fichero, sin tabla ni endpoints.
+
+```csharp
+public int Id { get; private set; }
+
+public int RecurringExpenseId { get; private set; }
+public RecurringExpense RecurringExpense { get; private set; } = null!;
+
+public DateOnly Date { get; private set; }
+public decimal Amount { get; private set; }
+public ChargeSource Source { get; private set; }
+
+public string? BankConcept { get; private set; }
+public string? DedupKey { get; private set; }
+
+public bool IsDemo { get; private set; }
+public DateTime CreatedAt { get; private set; }
+
+public ChargeRecord(
+    RecurringExpense recurringExpense,
+    DateOnly date,
+    decimal amount,
+    ChargeSource source,
+    string? bankConcept = null,
+    string? dedupKey = null,
+    bool isDemo = false)
+{
+    EnsureIsValid(amount, bankConcept, dedupKey);
+
+    RecurringExpense = recurringExpense;
+    RecurringExpenseId = recurringExpense.Id;
+    Date = date;
+    Amount = amount;
+    Source = source;
+    BankConcept = bankConcept;
+    DedupKey = dedupKey;
+    IsDemo = isDemo;
+    CreatedAt = DateTime.UtcNow;
+}
+```
+Calcado de `PriceHistory`, no de `RecurringExpense`: **ninguna** propiedad tiene un método para cambiarla después de creada — no hay `Update`, ni `Change` de ningún tipo. Un cobro registrado es un hecho pasado ("el día X se cobraron Y euros"); si estuviera mal, lo correcto es borrarlo y crear uno nuevo, no mutarlo — misma filosofía que ya se explicó para `PriceHistory` ("un registro histórico no debería poder cambiarse una vez escrito, o deja de ser fiable como historial"), y coherente con la frase del apartado 4.4: "la app no inventa cobros pasados" — tampoco los **reescribe**.
+
+El constructor recibe el `RecurringExpense` entero (no solo su id), mismo motivo que `PriceHistory(Subscription subscription, ...)`: puede sacar `RecurringExpenseId = recurringExpense.Id` él mismo, sin arriesgarse a que quien llama pase un id que no corresponda al objeto.
+
+```csharp
+private static void EnsureIsValid(decimal amount, string? bankConcept, string? dedupKey)
+{
+    if (amount <= 0)
+    {
+        throw new ArgumentOutOfRangeException("El importe del cobro debe ser mayor que cero.", innerException: null);
+    }
+
+    if (bankConcept is { Length: > 200 }) { /* ... */ }
+    if (dedupKey is { Length: > 64 }) { /* ... */ }
+}
+```
+`amount <= 0` (no solo `< 0`, como en el resto del proyecto): el apartado 4.4 exige `Amount > 0` — un cobro de 0 € no tiene sentido como hecho registrado, a diferencia de un `Amount` de `RecurringExpense`, donde 0 sí es válido (ej. un servicio gratuito temporalmente). `bankConcept is { Length: > 200 }` es el mismo patrón de propiedad ya visto en `DbUpdateExceptionExtensions` — comprueba a la vez que el string no es `null` y que supera la longitud, sin un `if` anidado.
+
+`DedupKey` tiene, además, un índice único por `(RecurringExpenseId, DedupKey)` previsto en el apartado 4.4 — para evitar registrar dos veces el mismo cobro si se reimporta el mismo extracto bancario; ese índice se añadirá en la configuración de Fluent API, todavía no creada.
+
+---
+
 ## `Domain/Entities/Category.cs`
 
 ```csharp

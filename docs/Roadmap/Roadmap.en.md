@@ -51,7 +51,7 @@
 In progress. Covers points 1-4 of the spec's section 2.1:
 
 - [x] New enums: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), not wired into any entity or the database yet.
-- [ ] New entities: `RecurringExpense` (replaces `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings`. `RecurringExpense` already has its 25 fields, constructor, validation, `ChangeStatus` and `UpdateDetails` (`Domain/Entities/RecurringExpense.cs`); changing the amount is still missing (pending `PriceHistory`'s foreign-key migration), and the other three entities don't exist yet.
+- [ ] New entities: `RecurringExpense` (replaces `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings`. `RecurringExpense` already has its 25 fields, constructor, validation, `ChangeStatus` and `UpdateDetails`; changing the amount is still missing (pending `PriceHistory`'s foreign-key migration). `ChargeRecord` is already complete (it's immutable, so it needs no update methods). `ImportProfile` and `AppSettings` are still left.
 - [ ] Removal of `Category` (replaced by `ExpenseKind`), no uniqueness constraint on `RecurringExpense.Name`.
 - [ ] EF Core migration with a prior `.db` backup, conversion of existing data, and default colors/icons per type.
 - [ ] Expense CRUD, status changes, manual charges, and `PriceHistory` on amount changes.
