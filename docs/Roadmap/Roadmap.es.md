@@ -27,7 +27,7 @@
 | Fase | Qué | Estado |
 |---|---|---|
 | 0 | Base: licencia/CLA, cabeceras SPDX, ubicación de la BD, seguridad de arranque, `TimeProvider`, mensajes en español | ✅ Hecho |
-| 1 | Modelo y migración: `RecurringExpense`, `ChargeRecord`, enums nuevos, fin de `Category` | 🔲 Sin empezar |
+| 1 | Modelo y migración: `RecurringExpense`, `ChargeRecord`, enums nuevos, fin de `Category` | 🔄 En progreso |
 | 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | 🔲 Sin empezar |
 | 3 | Catálogo de ~33 servicios españoles | 🔲 Sin empezar |
 | 4 | Importador de extractos bancarios (Excel/CSV) | 🔲 Sin empezar |
@@ -48,9 +48,10 @@
 
 ## 🧩 Fase 1 — Modelo y migración
 
-Sin empezar. Cubre los puntos 1 a 4 del apartado 2.1 de la especificación:
+En progreso. Cubre los puntos 1 a 4 del apartado 2.1 de la especificación:
 
-- [ ] Entidades y enums nuevos: `RecurringExpense` (sustituye a `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings`; enums `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource`.
+- [x] Enums nuevos: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), todavía sin usar en ninguna entidad ni en la base de datos.
+- [ ] Entidades nuevas: `RecurringExpense` (sustituye a `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings`.
 - [ ] Eliminación de `Category` (sustituida por `ExpenseKind`), sin restricción de unicidad en `RecurringExpense.Name`.
 - [ ] Migración de EF Core con copia de seguridad previa del `.db`, conversión de los datos existentes y colores/iconos por defecto según el tipo.
 - [ ] CRUD de gastos, cambio de estado, cobros manuales y `PriceHistory` al cambiar el importe.

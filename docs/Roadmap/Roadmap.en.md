@@ -27,7 +27,7 @@
 | Phase | What | Status |
 |---|---|---|
 | 0 | Base: license/CLA, SPDX headers, DB location, startup security, `TimeProvider`, Spanish messages | ✅ Done |
-| 1 | Data model & migration: `RecurringExpense`, `ChargeRecord`, new enums, end of `Category` | 🔲 Not started |
+| 1 | Data model & migration: `RecurringExpense`, `ChargeRecord`, new enums, end of `Category` | 🔄 In progress |
 | 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | 🔲 Not started |
 | 3 | Catalog of ~33 Spanish services | 🔲 Not started |
 | 4 | Bank statement importer (Excel/CSV) | 🔲 Not started |
@@ -48,9 +48,10 @@
 
 ## 🧩 Phase 1 — Data Model & Migration
 
-Not started. Covers points 1-4 of the spec's section 2.1:
+In progress. Covers points 1-4 of the spec's section 2.1:
 
-- [ ] New entities and enums: `RecurringExpense` (replaces `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings`; enums `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource`.
+- [x] New enums: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), not wired into any entity or the database yet.
+- [ ] New entities: `RecurringExpense` (replaces `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings`.
 - [ ] Removal of `Category` (replaced by `ExpenseKind`), no uniqueness constraint on `RecurringExpense.Name`.
 - [ ] EF Core migration with a prior `.db` backup, conversion of existing data, and default colors/icons per type.
 - [ ] Expense CRUD, status changes, manual charges, and `PriceHistory` on amount changes.

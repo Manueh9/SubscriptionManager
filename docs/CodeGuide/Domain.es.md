@@ -32,6 +32,78 @@ Igual que el anterior: `Active = 0`, `Paused = 1`, `Cancelled = 2`.
 
 ---
 
+## Enums nuevos de la Fase 1 (en curso)
+
+Los seis enums de abajo (apartado 4.2 de la especificación) ya existen como ficheros en `Domain/enum/`, pero **todavía no los usa ninguna entidad ni el `DbContext`** — `BillingCycle` y `SubscriptionStatus`, de arriba, siguen siendo los que están realmente en juego hoy. Se documentan ya para no perder el porqué de cada uno; esta sección se fusionará con la de arriba en cuanto `RecurringExpense` sustituya a `Subscription`.
+
+```csharp
+public enum ExpenseKind
+{
+    Subscription,
+    Utility,
+    Insurance,
+    Tax,
+    Fee,
+    Loan,
+    Other
+}
+```
+Sustituirá a la tabla `Category`. Irá en el campo `Kind` de `RecurringExpense` — a diferencia de `Category`, no es una entidad con su propio `Id` y su propio CRUD: es un valor cerrado, fijado por la propia especificación, que vive directamente dentro del gasto. Esto también evita el problema que tiene hoy `Category` con `OnDelete(DeleteBehavior.Restrict)` (no poder borrar una categoría mientras la use alguna suscripción) — un `ExpenseKind` no se puede "borrar" porque no es una fila, es un valor del enum.
+
+```csharp
+public enum ExpenseStatus
+{
+    Active,
+    Paused,
+    Cancelled
+}
+```
+El sustituto directo de `SubscriptionStatus`, mismos tres valores, para el campo `Status` de `RecurringExpense`.
+
+```csharp
+public enum IntervalUnit
+{
+    Day,
+    Week,
+    Month,
+    Year
+}
+```
+Sustituye a `BillingCycle`, pero no solo: por sí solo no expresa toda la periodicidad. Va siempre junto a `IntervalCount` (un `int`, 1–365) en `RecurringExpense` — la pareja `(IntervalCount, IntervalUnit)` es lo que permite expresar "cada 3 meses" o "cada 2 semanas", algo que el `BillingCycle` actual (solo `Day`/`Monthly`/`Yearly`, sin número) no podía.
+
+```csharp
+public enum AmountMode
+{
+    Fixed,
+    Variable,
+    Approximate
+}
+```
+Va en el campo `AmountMode` de `RecurringExpense` y decide qué otros campos de importe son relevantes: `Fixed` usa `Amount` tal cual; `Variable` usa `Amount` solo como estimación inicial, hasta que haya `ChargeRecord`s reales; `Approximate` no usa `Amount`, sino el rango `AmountMin`/`AmountMax`. Es el ejemplo más claro de un enum que no solo clasifica, sino que cambia el significado de los campos que lo acompañan.
+
+```csharp
+public enum NoticeUnit
+{
+    Day,
+    Week,
+    Month
+}
+```
+Mismo patrón que `IntervalUnit`, pero para el preaviso de baja: va junto a `NoticeAmount` (`int?`, 1–365) en `RecurringExpense`. Sin `Year` a propósito — no tendría sentido un preaviso de cancelación de un año.
+
+```csharp
+public enum ChargeSource
+{
+    Manual,
+    BankImport,
+    WallosImport,
+    Demo
+}
+```
+Este no va en `RecurringExpense`, sino en la entidad nueva `ChargeRecord` (el cobro real, individual, todavía sin crear): su campo `Source` dice cómo se enteró la app de ese cobro en concreto — a mano, importado de un extracto bancario, migrado desde Wallos, o parte de los datos de demo. Útil, por ejemplo, para poder borrar de golpe todo lo marcado como `Demo`, o para la lógica de deduplicación al reimportar un extracto.
+
+---
+
 ## `Domain/Entities/Category.cs`
 
 ```csharp
