@@ -371,6 +371,83 @@ private static void EnsureIsValid(decimal amount, string? bankConcept, string? d
 
 ---
 
+## `Domain/Entities/ImportProfile.cs` (Fase 1, en curso)
+
+Las columnas recordadas de un formato de extracto bancario ya visto (apartado 4.6) — todavía sin tabla ni endpoints; la usará el importador de la Fase 4.
+
+```csharp
+private static readonly Regex HeaderSignaturePattern = new(@"^[0-9a-f]{64}$");
+
+private static readonly IReadOnlySet<string> ValidDateFormats = new HashSet<string>
+{
+    "dd/MM/yyyy", "dd-MM-yyyy", "dd.MM.yyyy", "dd/MM/yy", "yyyy-MM-dd", "yyyy/MM/dd"
+};
+```
+`ValidDateFormats` no es un capricho: son, literalmente, los únicos formatos de fecha que el importador sabe reconocer (apartado 9.5) — si `DateFormat` pudiera llevar cualquier otra cosa, se estaría guardando un perfil que el propio importador no sabría aplicar después. `HeaderSignaturePattern` valida que la firma sea exactamente un hash SHA-256 en hexadecimal: 64 caracteres, solo `0-9a-f`. Esta firma no la escribe un usuario a mano — la calcula la propia app (apartado 9.4: minúsculas, sin tildes, celdas unidas con `|`, luego SHA-256) — así que exigirle el formato exacto es razonable: si no encaja, es un error de programación en quien llama, no una entrada legítima rara.
+
+```csharp
+public ImportProfile(
+    string headerSignature,
+    int dateColumn,
+    int conceptColumn,
+    int? amountColumn = null,
+    int? debitColumn = null,
+    int? creditColumn = null,
+    int? signColumn = null,
+    string? dateFormat = null,
+    char? decimalSeparator = null)
+{
+    EnsureIsValid(/* ... */);
+
+    // asigna todos los campos...
+    CreatedAt = DateTime.UtcNow;
+    LastUsedAt = CreatedAt;
+}
+
+public void MarkUsed() => LastUsedAt = DateTime.UtcNow;
+```
+`LastUsedAt` nace igual a `CreatedAt` (un perfil recién creado ya se ha "usado" una vez, para la asignación que lo generó) y `MarkUsed()` es el único método de la clase: se llamará cuando un fichero nuevo tenga la misma firma de cabecera y el perfil se aplique directamente (apartado 9.4, `usedSavedProfile: true`) — el resto de campos (las columnas) no cambian nunca después de creado; si el usuario corrige la asignación, lo lógico es que eso genere un `ImportProfile` **distinto** (firma distinta, al ser de un extracto distinto), no editar este.
+
+```csharp
+if ((debitColumn is null) != (creditColumn is null))
+{
+    throw new ArgumentException("Cargo y abono necesitan las dos columnas, o ninguna.");
+}
+
+var hasAmountColumn = amountColumn is not null;
+var hasDebitAndCredit = debitColumn is not null && creditColumn is not null;
+
+if (hasAmountColumn == hasDebitAndCredit)
+{
+    throw new ArgumentException(
+        "Hace falta la columna de importe, o las de cargo y abono, pero no las dos a la vez ni ninguna.");
+}
+```
+La regla del apartado 4.6 ("`AmountColumn`, o `DebitColumn` + `CreditColumn`") es una disyunción exclusiva: exactamente una de las dos formas, nunca ninguna, nunca las dos. `hasAmountColumn == hasDebitAndCredit` parece raro a primera vista, pero es la forma compacta de decir "ambas son iguales" — y las dos únicas formas en que dos booleanos son iguales son "las dos `true`" o "las dos `false`", que son exactamente los dos casos inválidos (las dos formas a la vez, o ninguna de las dos). Si fueran distintas (`true`/`false` en cualquier orden), es que se dio exactamente una — el caso válido.
+
+---
+
+## `Domain/Entities/AppSettings.cs` (Fase 1, en curso)
+
+La fila única de ajustes globales (apartado 4.7) — "única" en el sentido de que solo existirá una, insertada por la migración de la Fase 1; todavía no hay tabla ni endpoints.
+
+```csharp
+private const int DefaultExtraPayMonths = (1 << 5) | (1 << 11); // June + December
+```
+`ActiveMonths`/`ExtraPayMonths` comparten la misma convención de máscara de bits (bit 0 = enero, ..., bit 11 = diciembre, apartado 4.3). `1 << 5` desplaza el bit `1` cinco posiciones a la izquierda — el bit correspondiente a junio (el sexto mes, índice 5 empezando en 0); `1 << 11` es diciembre. El operador `|` (OR a nivel de bit) los combina en una sola máscara con ambos bits encendidos — el valor por defecto de "pagas extra en junio y diciembre" del apartado 4.7.
+
+```csharp
+if (paymentsPerYear == 14 && BitOperations.PopCount((uint)extraPayMonths) != 2)
+{
+    throw new ArgumentOutOfRangeException("Con 14 pagas, las pagas extra deben marcar exactamente 2 meses.", innerException: null);
+}
+```
+La regla "solo con 14 pagas" del apartado 4.7, literal: con 12 pagas, `ExtraPayMonths` no se valida en absoluto (su valor no se usa para nada con 12 pagas); con 14, tiene que marcar **exactamente** dos meses — ni uno, ni tres. Mismo `BitOperations.PopCount` que ya se usó en `RecurringExpense.ChargesPerYear` para contar meses activos.
+
+El resto de la clase es idéntico en forma a `RecurringExpense`: constructor con valores por defecto, `EnsureIsValid` compartida entre el constructor y `UpdateSettings`, constructor privado para EF Core. Un detalle a propósito: `UpdateSettings` no recibe `isDemo` — activar o desactivar el modo demo es una funcionalidad propia de la Fase 7, que todavía no existe; añadirle ya un parámetro para algo que nada más puede llamar todavía sería construir por adelantado.
+
+---
+
 ## `Domain/Entities/Category.cs`
 
 ```csharp

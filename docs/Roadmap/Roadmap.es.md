@@ -51,7 +51,7 @@
 En progreso. Cubre los puntos 1 a 4 del apartado 2.1 de la especificación:
 
 - [x] Enums nuevos: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), todavía sin usar en ninguna entidad ni en la base de datos.
-- [ ] Entidades nuevas: `RecurringExpense` (sustituye a `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings`. `RecurringExpense` ya tiene sus 25 campos, constructor, validaciones, `ChangeStatus` y `UpdateDetails`; falta el cambio de importe (pendiente de migrar la clave foránea de `PriceHistory`). `ChargeRecord` ya está completo (es inmutable, no necesita métodos de actualización). Quedan `ImportProfile` y `AppSettings`.
+- [x] Entidades nuevas: `RecurringExpense` (sustituye a `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings` — las 4 ya existen como ficheros en `Domain/Entities/`, con su constructor y validaciones. Dos matices pendientes, ambos ligados a la migración todavía no hecha: el cambio de importe de `RecurringExpense` (pendiente de migrar la clave foránea de `PriceHistory`) y, claro, que ninguna tiene tabla ni endpoints propios todavía.
 - [ ] Eliminación de `Category` (sustituida por `ExpenseKind`), sin restricción de unicidad en `RecurringExpense.Name`.
 - [ ] Migración de EF Core con copia de seguridad previa del `.db`, conversión de los datos existentes y colores/iconos por defecto según el tipo.
 - [ ] CRUD de gastos, cambio de estado, cobros manuales y `PriceHistory` al cambiar el importe.
