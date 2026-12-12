@@ -181,6 +181,47 @@ Dos valores se calculan **dentro** del constructor en vez de recibirse tal cual,
 - `RemindBeforeCharge`: ni siquiera es un parámetro del constructor — siempre se calcula, con `ChargesPerYear(...)` (ver abajo), a partir de datos que el propio constructor ya tiene (`intervalCount`, `intervalUnit`, `activeMonths`).
 
 ```csharp
+public void ChangeStatus(ExpenseStatus newStatus)
+{
+    if (newStatus == Status)
+    {
+        throw new ArgumentOutOfRangeException("El nuevo estado no puede ser igual al actual.", innerException: null);
+    }
+
+    Status = newStatus;
+    UpdatedAt = DateTime.UtcNow;
+}
+```
+Copiado tal cual de `Subscription.ChangeStatus` (mismo rechazo del no-op, mismo truco del constructor de dos argumentos para que el mensaje quede en español puro) — solo cambia el tipo del parámetro, `ExpenseStatus` en vez de `SubscriptionStatus`.
+
+```csharp
+public void UpdateDetails(
+    string name,
+    ExpenseKind kind,
+    string description,
+    int intervalCount,
+    IntervalUnit intervalUnit,
+    // ... 15 parámetros más, uno por cada campo editable
+    string accentColor,
+    string icon,
+    string? catalogId)
+{
+    EnsureIsValid(
+        name, description, intervalCount, intervalUnit, activeMonths, startDate, endDate,
+        Amount, AmountMin, AmountMax, // <- los valores ACTUALES, sin cambiar
+        earlyCancellationFee, priceAfterPromo, noticeAmount, noticeUnit, accentColor, icon, catalogId);
+
+    Name = name;
+    Kind = kind;
+    // ... asigna el resto de parámetros a sus propiedades
+    UpdatedAt = DateTime.UtcNow;
+}
+```
+Actualiza **todo salvo** `Status` (tiene su propio método, arriba) y la familia de campos de importe — `AmountMode`, `Amount`, `AmountMin`, `AmountMax` ni siquiera son parámetros de este método. Es la misma decisión que ya toma `Subscription.UpdateDetails` al no aceptar un `price`: cambiar el importe de un gasto `Fixed` tiene que generar un `PriceHistory` (apartado 4.5), así que se hace solo a través de un método dedicado — que todavía no existe, porque antes hay que migrar la clave foránea de `PriceHistory` de `Subscription` a `RecurringExpense` (apartado 4.8, no es trabajo de este sub-paso).
+
+El detalle que repite el mismo truco que `Subscription.UpdateDetails` usaba con `Price`: `EnsureIsValid` sigue necesitando `Amount`/`AmountMin`/`AmountMax` para comprobar sus reglas (que no sean negativos, que `AmountMax ≥ AmountMin`...), pero como este método no los cambia, se le pasan los valores **que la entidad ya tiene** (`Amount`, no un parámetro `amount`) — así la validación sigue siendo completa sin que este método tenga que preocuparse de un campo que no le toca tocar.
+
+```csharp
 public bool IsIncomplete => MissingFields.Count > 0;
 
 public IReadOnlyList<string> MissingFields

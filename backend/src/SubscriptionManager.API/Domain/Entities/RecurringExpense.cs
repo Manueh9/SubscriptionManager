@@ -152,6 +152,87 @@ public class RecurringExpense
         UpdatedAt = DateTime.UtcNow;
     }
 
+    public void ChangeStatus(ExpenseStatus newStatus)
+    {
+        if (newStatus == Status)
+        {
+            throw new ArgumentOutOfRangeException("El nuevo estado no puede ser igual al actual.", innerException: null);
+        }
+
+        Status = newStatus;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    // Everything except Status and the amount family (AmountMode/Amount/AmountMin/AmountMax):
+    // those go through their own dedicated methods, same split as Subscription.UpdateDetails
+    // excluding Price. The amount-change methods (and PriceHistory wiring) are deferred until
+    // PriceHistory's foreign key is migrated off Subscription (spec 4.8, step 7).
+    public void UpdateDetails(
+        string name,
+        ExpenseKind kind,
+        string description,
+        int intervalCount,
+        IntervalUnit intervalUnit,
+        DateOnly? anchorDate,
+        int? activeMonths,
+        DateOnly? startDate,
+        DateOnly? endDate,
+        DateOnly? commitmentEndDate,
+        decimal? earlyCancellationFee,
+        DateOnly? promoEndDate,
+        decimal? priceAfterPromo,
+        DateOnly? trialEndDate,
+        int? noticeAmount,
+        NoticeUnit? noticeUnit,
+        bool remindBeforeCharge,
+        bool remindBeforeDeadline,
+        string accentColor,
+        string icon,
+        string? catalogId)
+    {
+        EnsureIsValid(
+            name,
+            description,
+            intervalCount,
+            intervalUnit,
+            activeMonths,
+            startDate,
+            endDate,
+            Amount,
+            AmountMin,
+            AmountMax,
+            earlyCancellationFee,
+            priceAfterPromo,
+            noticeAmount,
+            noticeUnit,
+            accentColor,
+            icon,
+            catalogId);
+
+        Name = name;
+        Kind = kind;
+        Description = description;
+        IntervalCount = intervalCount;
+        IntervalUnit = intervalUnit;
+        AnchorDate = anchorDate;
+        ActiveMonths = activeMonths;
+        StartDate = startDate;
+        EndDate = endDate;
+        CommitmentEndDate = commitmentEndDate;
+        EarlyCancellationFee = earlyCancellationFee;
+        PromoEndDate = promoEndDate;
+        PriceAfterPromo = priceAfterPromo;
+        TrialEndDate = trialEndDate;
+        NoticeAmount = noticeAmount;
+        NoticeUnit = noticeUnit;
+        RemindBeforeCharge = remindBeforeCharge;
+        RemindBeforeDeadline = remindBeforeDeadline;
+        AccentColor = accentColor;
+        Icon = icon;
+        CatalogId = catalogId;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
     /// <summary>
     /// True when this expense is missing data it needs to count in any total, forecast or
     /// calendar entry (spec 4.3) — still a legitimately saved expense, just not a usable one yet.

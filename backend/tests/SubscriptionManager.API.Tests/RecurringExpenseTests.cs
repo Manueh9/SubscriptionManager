@@ -231,4 +231,122 @@ public class RecurringExpenseTests
     [Fact]
     public void Constructor_Throws_WhenCatalogIdIsTooLong() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => NewExpense(catalogId: new string('a', 51)));
+
+    // --- ChangeStatus ---
+
+    [Fact]
+    public void ChangeStatus_UpdatesStatusAndUpdatedAt()
+    {
+        var expense = NewExpense();
+        var updatedAtBeforeChange = expense.UpdatedAt;
+
+        expense.ChangeStatus(ExpenseStatus.Paused);
+
+        Assert.Equal(ExpenseStatus.Paused, expense.Status);
+        Assert.True(expense.UpdatedAt >= updatedAtBeforeChange);
+    }
+
+    [Fact]
+    public void ChangeStatus_Throws_WhenNewStatusEqualsCurrent() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => NewExpense().ChangeStatus(ExpenseStatus.Active));
+
+    // --- UpdateDetails ---
+
+    private static void UpdateDetails(
+        RecurringExpense expense,
+        string? name = null,
+        ExpenseKind kind = ExpenseKind.Utility,
+        string description = "Updated",
+        int intervalCount = 2,
+        IntervalUnit intervalUnit = IntervalUnit.Month,
+        DateOnly? anchorDate = null,
+        int? activeMonths = null,
+        DateOnly? startDate = null,
+        DateOnly? endDate = null,
+        DateOnly? commitmentEndDate = null,
+        decimal? earlyCancellationFee = null,
+        DateOnly? promoEndDate = null,
+        decimal? priceAfterPromo = null,
+        DateOnly? trialEndDate = null,
+        int? noticeAmount = null,
+        NoticeUnit? noticeUnit = null,
+        bool remindBeforeCharge = true,
+        bool remindBeforeDeadline = true,
+        string accentColor = "#123456",
+        string icon = "wifi",
+        string? catalogId = null) =>
+        expense.UpdateDetails(
+            name ?? $"Updated-{Guid.NewGuid()}",
+            kind,
+            description,
+            intervalCount,
+            intervalUnit,
+            anchorDate,
+            activeMonths,
+            startDate,
+            endDate,
+            commitmentEndDate,
+            earlyCancellationFee,
+            promoEndDate,
+            priceAfterPromo,
+            trialEndDate,
+            noticeAmount,
+            noticeUnit,
+            remindBeforeCharge,
+            remindBeforeDeadline,
+            accentColor,
+            icon,
+            catalogId);
+
+    [Fact]
+    public void UpdateDetails_UpdatesFields_AndBumpsUpdatedAt()
+    {
+        var expense = NewExpense();
+        var createdAt = expense.CreatedAt;
+        var updatedAtBeforeChange = expense.UpdatedAt;
+
+        UpdateDetails(expense, name: "Gimnasio", kind: ExpenseKind.Fee, intervalCount: 3, accentColor: "#AABBCC", icon: "gym");
+
+        Assert.Equal("Gimnasio", expense.Name);
+        Assert.Equal(ExpenseKind.Fee, expense.Kind);
+        Assert.Equal(3, expense.IntervalCount);
+        Assert.Equal("#AABBCC", expense.AccentColor);
+        Assert.Equal("gym", expense.Icon);
+        Assert.Equal(createdAt, expense.CreatedAt);
+        Assert.True(expense.UpdatedAt >= updatedAtBeforeChange);
+    }
+
+    [Fact]
+    public void UpdateDetails_DoesNotChangeTheAmountFamily()
+    {
+        var expense = NewExpense(amountMode: AmountMode.Fixed, amount: 9.99m);
+
+        UpdateDetails(expense);
+
+        Assert.Equal(AmountMode.Fixed, expense.AmountMode);
+        Assert.Equal(9.99m, expense.Amount);
+        Assert.Null(expense.AmountMin);
+        Assert.Null(expense.AmountMax);
+    }
+
+    [Fact]
+    public void UpdateDetails_DoesNotChangeStatus()
+    {
+        var expense = NewExpense();
+        expense.ChangeStatus(ExpenseStatus.Paused);
+
+        UpdateDetails(expense);
+
+        Assert.Equal(ExpenseStatus.Paused, expense.Status);
+    }
+
+    [Fact]
+    public void UpdateDetails_Throws_WhenIconIsNotAValidKey_AndLeavesTheExpenseUnchanged()
+    {
+        var expense = NewExpense();
+        var originalIcon = expense.Icon;
+
+        Assert.Throws<ArgumentException>(() => UpdateDetails(expense, icon: "brand-logo"));
+        Assert.Equal(originalIcon, expense.Icon);
+    }
 }
