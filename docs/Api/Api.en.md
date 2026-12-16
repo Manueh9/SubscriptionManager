@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 1 done, Phase 2 pending)**: these are `RecurringExpense`'s real endpoints, but **without** spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...) — those need Phase 2's calendar engine, not built yet. `GET /api/summary`, `GET /api/forecast` and `POST /api/expenses/preview` don't exist yet either, for the same reason.
+> **Status (Phase 2 in progress)**: these endpoints already include spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...) and `POST /api/expenses/preview`. `GET /api/summary` and `GET /api/forecast` don't exist yet — those are Phase 2's mini-phases G and H.
 
 ---
 
@@ -24,6 +24,8 @@
 - ✅ Two global exception handlers (registered via `app.UseExceptionHandler()`) turn expected failures into the right status code instead of an uncontrolled `500`: `ArgumentExceptionHandler` translates domain-validation failures (`ArgumentException`/`ArgumentOutOfRangeException` — an empty `name`, an `amount` that doesn't fit `amountMode`, changing the status to the same value...) into `400 Bad Request`. `DbUpdateExceptionHandler` (real database-constraint violations → `409 Conflict`) is still registered, but `RecurringExpensesController` has no write today that could hit a unique constraint — unlike the old model, `RecurringExpense.Name` has no uniqueness constraint at all (decided with Manuel, spec 4.3) — so none of the endpoints below actually return `409` in practice yet.
 - ✅ `kind`, `intervalUnit`, `amountMode`, `noticeUnit` and `status` are validated against their enum's defined values (via `[EnumDataType]`). An undefined value (e.g. `"kind": 999`) is rejected with `400 Bad Request` by ASP.NET Core's built-in `[ApiController]` model validation — it never reaches the domain layer or gets saved. This response has a somewhat different shape from an `ArgumentException`'s: `{"title": "Petición no válida.", "status": 400, "errors": {"kind": ["El tipo de gasto indicado no es válido."]}}` (a `ValidationProblemDetails`, not the plain `ProblemDetails` the exception handlers return). The title, message and the `errors` dictionary's keys (camelCase) are customized in `Program.cs`, via `SpanishProblemDetails.Customize`.
 - `GET /api/expenses`'s `status` filter is different: it's a plain `string` (accepts `"all"`, which isn't an enum value), validated by hand in the controller, not with `[EnumDataType]`.
+- ✅ Enums serialize as their C# member name (`"status": "Active"`, not `"status": 0`) — a `JsonStringEnumConverter` registered in `Program.cs` via `AddJsonOptions`. On deserialization, an undefined numeric value (`"kind": 999`) is still accepted at this step (`AllowIntegerValues` defaults to true) and rejected afterward by `[EnumDataType]`, same as before this converter existed.
+- ✅ Every expense the API returns (on any of these endpoints, preview included) carries spec 7.1's calculated fields, computed by Phase 2's `Calculation/` engine against "today" (`TimeProvider`, injected into the controller). See [Calculation.es.md](../CodeGuide/Calculation.es.md) (Spanish only) for how each one is calculated.
 
 ```mermaid
 flowchart TD
@@ -47,7 +49,7 @@ Recurring expenses (`RecurringExpense`) and their manual charges (`ChargeRecord`
 
 ### `GET /api/expenses?status=active|paused|cancelled|all`
 
-Lists expenses. `status` defaults to `active`; `all` lists every status.
+Lists expenses. `status` defaults to `active`; `all` lists every status. Ordered by `nextChargeDate` ascending (spec 7.1) — expenses without one (`Paused`/`Cancelled`/incomplete) go last.
 
 **`200 OK` Response**
 ```json
@@ -60,7 +62,7 @@ Lists expenses. `status` defaults to `active`; `all` lists every status.
     "status": "Active",
     "intervalCount": 1,
     "intervalUnit": "Year",
-    "anchorDate": "2026-01-15",
+    "anchorDate": "2027-01-15",
     "activeMonths": null,
     "startDate": "2026-01-15",
     "endDate": null,
@@ -84,10 +86,26 @@ Lists expenses. `status` defaults to `active`; `all` lists every status.
     "createdAt": "2026-01-15T10:00:00Z",
     "updatedAt": "2026-01-15T10:00:00Z",
     "isIncomplete": false,
-    "missingFields": []
+    "missingFields": [],
+    "nextChargeDate": "2027-01-15",
+    "previousChargeDate": "2026-01-15",
+    "daysUntilNextCharge": 56,
+    "cycleDays": 365,
+    "cycleProgress": 0.85,
+    "nextChargeAmount": 286.00,
+    "isEstimate": false,
+    "chargesPerYear": 1,
+    "annualCost": 286.00,
+    "monthlyEquivalent": 23.83,
+    "cancellationDeadline": { "date": "2026-12-15", "daysLeft": 25, "renewalDate": "2027-01-15" },
+    "priceChange": { "from": 262.40, "to": 286.00, "percent": 8.99, "fromDate": "2025-01-15", "toDate": "2026-01-15" },
+    "totalPaid": 1039.20,
+    "inTrial": false,
+    "upcomingEvents": [ { "expenseId": 11, "expenseName": "Seguro de hogar", "kind": "Insurance", "accentColor": "#50BEAA", "type": "CancellationDeadline", "date": "2026-12-15", "daysLeft": 25, "renewalDate": "2027-01-15", "noticeAmount": 1, "noticeUnit": "Month" } ]
   }
 ]
 ```
+The five "ring" fields (`nextChargeDate`..`cycleProgress`) go `null` together when the expense has no planned charges (`Paused`/`Cancelled`/incomplete — spec 5.1); every other calculated field is never `null` (`chargesPerYear`/`annualCost`/`monthlyEquivalent`/`nextChargeAmount` are `0` in that case, `cancellationDeadline`/`priceChange` are individually `null` when they don't apply, and `upcomingEvents` is `[]`).
 
 **`400 Bad Request` Response** — `status` isn't `active`/`paused`/`cancelled`/`all`.
 
@@ -95,7 +113,7 @@ Lists expenses. `status` defaults to `active`; `all` lists every status.
 
 ### `GET /api/expenses/{id}`
 
-An expense's detail: the same fields as above, plus `charges` (the last 24, most recent first) and `priceHistory` (complete).
+An expense's detail: the same fields as above, plus `charges` (the last 24, most recent first), `priceHistory` (complete) and `priceHistorySeries` (spec 5.6 — the chart's points: the actual `charges` if there are any, otherwise `priceHistory`'s own points).
 
 **`200 OK` Response**
 ```json
@@ -108,11 +126,26 @@ An expense's detail: the same fields as above, plus `charges` (the last 24, most
   ],
   "priceHistory": [
     { "id": 1, "recurringExpenseId": 11, "oldPrice": 262.40, "newPrice": 286.00, "changedAt": "2026-01-15T10:00:00Z" }
+  ],
+  "priceHistorySeries": [
+    { "date": "2026-11-26", "amount": 61.40 }
   ]
 }
 ```
 
 **`404 Not Found` Response** — no expense exists with that `id` (empty body).
+
+---
+
+### `POST /api/expenses/preview`
+
+Takes the same body as `POST /api/expenses` and returns the calculated fields **without saving anything** — feeds the form's "this is how it'll look" preview (spec 7.1). The response's expense has `id: 0` (it was never persisted) and empty `charges`/`priceHistory` for calculation purposes (`totalPaid: 0`, no `priceChange`), because it doesn't really exist yet.
+
+**Body** — same as `POST /api/expenses`.
+
+**`200 OK` Response** — same shape as one item of `GET /api/expenses` (minus `charges`/`priceHistory`/`priceHistorySeries`, which are detail-only).
+
+**`400 Bad Request` Response** — the same rules as `POST /api/expenses`.
 
 ---
 
@@ -201,7 +234,7 @@ Deletes a charge — only if it belongs to the `{id}` expense in the route.
 
 | Code | Meaning | When it's used |
 |---|---|---|
-| `200 OK` | Success, with a response body | Successful `GET`, `PUT` and `POST /status` (all return the updated expense, so the client doesn't need a separate `GET`). |
+| `200 OK` | Success, with a response body | Successful `GET`, `PUT` and `POST /status` (all return the updated expense, so the client doesn't need a separate `GET`); also `POST /api/expenses/preview` (never `201`, since it creates nothing). |
 | `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
 | `204 No Content` | Success, no body | A successful `DELETE` (of the expense or a charge). |
 | `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, or an undefined enum value. |
@@ -210,4 +243,4 @@ Deletes a charge — only if it belongs to the `{id}` expense in the route.
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-16</sub></p>
+<p align="center"><sub>Last updated: 2026-12-16 (Phase 2, mini-phase E)</sub></p>

@@ -93,9 +93,4 @@ public class DatabaseMigrationServiceTests : IDisposable
             Directory.Delete(_tempDirectory, recursive: true);
         }
     }
-
-    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 }

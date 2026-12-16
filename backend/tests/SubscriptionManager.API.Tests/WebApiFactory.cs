@@ -18,6 +18,10 @@ namespace SubscriptionManager.API.Tests;
 /// </summary>
 public class WebApiFactory : WebApplicationFactory<Program>
 {
+    // Pinned so tests of the calculated fields (nextChargeDate, cancellationDeadline...) can
+    // build expenses relative to a known "today" instead of the real, ever-moving clock.
+    public static readonly DateOnly Today = new(2026, 6, 15);
+
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
 
     protected override IHost CreateHost(IHostBuilder builder)
@@ -30,6 +34,9 @@ public class WebApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<SubscriptionManagerDbContext>>();
             services.AddDbContext<SubscriptionManagerDbContext>(options => options.UseSqlite(_connection));
+
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(new FixedTimeProvider(new DateTimeOffset(Today.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)));
         });
 
         var host = base.CreateHost(builder);

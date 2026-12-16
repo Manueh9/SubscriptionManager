@@ -24,16 +24,29 @@ Comparado con el de creación, le faltan tres cosas **a propósito**: `AmountMod
 ## `RecurringExpenseResponse.cs`
 
 ```csharp
-public record RecurringExpenseResponse(
-    int Id, string Name, /* ... */, bool IsIncomplete, IReadOnlyList<string> MissingFields);
+public sealed record RecurringExpenseResponse
+{
+    public required int Id { get; init; }
+    public required string Name { get; init; }
+    // ... los ~30 campos crudos ...
+    public required bool IsIncomplete { get; init; }
+    public required IReadOnlyList<string> MissingFields { get; init; }
+
+    // Campos calculados (apartado 7.1)
+    public required DateOnly? NextChargeDate { get; init; }
+    // ... CycleProgress, NextChargeAmount, ChargesPerYear, AnnualCost, MonthlyEquivalent,
+    // CancellationDeadline, PriceChange, TotalPaid, InTrial, UpcomingEvents ...
+}
 ```
-Todos los campos crudos de la entidad, en el mismo orden — más `IsIncomplete`/`MissingFields`, que no son columnas de la base de datos (son propiedades calculadas de la propia entidad, ver [Domain.es.md](./Domain.es.md)) pero sí tienen sentido en la respuesta, porque no dependen de ningún motor de cálculo: se derivan solo de los datos que el gasto ya tiene. Lo que **no** está aquí son los campos calculados de verdad del apartado 7.1 (`nextChargeDate`, `cycleProgress`...) — esos sí necesitan la Fase 2.
+Desde la Fase 2 mini-fase E, este `record` cambió de sintaxis **posicional** (`RecurringExpenseResponse(int Id, string Name, ...)`) a propiedades con `{ get; init; }` marcadas `required`. El motivo es puramente de escala: entre los ~30 campos crudos y los ~17 calculados del apartado 7.1, un constructor posicional de 45 parámetros sería prácticamente imposible de leer o de modificar con seguridad (cualquier `decimal`/`bool`/`DateOnly?` mal colocado compilaría igual, en el hueco equivocado). Con propiedades, cada asignación lleva su propio nombre (`NextChargeDate = ...`, no "el campo número 34") y el compilador obliga a rellenar **todas** las marcadas `required` — ningún campo puede quedar olvidado sin que el código deje de compilar. Nada fuera de `RecurringExpensesController` construye este tipo directamente, así que este cambio de forma no afectó a ningún otro fichero (los tests solo leen sus propiedades, lo que funciona igual en los dos estilos).
+
+Los campos crudos y `IsIncomplete`/`MissingFields` no cambiaron de significado — siguen siendo exactamente lo que ya había antes de la Fase 2. Los campos calculados son nuevos: `NextChargeDate`...`CycleProgress` (el "anillo", `ChargeCycleCalculator`) son los únicos **anulables** de este segundo grupo — van los cinco a la vez, o ninguno; el resto nunca es `null` (`CancellationDeadline`/`PriceChange` sí lo son, pero cada uno por su cuenta, no como grupo). Ver [Calculation.es.md](./Calculation.es.md) para cómo se calcula cada uno, y [Controllers.es.md](./Controllers.es.md) para dónde se redondean antes de llegar aquí.
 
 ## `RecurringExpenseDetailResponse.cs`
 
-Los mismos campos que `RecurringExpenseResponse`, repetidos (no hereda de él, ni lo envuelve) — la especificación (apartado 7.1) muestra el detalle como un objeto **plano**, con `charges`/`priceHistory` como dos campos más al mismo nivel, no anidados dentro de un sub-objeto "expense". Repetir la lista de campos en vez de reutilizarla por composición es la forma más simple de conseguir exactamente esa forma plana en el JSON.
+Los mismos campos que `RecurringExpenseResponse` (crudos y calculados), repetidos (no hereda de él, ni lo envuelve) — la especificación (apartado 7.1) muestra el detalle como un objeto **plano**, con `charges`/`priceHistory`/`priceHistorySeries` como campos más al mismo nivel, no anidados dentro de un sub-objeto "expense". Repetir la lista de campos en vez de reutilizarla por composición es la forma más simple de conseguir exactamente esa forma plana en el JSON — misma decisión de siempre, ahora también con propiedades `required`/`init` en vez de forma posicional, por el mismo motivo de escala que `RecurringExpenseResponse`.
 
-`priceHistorySeries`, que sí aparece en el ejemplo de la especificación, se queda fuera por ahora — es una serie pensada para un gráfico (Fase 8), no hay nada todavía que la consuma.
+`PriceHistorySeries` (apartado 5.6) ya está aquí desde la mini-fase E — viene directamente de `ExpensePriceInfoCalculator.Calculate(...).PriceHistorySeries`, reutilizando el propio `record PricePoint` de `Calculation/` en vez de un DTO aparte: no tiene ninguna propiedad de navegación ni preocupación propia de EF Core que esconder, así que no hacía falta un `*Response` nuevo solo para repetir sus dos campos (`Date`, `Amount`). `CancellationDeadline`, `PriceChange` y `UpcomingEvent` (dentro de `UpcomingEvents`) siguen la misma idea: son tipos de `Calculation/`, reutilizados tal cual como forma de la respuesta JSON.
 
 ## `ChargeRecordResponse.cs` / `PriceHistoryResponse.cs`
 

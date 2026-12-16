@@ -11,7 +11,19 @@ Content-Type: application/json
   "amount": 15.99
 }
 
-### Get all active expenses (default)
+### Preview the calculated fields for a complete expense — nothing is saved
+POST {{baseUrl}}/api/expenses/preview
+Content-Type: application/json
+
+{
+  "name": "Netflix",
+  "kind": "Subscription",
+  "amount": 15.99,
+  "anchorDate": "2026-01-15",
+  "startDate": "2026-01-15"
+}
+
+### Get all active expenses (default) — ordered by nextChargeDate, incomplete ones last
 GET {{baseUrl}}/api/expenses
 
 ### Get all expenses, any status

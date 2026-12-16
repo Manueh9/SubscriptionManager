@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using SubscriptionManager.API.Infrastructure;
 using SubscriptionManager.API.Infrastructure.Persistence;
@@ -13,7 +14,13 @@ builder.WebHost.ConfigureKestrel(options =>
 });
 
 // Add services to the container.
-builder.Services.AddControllers();
+// Enums as their C# member name (spec 7.1: "status": "Active", not "status": 0) — no naming
+// policy, so the value itself stays PascalCase while property names stay camelCase (the
+// default already does that for property names). AllowIntegerValues stays true (the
+// default), so an undefined numeric value like `"kind": 999` is still accepted here and only
+// rejected afterward by [EnumDataType] — same 400 flow as before this converter existed.
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 
 builder.Services.AddExceptionHandler<ArgumentExceptionHandler>();

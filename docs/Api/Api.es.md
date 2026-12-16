@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 1 completa, Fase 2 pendiente)**: estos son los endpoints reales de `RecurringExpense`, pero **sin** los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...) — esos necesitan el motor de calendario de la Fase 2, todavía sin construir. `GET /api/summary`, `GET /api/forecast` y `POST /api/expenses/preview` tampoco existen todavía, por el mismo motivo.
+> **Estado (Fase 2 en curso)**: estos endpoints ya incluyen los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...) y `POST /api/expenses/preview`. `GET /api/summary` y `GET /api/forecast` todavía no existen — son las mini-fases G y H de la Fase 2.
 
 ---
 
@@ -24,6 +24,8 @@
 - ✅ Dos manejadores globales de excepciones (registrados vía `app.UseExceptionHandler()`) convierten los fallos esperados en códigos de estado correctos en vez de un `500` sin control: `ArgumentExceptionHandler` traduce los fallos de las validaciones del dominio (`ArgumentException`/`ArgumentOutOfRangeException` — un `name` vacío, un `amount` que no cuadra con `amountMode`, un cambio de estado al mismo valor...) en `400 Bad Request`. `DbUpdateExceptionHandler` (violaciones reales de restricciones de base de datos → `409 Conflict`) sigue registrado, pero `RecurringExpensesController` no tiene hoy ninguna escritura que pueda chocar con una restricción única — a diferencia del modelo viejo, `RecurringExpense.Name` no tiene ninguna restricción de unicidad (decidido con Manuel, apartado 4.3) — así que, de los endpoints de abajo, ninguno devuelve `409` en la práctica todavía.
 - ✅ `kind`, `intervalUnit`, `amountMode`, `noticeUnit` y `status` se validan contra los valores definidos de su enum (vía `[EnumDataType]`). Un valor no definido (p. ej. `"kind": 999`) se rechaza con `400 Bad Request` por la validación de modelo integrada de `[ApiController]` de ASP.NET Core — nunca llega a la capa de dominio ni se guarda. Esta respuesta tiene una forma algo distinta a la de un `ArgumentException`: `{"title": "Petición no válida.", "status": 400, "errors": {"kind": ["El tipo de gasto indicado no es válido."]}}` (un `ValidationProblemDetails`, no el `ProblemDetails` simple que devuelven los manejadores de excepciones). El título, el mensaje y la clave del diccionario `errors` (en camelCase) se personalizan en `Program.cs`, vía `SpanishProblemDetails.Customize`.
 - El filtro `status` de `GET /api/expenses` es distinto: es un `string` normal (admite `"all"`, que no es ningún valor del enum), validado a mano en el controller, no con `[EnumDataType]`.
+- ✅ Los enums se serializan como su nombre en C# (`"status": "Active"`, no `"status": 0`) — un `JsonStringEnumConverter` registrado en `Program.cs` vía `AddJsonOptions`. Al deserializar, un valor numérico no definido (`"kind": 999`) todavía se acepta en este paso (`AllowIntegerValues` por defecto) y lo rechaza después `[EnumDataType]`, igual que antes de este converter.
+- ✅ Cada gasto que devuelve la API (en cualquiera de estos endpoints, incluida la vista previa) lleva los campos calculados del apartado 7.1, calculados por el motor de `Calculation/` de la Fase 2 contra "hoy" (`TimeProvider`, inyectado en el controller). Ver [Calculation.es.md](../CodeGuide/Calculation.es.md) para cómo se calcula cada uno.
 
 ```mermaid
 flowchart TD
@@ -47,7 +49,7 @@ Gastos periódicos (`RecurringExpense`) y sus cobros manuales (`ChargeRecord`), 
 
 ### `GET /api/expenses?status=active|paused|cancelled|all`
 
-Lista los gastos. `status` por defecto es `active`; `all` lista cualquier estado.
+Lista los gastos. `status` por defecto es `active`; `all` lista cualquier estado. Ordenada por `nextChargeDate` ascendente (apartado 7.1) — los gastos sin uno (`Paused`/`Cancelled`/incompletos) van al final.
 
 **Respuesta `200 OK`**
 ```json
@@ -60,7 +62,7 @@ Lista los gastos. `status` por defecto es `active`; `all` lista cualquier estado
     "status": "Active",
     "intervalCount": 1,
     "intervalUnit": "Year",
-    "anchorDate": "2026-01-15",
+    "anchorDate": "2027-01-15",
     "activeMonths": null,
     "startDate": "2026-01-15",
     "endDate": null,
@@ -84,10 +86,26 @@ Lista los gastos. `status` por defecto es `active`; `all` lista cualquier estado
     "createdAt": "2026-01-15T10:00:00Z",
     "updatedAt": "2026-01-15T10:00:00Z",
     "isIncomplete": false,
-    "missingFields": []
+    "missingFields": [],
+    "nextChargeDate": "2027-01-15",
+    "previousChargeDate": "2026-01-15",
+    "daysUntilNextCharge": 56,
+    "cycleDays": 365,
+    "cycleProgress": 0.85,
+    "nextChargeAmount": 286.00,
+    "isEstimate": false,
+    "chargesPerYear": 1,
+    "annualCost": 286.00,
+    "monthlyEquivalent": 23.83,
+    "cancellationDeadline": { "date": "2026-12-15", "daysLeft": 25, "renewalDate": "2027-01-15" },
+    "priceChange": { "from": 262.40, "to": 286.00, "percent": 8.99, "fromDate": "2025-01-15", "toDate": "2026-01-15" },
+    "totalPaid": 1039.20,
+    "inTrial": false,
+    "upcomingEvents": [ { "expenseId": 11, "expenseName": "Seguro de hogar", "kind": "Insurance", "accentColor": "#50BEAA", "type": "CancellationDeadline", "date": "2026-12-15", "daysLeft": 25, "renewalDate": "2027-01-15", "noticeAmount": 1, "noticeUnit": "Month" } ]
   }
 ]
 ```
+Los cinco campos del "anillo" (`nextChargeDate`...`cycleProgress`) van `null` juntos cuando el gasto no tiene cobros previstos (`Paused`/`Cancelled`/incompleto — apartado 5.1); el resto de campos calculados nunca es `null` (`chargesPerYear`/`annualCost`/`monthlyEquivalent`/`nextChargeAmount` valen `0` en ese caso, `cancellationDeadline`/`priceChange` valen `null` individualmente si no aplican, y `upcomingEvents` es `[]`).
 
 **Respuesta `400 Bad Request`** — `status` no es `active`/`paused`/`cancelled`/`all`.
 
@@ -95,7 +113,7 @@ Lista los gastos. `status` por defecto es `active`; `all` lista cualquier estado
 
 ### `GET /api/expenses/{id}`
 
-Detalle de un gasto: los mismos campos de arriba, más `charges` (los últimos 24, más reciente primero) y `priceHistory` (completo).
+Detalle de un gasto: los mismos campos de arriba, más `charges` (los últimos 24, más reciente primero), `priceHistory` (completo) y `priceHistorySeries` (apartado 5.6 — los puntos del gráfico: los propios `charges` si los hay, si no los puntos de `priceHistory`).
 
 **Respuesta `200 OK`**
 ```json
@@ -108,11 +126,26 @@ Detalle de un gasto: los mismos campos de arriba, más `charges` (los últimos 2
   ],
   "priceHistory": [
     { "id": 1, "recurringExpenseId": 11, "oldPrice": 262.40, "newPrice": 286.00, "changedAt": "2026-01-15T10:00:00Z" }
+  ],
+  "priceHistorySeries": [
+    { "date": "2026-11-26", "amount": 61.40 }
   ]
 }
 ```
 
 **Respuesta `404 Not Found`** — no existe ningún gasto con ese `id` (cuerpo vacío).
+
+---
+
+### `POST /api/expenses/preview`
+
+Recibe el mismo cuerpo que `POST /api/expenses` y devuelve los campos calculados **sin guardar nada** — alimenta la vista previa "Así se verá" del formulario (apartado 7.1). El gasto de la respuesta tiene `id: 0` (nunca llegó a persistirse) y `charges`/`priceHistory` vacíos a efectos de cálculo (`totalPaid: 0`, sin `priceChange`), porque todavía no existe de verdad.
+
+**Cuerpo** — igual que `POST /api/expenses`.
+
+**Respuesta `200 OK`** — misma forma que un elemento de `GET /api/expenses` (sin `charges`/`priceHistory`/`priceHistorySeries`, que son solo del detalle).
+
+**Respuesta `400 Bad Request`** — las mismas reglas que `POST /api/expenses`.
 
 ---
 
@@ -201,7 +234,7 @@ Borra un cobro — solo si pertenece al gasto `{id}` de la ruta.
 
 | Código | Significado | Cuándo se usa |
 |---|---|---|
-| `200 OK` | Éxito, con cuerpo de respuesta | `GET`, `PUT` y `POST /status` exitosos (todos devuelven el gasto actualizado, para que el cliente no necesite un `GET` aparte). |
+| `200 OK` | Éxito, con cuerpo de respuesta | `GET`, `PUT` y `POST /status` exitosos (todos devuelven el gasto actualizado, para que el cliente no necesite un `GET` aparte); también `POST /api/expenses/preview` (nunca `201`, porque no crea nada). |
 | `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. |
 | `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto o de un cobro). |
 | `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, o un valor de enum no definido. |
@@ -210,4 +243,4 @@ Borra un cobro — solo si pertenece al gasto `{id}` de la ruta.
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-16</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-16 (Fase 2, mini-fase E)</sub></p>

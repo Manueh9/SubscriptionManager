@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Un único controller por ahora. Los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...) no están aquí — necesitan el motor de cálculo de la Fase 2, que todavía no existe. Lo que sí hay son los campos crudos de `RecurringExpense`, más `charges`/`priceHistory` en el detalle.
+Un único controller por ahora. Desde la Fase 2, mini-fase E, cada respuesta incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos.
 
 ---
 
@@ -11,55 +11,63 @@ Un único controller por ahora. Los campos calculados del apartado 7.1 de la esp
 ```csharp
 [ApiController]
 [Route("api/expenses")]
-public class RecurringExpensesController(SubscriptionManagerDbContext dbContext) : ControllerBase
+public class RecurringExpensesController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider) : ControllerBase
+{
+    private DateOnly Today => DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
 ```
 `[Route("api/expenses")]` está fijada **a mano**, en vez de usar `[Route("api/[controller]")]` como hacían los controllers viejos — el token `[controller]` habría dado `api/RecurringExpenses`, y la especificación (apartado 7.1) pide `api/expenses`. Es la primera vez en el proyecto que el nombre de la clase y el de la ruta no coinciden.
 
+`TimeProvider` es el segundo parámetro del constructor primario — este controller es, tal cual predecía el comentario de `Program.cs` desde la Fase 0 ("el motor de calendario de la Fase 2... es quien de verdad necesitará 'qué día es hoy'"), el primer sitio del dominio/la API que de verdad necesita saber qué día es hoy para calcular algo real. `Today` es una propiedad calculada (no un campo), para que cada petición lea la hora actual en el momento en que la pide, en vez de congelarla una sola vez al construir el controller — en los tests, `WebApiFactory` sustituye este `TimeProvider` por uno fijo (ver [Testing.es.md](../Testing/Testing.es.md)), así que todos los cálculos de una misma petición de test usan la misma fecha conocida de antemano.
+
 ### `Get(string status)` — `GET /api/expenses?status=active|paused|cancelled|all`
 ```csharp
-[HttpGet]
-public async Task<ActionResult<IEnumerable<RecurringExpenseResponse>>> Get([FromQuery] string status = "active")
-{
-    var query = dbContext.RecurringExpenses.AsNoTracking().AsQueryable();
+var expenses = await query.ToListAsync();
+var expenseIds = expenses.Select(expense => expense.Id).ToList();
 
-    if (!string.Equals(status, "all", StringComparison.OrdinalIgnoreCase))
-    {
-        if (!Enum.TryParse<ExpenseStatus>(status, ignoreCase: true, out var parsedStatus))
-        {
-            return BadRequest($"El estado '{status}' no es válido.");
-        }
+var chargesByExpense = (await dbContext.ChargeRecords.AsNoTracking()
+    .Where(charge => expenseIds.Contains(charge.RecurringExpenseId))
+    .ToListAsync())
+    .ToLookup(charge => charge.RecurringExpenseId);
 
-        query = query.Where(expense => expense.Status == parsedStatus);
-    }
+var priceHistoryByExpense = (await dbContext.PriceHistories.AsNoTracking()
+    .Where(history => expenseIds.Contains(history.RecurringExpenseId))
+    .ToListAsync())
+    .ToLookup(history => history.RecurringExpenseId);
 
-    var expenses = await query.OrderBy(expense => expense.Name).ToListAsync();
-
-    return Ok(expenses.Select(ToResponse));
-}
+var today = Today;
+var responses = expenses
+    .Select(expense => ToResponse(expense, today, chargesByExpense[expense.Id].ToList(), priceHistoryByExpense[expense.Id].ToList()))
+    .OrderBy(response => response.NextChargeDate is null)
+    .ThenBy(response => response.NextChargeDate)
+    .ToList();
 ```
-`status` es un `string`, no un `ExpenseStatus` — a propósito: el enum no tiene ningún valor `"all"`, así que no se puede enlazar directamente con `[EnumDataType]` como en otros sitios. `Enum.TryParse<ExpenseStatus>(status, ignoreCase: true, out var parsedStatus)` intenta convertir el texto a un valor del enum **sin lanzar** si falla (de ahí `Try`); si `status` no es ni `"all"` ni un valor reconocido, `BadRequest(...)` → `400`. El orden por `Name` es solo para que la lista salga en un orden estable y predecible — la especificación pide ordenar por `nextChargeDate`, que no existe todavía (Fase 2); esto es un sustituto provisional, no el definitivo.
+`status` es un `string`, no un `ExpenseStatus` — a propósito: el enum no tiene ningún valor `"all"`, así que no se puede enlazar directamente con `[EnumDataType]` como en otros sitios. `Enum.TryParse<ExpenseStatus>(status, ignoreCase: true, out var parsedStatus)` intenta convertir el texto a un valor del enum **sin lanzar** si falla (de ahí `Try`); si `status` no es ni `"all"` ni un valor reconocido, `BadRequest(...)` → `400`.
+
+El filtro por estado sigue yendo en la consulta a la base de datos (sin cambios), pero el **orden** ya no: `nextChargeDate` no es una columna, es un cálculo en memoria (`ChargeCycleCalculator`, Fase 2), así que no se le puede pedir a SQLite que ordene por él. La consulta trae los gastos sin ordenar, se calculan sus campos (incluido `NextChargeDate`), y **después** se ordena la lista ya mapeada: `OrderBy(response => response.NextChargeDate is null)` pone primero (`false` ordena antes que `true`) los que sí tienen uno, `ThenBy(response => response.NextChargeDate)` los ordena por fecha dentro de ese grupo — los que no tienen ninguno (`Paused`/`Cancelled`/incompletos) quedan todos al final, tal cual pide el apartado 7.1 ("con los incompletos al final").
+
+Antes de poder calcular nada hace falta traer los cobros y el historial de precio de **todos** los gastos de la lista — sin esto, `ExpenseCostCalculator`/`ExpensePriceInfoCalculator`/`UpcomingEventCalculator` no tendrían datos para, por ejemplo, el importe `Variable` o `totalPaid`. En vez de una consulta por gasto (N+1), son dos consultas en total — una para todos los `ChargeRecord` cuyo `RecurringExpenseId` esté entre los ids de la página, otra igual para `PriceHistory` — agrupadas después con `ToLookup`, que da acceso O(1) a "los cobros de este gasto" por `Id` sin tener que filtrar la lista entera cada vez.
 
 ### `GetById(int id)` — `GET /api/expenses/{id}`
 ```csharp
-var charges = await dbContext.ChargeRecords
-    .AsNoTracking()
-    .Where(charge => charge.RecurringExpenseId == id)
+var allCharges = await dbContext.ChargeRecords.AsNoTracking().Where(charge => charge.RecurringExpenseId == id).ToListAsync();
+var priceHistory = await dbContext.PriceHistories.AsNoTracking().Where(history => history.RecurringExpenseId == id).ToListAsync();
+
+var charges = allCharges
     .OrderByDescending(charge => charge.Date)
+    .ThenByDescending(charge => charge.Id)
     .Take(24)
-    .Select(charge => new ChargeRecordResponse(...))
-    .ToListAsync();
-
-var priceHistory = await dbContext.PriceHistories
-    .AsNoTracking()
-    .Where(history => history.RecurringExpenseId == id)
-    .OrderByDescending(history => history.ChangedAt)
-    .Select(history => new PriceHistoryResponse(...))
-    .ToListAsync();
+    .Select(ToChargeResponse)
+    .ToList();
 ```
-Tres consultas separadas (la del propio gasto, antes de este fragmento, más estas dos) — una por cada pieza de datos que pide la especificación para el detalle (apartado 7.1: "más `charges` (los últimos 24), `priceHistory`"). `.Take(24)` después de `.OrderByDescending(charge => charge.Date)` es justo eso — los 24 cobros más recientes, ni uno más. El historial de precio, en cambio, no tiene límite — se devuelve completo.
+Antes de la Fase 2, esta consulta proyectaba directamente a `ChargeRecordResponse` dentro del propio `Select` de EF Core (SQL hacía el trabajo). Ahora no puede: los calculadores (`ExpenseCostCalculator`, `ExpensePriceInfoCalculator`...) necesitan los objetos `ChargeRecord`/`PriceHistory` **completos**, no su DTO — así que primero se traen las entidades enteras (`allCharges`/`priceHistory`, sin límite, para que `totalPaid`/`priceChange`/la media de cobros `Variable` tengan todos los datos reales), y **solo después**, en memoria, se recorta a los últimos 24 y se proyecta a `ChargeRecordResponse` para el campo `charges` de la respuesta (que es solo para mostrar, apartado 7.1: "los últimos 24"). El historial de precio no tiene ese límite — se devuelve completo en `priceHistory`, y también se usa entero para `priceHistorySeries`/`priceChange`.
 
-### `Create(RecurringExpenseCreateRequest request)` — `POST /api/expenses`
-Construye el `RecurringExpense` con **argumentos con nombre** (`name: request.Name, kind: request.Kind, ...`), no posicionales — con 23 parámetros, emparejar por posición a ciegas sería frágil (ver [Domain.es.md](./Domain.es.md)). Todo lo demás es el mismo patrón ya visto en los controllers viejos: `Add` + `SaveChangesAsync` + `CreatedAtAction`.
+### `Create`/`Preview` — `POST /api/expenses` / `POST /api/expenses/preview`
+```csharp
+private static RecurringExpense NewExpenseFrom(RecurringExpenseCreateRequest request) => new(...);
+```
+`Create` y `Preview` comparten exactamente la misma construcción del `RecurringExpense` (`NewExpenseFrom`, con **argumentos con nombre**, no posicionales — con 23 parámetros, emparejar por posición a ciegas sería frágil, ver [Domain.es.md](./Domain.es.md)) — la única diferencia entre los dos endpoints es que `Create` hace `Add` + `SaveChangesAsync` antes de responder, y `Preview` no hace ninguna de las dos cosas. `Preview` llama a `ToResponse(expense, Today, [], [])` con listas vacías de cobros/historial a propósito: un gasto que nunca se ha guardado no puede tener ninguno de los dos, así que `totalPaid` sale `0` y `priceChange` sale `null` en la vista previa, aunque el formulario ya tuviera cobros reales cargados en otra pantalla — ese dato no tiene sentido aquí todavía.
+
+`Preview` no es `async` (no tiene ningún `await` dentro) — construir el `RecurringExpense` y calcular sus campos es puro, sin tocar la base de datos.
 
 ### `Update(int id, RecurringExpenseUpdateRequest request)` — `PUT /api/expenses/{id}`
 ```csharp
@@ -79,17 +87,22 @@ if (expense.AmountMode == AmountMode.Fixed && request.Amount != expense.Amount)
 }
 
 expense.UpdateDetails(/* todo lo demás, sin AmountMode/Amount/AmountMin/AmountMax */);
+await dbContext.SaveChangesAsync();
+
+return Ok(await BuildResponseAsync(expense));
 ```
-El único sitio donde la actualización se parte en dos llamadas al dominio, no una. `request.Amount != expense.Amount` detecta si de verdad hay un cambio (comparación de `decimal?`, que también cubre el caso de que los dos sean `null`) — si no hay cambio, ni siquiera se llama a `ChangeAmount`, evitando el rechazo que `PriceHistory` haría igualmente por "mismo precio que el actual". `ChangeAmount` puede devolver `null` (cuando se está completando un gasto incompleto, apartado 4.3) — por eso el `if (priceHistory is not null)` antes de añadirlo al `DbContext`; añadir un `null` a un `DbSet` ni siquiera compilaría, pero la comprobación deja explícito que es un caso real y esperado, no un descuido. Si `AmountMode` no es `Fixed`, esta rama no se ejecuta nunca — el importe de un gasto `Variable`/`Approximate` no se puede cambiar por este camino todavía (no existe el método del dominio para ello).
+El único sitio donde la actualización se parte en dos llamadas al dominio, no una. `request.Amount != expense.Amount` detecta si de verdad hay un cambio (comparación de `decimal?`, que también cubre el caso de que los dos sean `null`) — si no hay cambio, ni siquiera se llama a `ChangeAmount`, evitando el rechazo que `PriceHistory` haría igualmente por "mismo precio que el actual". `ChangeAmount` puede devolver `null` (cuando se está completando un gasto incompleto, apartado 4.3) — por eso el `if (priceHistory is not null)` antes de añadirlo al `DbContext`. Si `AmountMode` no es `Fixed`, esta rama no se ejecuta nunca — el importe de un gasto `Variable`/`Approximate` no se puede cambiar por este camino todavía.
+
+`BuildResponseAsync` (privado, compartido con `ChangeStatus`) es distinto de `Preview`: aquí el gasto **sí** puede tener cobros/historial reales de antes, así que vuelve a consultarlos en la base de datos antes de calcular la respuesta — a diferencia de `Create`, donde un gasto recién nacido nunca tiene ninguno todavía (por eso `Create` pasa `[]`/`[]` directamente, sin otra consulta).
 
 ### `ChangeStatus(int id, ChangeExpenseStatusRequest request)` — `POST /api/expenses/{id}/status`
-`POST`, no `PUT` — así lo pide la especificación (apartado 7.1), a diferencia del `PUT /api/Subscriptions/{id}/status` que tenía el controller viejo. Por lo demás, mismo patrón que `ChangePrice`/`ChangeStatus` de siempre: llama al método del dominio, que lanza si el estado no cambia (→ `400` vía `ArgumentExceptionHandler`).
+`POST`, no `PUT` — así lo pide la especificación (apartado 7.1), a diferencia del `PUT /api/Subscriptions/{id}/status` que tenía el controller viejo. Por lo demás, mismo patrón de siempre: llama al método del dominio, que lanza si el estado no cambia (→ `400` vía `ArgumentExceptionHandler`), y construye la respuesta con `BuildResponseAsync` (ver arriba).
 
 ### `RegisterCharge(int id, RegisterChargeRequest request)` — `POST /api/expenses/{id}/charges`
 ```csharp
 var charge = new ChargeRecord(expense, request.Date, request.Amount, ChargeSource.Manual);
 ```
-`ChargeSource.Manual` está **fijo en el código**, no viene del cuerpo de la petición — este endpoint es, por definición, el camino de los cobros registrados a mano (apartado 4.4); los que vengan importados de un extracto bancario (`ChargeSource.BankImport`) los creará el importador de la Fase 4, no este controller.
+`ChargeSource.Manual` está **fijo en el código**, no viene del cuerpo de la petición — este endpoint es, por definición, el camino de los cobros registrados a mano (apartado 4.4); los que vengan importados de un extracto bancario (`ChargeSource.BankImport`) los creará el importador de la Fase 4, no este controller. Este endpoint devuelve el `ChargeRecordResponse` del cobro, no el gasto — no necesita ningún campo calculado.
 
 ### `DeleteCharge(int id, int chargeId)` — `DELETE /api/expenses/{id}/charges/{chargeId}`
 ```csharp
@@ -100,5 +113,30 @@ El filtro comprueba **las dos cosas a la vez** (`chargeId` **y** que pertenezca 
 ### `Delete(int id)` — `DELETE /api/expenses/{id}`
 Igual que los controllers viejos — pero aquí nunca hace falta preocuparse por restricciones de clave foránea: tanto `ChargeRecord` como `PriceHistory` están configurados con `OnDelete(DeleteBehavior.Cascade)` hacia `RecurringExpense` (ver [Persistence.es.md](./Persistence.es.md)), así que borrar el gasto se lleva automáticamente sus cobros y su historial.
 
-### `ToResponse`, `ToDetailResponse`, `ToChargeResponse` (privados)
-Tres métodos de mapeo, uno por forma de DTO — `ToDetailResponse` reutiliza exactamente los mismos campos que `ToResponse`, más `charges`/`priceHistory`, para no tener que mantener dos copias de la misma lista de 30 campos sincronizadas a mano si una cambia.
+### `CalculatedFields` y `Calculate` (privados)
+```csharp
+private readonly record struct CalculatedFields(
+    ChargeCycle? Cycle, ExpenseCost Cost, CancellationDeadline? Deadline,
+    ExpensePriceInfo PriceInfo, IReadOnlyList<UpcomingEvent> Events, bool InTrial);
+
+private static CalculatedFields Calculate(RecurringExpense expense, DateOnly today, IReadOnlyList<ChargeRecord> charges, IReadOnlyList<PriceHistory> priceHistory) =>
+    new(
+        ChargeCycleCalculator.Calculate(expense, today),
+        ExpenseCostCalculator.Calculate(expense, today, charges),
+        CancellationDeadlineCalculator.Calculate(expense, today),
+        ExpensePriceInfoCalculator.Calculate(expense, today, charges, priceHistory),
+        UpcomingEventCalculator.Calculate(expense, today, charges),
+        expense.TrialEndDate is { } trialEnd && trialEnd > today);
+```
+Las cinco llamadas al motor de cálculo (apartados 5.1 a 5.6), reunidas en un único sitio en vez de repetidas dentro de `ToResponse` y `ToDetailResponse` por separado — así una petición de detalle no calcula lo mismo dos veces solo porque su respuesta, además de los campos de la lista, también lleva `charges`/`priceHistory`/`priceHistorySeries`. `record struct` (no `record class`): es un valor pequeño, de corta vida, que solo existe mientras dura la llamada — no hay ninguna ventaja en reservarlo en el montón (heap) como haría una clase.
+
+`InTrial` se calcula aquí mismo, con la misma comparación estricta (`>`, no `>=`) que ya usa `ExpenseCostCalculator` internamente para su propia exclusión (apartado 5.3) — no existe un método público en `Calculation/` para esto todavía porque es una única línea; no merece la pena un fichero propio solo por eso.
+
+### `Round2` (privado)
+```csharp
+private static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+```
+Aquí, y solo aquí, se redondean los importes a 2 decimales con `MidpointRounding.AwayFromZero` — la regla general del proyecto ("calcula siempre sin redondear dentro de `Calculation/`, redondea solo al devolver importes por la API") se cumple exactamente en este punto, el último antes de que el valor salga hacia el DTO. Se aplica a `nextChargeAmount`, `chargesPerYear`, `annualCost`, `monthlyEquivalent`, `cycleProgress` y `totalPaid` — no a `priceChange.percent` (ya lo redondea `ExpensePriceInfoCalculator`, porque ahí el redondeo es parte de la fórmula del propio campo, no un paso de presentación) ni a `priceChange.from`/`to`/`priceHistorySeries` (importes reales ya guardados tal cual, nunca resultado de una suma o división que pueda arrastrar ruido).
+
+### `ToResponse`, `ToDetailResponse`, `ToChargeResponse`, `ToPriceHistoryResponse` (privados)
+Cuatro métodos de mapeo. `ToResponse`/`ToDetailResponse` llaman a `Calculate(...)` una vez cada uno y rellenan el DTO correspondiente con un inicializador de objeto (`new RecurringExpenseResponse { Id = ..., Name = ..., ... }`) en vez de un constructor posicional — con ~45 campos entre los crudos y los calculados, emparejar por posición sería ilegible y una fuente real de errores ("qué `decimal`/`bool` va en qué hueco"); ver [Dtos.es.md](./Dtos.es.md) para por qué los propios DTOs cambiaron de forma posicional a propiedades `required`/`init`. Las dos listas de asignaciones (una por método) siguen duplicadas a propósito — es la misma decisión que ya existía entre `ToResponse`/`ToDetailResponse` antes de la Fase 2 (mantener la respuesta del detalle plana, no anidada dentro de la de la lista), simplemente con más campos ahora.
