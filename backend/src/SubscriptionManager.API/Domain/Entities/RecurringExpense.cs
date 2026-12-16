@@ -296,9 +296,10 @@ public class RecurringExpense
         }
     }
 
-    // Just the chargesPerYear half of spec 5.3 (not the full calendar engine, that's Phase 2) —
-    // enough to decide the RemindBeforeCharge default from data the constructor already has.
-    private static decimal ChargesPerYear(int intervalCount, IntervalUnit intervalUnit, int? activeMonths)
+    // Spec 5.3's chargesPerYear formula. Internal (not private) so Calculation/ExpenseCostCalculator
+    // (Phase 2, mini-phase B) can reuse the exact same formula instead of a second copy drifting
+    // out of sync — the constructor below only needed it for RemindBeforeCharge's default.
+    internal static decimal ChargesPerYear(int intervalCount, IntervalUnit intervalUnit, int? activeMonths)
     {
         var chargesPerYear = intervalUnit switch
         {

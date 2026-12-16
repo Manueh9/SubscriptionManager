@@ -2,9 +2,9 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El motor de cálculo del apartado 5 de la especificación — "un servicio sin dependencias de base de datos y con tests unitarios". Por eso vive en su propia carpeta, al margen de `Domain/` (entidades) e `Infrastructure/` (persistencia): son funciones **puras**, que no tocan el `DbContext` ni esperan nada inyectado por DI — reciben los datos que necesitan como parámetros, incluido "qué día es hoy" (nunca `DateTime.UtcNow`/`TimeProvider` internamente, para que sean triviales de testear con cualquier fecha).
+El motor de cálculo del apartado 5 de la especificación — "un servicio sin dependencias de base de datos y con tests unitarios". Por eso vive en su propia carpeta, al margen de `Domain/` (entidades) e `Infrastructure/` (persistencia): son funciones **puras**, que no tocan el `DbContext` ni esperan nada inyectado por DI — reciben los datos que necesitan como parámetros, incluido "qué día es hoy" (nunca `DateTime.UtcNow`/`TimeProvider` internamente, para que sean triviales de testear con cualquier fecha) y, cuando hace falta, los `ChargeRecord` ya cargados (quien llama a estos métodos es responsable de traerlos de la base de datos antes).
 
-De momento, solo el apartado 5.1 (fechas de cobro) — el resto del apartado 5 llega en mini-fases posteriores de la Fase 2.
+De momento, los apartados 5.1 a 5.3 (fechas de cobro, importe estimado, coste anual/mensual) — el resto del apartado 5 llega en mini-fases posteriores de la Fase 2.
 
 ---
 
@@ -89,3 +89,84 @@ El apartado 5.1 es explícito: los gastos `Paused`, `Cancelled` o incompletos "n
 var cycleProgress = Math.Max(0.04m, 1m - ((decimal)daysUntilNextCharge / cycleDays));
 ```
 Tal cual el apartado 5.1: `max(0,04; 1 − daysUntilNextCharge / cycleDays)`. El `(decimal)` delante de `daysUntilNextCharge` fuerza la división a hacerse en `decimal` en vez de como división entera (`int / int` en C# trunca el resultado a un entero, lo que aquí daría casi siempre `0` o `1`, nunca una fracción) — el mismo tipo de detalle que ya se vio al escribir `ChargesPerYear` en `RecurringExpense.cs`.
+
+---
+
+## `EstimatedCharge.cs` / `EstimatedChargeCalculator.cs` (apartado 5.2)
+
+```csharp
+public static EstimatedCharge Calculate(RecurringExpense expense, DateOnly date, IReadOnlyList<ChargeRecord> charges)
+{
+    var isEstimate = expense.AmountMode is AmountMode.Variable or AmountMode.Approximate;
+
+    if (expense.PromoEndDate is { } promoEnd && date >= promoEnd && expense.PriceAfterPromo is { } priceAfterPromo)
+    {
+        return new EstimatedCharge(priceAfterPromo, isEstimate);
+    }
+
+    var amount = expense.AmountMode switch
+    {
+        AmountMode.Fixed => expense.Amount ?? 0m,
+        AmountMode.Variable => AverageOfMostRecentCharges(charges) ?? expense.Amount ?? 0m,
+        AmountMode.Approximate => ((expense.AmountMin ?? 0m) + (expense.AmountMax ?? 0m)) / 2m,
+        _ => throw new ArgumentOutOfRangeException(...)
+    };
+
+    return new EstimatedCharge(amount, isEstimate);
+}
+```
+`isEstimate` se calcula **antes** de mirar la promoción, y a propósito: el apartado 5.2 dice, en una frase aparte, que "el cobro se marca como estimado si el modo es `Variable` o `Approximate`" — sin ninguna excepción para cuando se aplica el precio tras la promoción. Así que un gasto `Approximate` cuya promoción ya terminó sigue devolviendo `isEstimate: true`, aunque en ese caso concreto el importe (`PriceAfterPromo`) sea, de hecho, un número exacto y conocido — la especificación no distingue ese matiz, y este código tampoco.
+
+Dentro del `switch`, cada modo resuelve el importe a su manera: `Fixed` usa `Amount` directamente; `Approximate` la media de `AmountMin`/`AmountMax`; `Variable` delega en `AverageOfMostRecentCharges`. Los `?? 0m` no son una regla de negocio — son para los gastos **incompletos** (apartado 4.3), donde alguno de estos campos puede ser `null` legítimamente; este cálculo no rechaza un gasto incompleto, simplemente usa `0` donde falte el dato (quien llame a esto con un gasto incompleto para algo que de verdad importa, como el apartado 5.3, es responsable de decidir qué hacer con esa situación aparte — ver `ExpenseCostCalculator` más abajo).
+
+```csharp
+private static decimal? AverageOfMostRecentCharges(IReadOnlyList<ChargeRecord> charges)
+{
+    if (charges.Count == 0) { return null; }
+
+    return charges
+        .OrderByDescending(charge => charge.Date)
+        .ThenByDescending(charge => charge.Id)
+        .Take(3)
+        .Average(charge => charge.Amount);
+}
+```
+"La media de los 3 últimos `ChargeRecord`, o de los que haya si son menos" (apartado 5.2) — `Take(3)` después de ordenar por fecha descendente ya cubre las dos partes de esa frase: si hay menos de 3, `Take` simplemente da todos los que hay, sin lanzar ni rellenar con nada. `ThenByDescending(charge => charge.Id)` es solo para desempatar de forma determinista si dos cobros cayeran el mismo día (algo que puede pasar con cobros manuales) — sin esto, dos ejecuciones con los mismos datos podrían, en teoría, elegir un cobro distinto como "el más reciente de los empatados". Si no hay ningún cobro, devuelve `null` (no `0`) — para que `Calculate`, arriba, sepa distinguir "no hay cobros, usa `Amount` como estimación inicial" (apartado 5.2) de "la media dio igual a cero".
+
+---
+
+## `ExpenseCost.cs` / `ExpenseCostCalculator.cs` (apartado 5.3)
+
+```csharp
+public sealed record ExpenseCost(decimal ChargesPerYear, decimal CurrentChargeAmount, bool IsEstimate, decimal AnnualCost, decimal MonthlyEquivalent)
+{
+    public static readonly ExpenseCost Zero = new(0m, 0m, false, 0m, 0m);
+}
+```
+`Zero` es una instancia **compartida y reutilizable** (`static readonly`, no una propiedad que construya una nueva cada vez) — como los `record` comparan por valor (ver `ASPNET-WEBAPI.md` si quieres repasar qué significa eso), cualquier comparación contra `ExpenseCost.Zero` funciona igual que comparar contra un `new ExpenseCost(0m, 0m, false, 0m, 0m)` recién creado, pero sin tener que escribir esos cinco ceros cada vez que hace falta "el coste de un gasto que no cuenta".
+
+```csharp
+public static ExpenseCost Calculate(RecurringExpense expense, DateOnly today, IReadOnlyList<ChargeRecord> charges)
+{
+    if (expense.Status != ExpenseStatus.Active || expense.IsIncomplete || IsInTrial(expense, today))
+    {
+        return ExpenseCost.Zero;
+    }
+
+    var chargesPerYear = RecurringExpense.ChargesPerYear(expense.IntervalCount, expense.IntervalUnit, expense.ActiveMonths);
+    var currentCharge = EstimatedChargeCalculator.Calculate(expense, today, charges);
+    var annualCost = currentCharge.Amount * chargesPerYear;
+
+    return new ExpenseCost(chargesPerYear, currentCharge.Amount, currentCharge.IsEstimate, annualCost, annualCost / 12m);
+}
+```
+Tres motivos de exclusión, los tres del apartado 5.3 ("cuentan 0... los gastos no activos, los incompletos y los que están en prueba gratuita"), y los tres devuelven exactamente el mismo `ExpenseCost.Zero` — nunca `null`: así, quien llame a este método (por ejemplo, el resumen del apartado 5.7, en una mini-fase posterior) no tiene que comprobar "¿es `null`?" aparte de "¿es cero?", porque son la misma cosa aquí a propósito.
+
+`RecurringExpense.ChargesPerYear(...)` reutiliza la fórmula que ya existía dentro de la propia entidad (para el valor por defecto de `RemindBeforeCharge`, ver [Domain.es.md](./Domain.es.md)) — se cambió de `private` a `internal` ahí mismo para que `Calculation/` pudiera llamarla sin duplicar la fórmula en dos sitios que, con el tiempo, podrían acabar divergiendo.
+
+`EstimatedChargeCalculator.Calculate(expense, today, charges)`: el "importe estimado de un cobro con fecha de hoy" que pide el apartado 5.3 es, literalmente, una llamada al cálculo del apartado 5.2 **con `today` como fecha del cobro** — de ahí que, si la promoción ya terminó, salga automáticamente `PriceAfterPromo` (apartado 5.2 ya lo resuelve), sin que `ExpenseCostCalculator` tenga que repetir esa comprobación por su cuenta.
+
+```csharp
+private static bool IsInTrial(RecurringExpense expense, DateOnly today) => expense.TrialEndDate is { } trialEnd && trialEnd > today;
+```
+Comparación **estricta** (`>`, no `>=`) — el apartado 5.3 lo dice así: "`TrialEndDate > hoy`". Un gasto cuya prueba termina **hoy mismo** ya cuenta de verdad (el cobro de hoy, si lo hay, ya no es gratuito).

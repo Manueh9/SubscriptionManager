@@ -252,7 +252,7 @@ Dos **propiedades calculadas**: no guardan nada (no hay ningún campo de respald
 Nótese que esto, tal cual, EF Core intentaría mapearlas como si fueran columnas de la tabla (una propiedad pública con captador es, por defecto, "parte del modelo" para EF Core) — habrá que decirle explícitamente que las ignore (`builder.Ignore(x => x.IsIncomplete)`, etc.) en `RecurringExpenseConfiguration`, cuando se cree en un sub-paso posterior.
 
 ```csharp
-private static decimal ChargesPerYear(int intervalCount, IntervalUnit intervalUnit, int? activeMonths)
+internal static decimal ChargesPerYear(int intervalCount, IntervalUnit intervalUnit, int? activeMonths)
 {
     var chargesPerYear = intervalUnit switch
     {
@@ -271,7 +271,7 @@ private static decimal ChargesPerYear(int intervalCount, IntervalUnit intervalUn
     return chargesPerYear;
 }
 ```
-Implementa **solo la mitad** del apartado 5.3 (`chargesPerYear`), no el motor de cálculo completo de la Fase 2 (que todavía no existe) — la parte mínima necesaria para decidir el valor por defecto de `RemindBeforeCharge` en el constructor de arriba. `365m / intervalCount`: el sufijo `m` marca un literal `decimal` (en vez de `double`) — necesario porque `intervalCount` es `int` y, sin el sufijo, `365 / intervalCount` haría división de **enteros** (truncando el resultado) en vez de la división decimal que hace falta aquí. `BitOperations.PopCount((uint)activeMonths.Value)` cuenta cuántos bits a `1` tiene la máscara de meses activos — es decir, cuántos meses están marcados — sin tener que escribir un bucle a mano; dividir por `12m` da la fracción del año que esos meses representan (el ejemplo del IBI del apartado 5.3: 2 meses activos de 12 → cobros × 2/12).
+Implementa la fórmula `chargesPerYear` completa del apartado 5.3 — no solo "la mitad para `RemindBeforeCharge`" como cuando se escribió por primera vez: en la Fase 2 (mini-fase B), `Calculation/ExpenseCostCalculator.cs` empezó a necesitar exactamente esta misma fórmula para el coste anual/mensual "de verdad", así que se cambió de `private` a `internal` para reutilizarla desde ahí, en vez de mantener dos copias que, con el tiempo, podrían divergir (ver [Calculation.es.md](./Calculation.es.md)). `365m / intervalCount`: el sufijo `m` marca un literal `decimal` (en vez de `double`) — necesario porque `intervalCount` es `int` y, sin el sufijo, `365 / intervalCount` haría división de **enteros** (truncando el resultado) en vez de la división decimal que hace falta aquí. `BitOperations.PopCount((uint)activeMonths.Value)` cuenta cuántos bits a `1` tiene la máscara de meses activos — es decir, cuántos meses están marcados — sin tener que escribir un bucle a mano; dividir por `12m` da la fracción del año que esos meses representan (el ejemplo del IBI del apartado 5.3: 2 meses activos de 12 → cobros × 2/12).
 
 ```csharp
 private static void EnsureIsValid(/* ... 17 parámetros ... */)

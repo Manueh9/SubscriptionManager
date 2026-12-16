@@ -62,7 +62,7 @@
 In progress. Covers points 5-8 (spec section 5), split into mini-phases — each depends on the previous one:
 
 - [x] **A — Charge dates** (spec 5.1): `Calculation/ChargeCycleCalculator.cs`, a pure calculation service (no EF Core, no DI — "today" is a plain parameter). Computes `nextChargeDate`/`previousChargeDate`/`daysUntilNextCharge`/`cycleDays`/`cycleProgress` for the card's ring, always from `AnchorDate` (never accumulating over the previous charge, so a month-end/Feb 29 clip never carries over). Only applies the `ActiveMonths` filter (not `StartDate`/`EndDate`/`TrialEndDate`, exactly as spec 5.1 asks for this specific pair). See [Calculation.es.md](../CodeGuide/Calculation.es.md).
-- [ ] **B — Estimated amount + annual/monthly cost** (5.2, 5.3).
+- [x] **B — Estimated amount + annual/monthly cost** (5.2, 5.3): `Calculation/EstimatedChargeCalculator.cs` and `ExpenseCostCalculator.cs`. Reuses the `chargesPerYear` formula that already existed (now `internal`) inside `RecurringExpense.cs`, instead of duplicating it.
 - [ ] **C — Cancellation deadline + upcoming events** (5.4, 5.5).
 - [ ] **D — Price change + total paid** (5.6).
 - [ ] **E — Wire it all into the expenses API**: the calculated fields on `GET /api/expenses`/`GET /api/expenses/{id}`, and `POST /api/expenses/preview`.
