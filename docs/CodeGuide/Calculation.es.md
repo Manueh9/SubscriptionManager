@@ -4,7 +4,7 @@
 
 El motor de cálculo del apartado 5 de la especificación — "un servicio sin dependencias de base de datos y con tests unitarios". Por eso vive en su propia carpeta, al margen de `Domain/` (entidades) e `Infrastructure/` (persistencia): son funciones **puras**, que no tocan el `DbContext` ni esperan nada inyectado por DI — reciben los datos que necesitan como parámetros, incluido "qué día es hoy" (nunca `DateTime.UtcNow`/`TimeProvider` internamente, para que sean triviales de testear con cualquier fecha) y, cuando hace falta, los `ChargeRecord` ya cargados (quien llama a estos métodos es responsable de traerlos de la base de datos antes).
 
-De momento, los apartados 5.1 a 5.3 (fechas de cobro, importe estimado, coste anual/mensual) — el resto del apartado 5 llega en mini-fases posteriores de la Fase 2.
+De momento, los apartados 5.1 a 5.5 (fechas de cobro, importe estimado, coste anual/mensual, fecha límite de baja, eventos próximos) — el resto del apartado 5 llega en mini-fases posteriores de la Fase 2.
 
 ---
 
@@ -20,12 +20,14 @@ public sealed record ChargeCycle(
 ```
 El resultado de `ChargeCycleCalculator.Calculate` — los cinco campos que alimentan el "anillo de días" de la tarjeta de un gasto (apartado 5.1). Un `record` (apartado 0 de [ASPNET-WEBAPI.md] si quieres repasar qué es exactamente) porque es, igual que un DTO, puramente datos calculados — no tiene ningún comportamiento propio, ni falta que le hace.
 
-## `ChargeCycleCalculator.cs`
+## `OccurrenceMath.cs`
+
+Toda la aritmética de "el cobro número `k` desde `AnchorDate`" — compartida entre `ChargeCycleCalculator` (este apartado) y `RecurringExpenseOccurrences` (más abajo), para no mantener dos copias de la misma fórmula. `internal`, no `public`: nadie fuera de `Calculation/` necesita llamarla directamente, solo a través de los calculadores que sí lo son.
 
 ### La idea de fondo: calcular siempre desde `AnchorDate`, nunca desde el cobro anterior
 
 ```csharp
-private static DateOnly OccurrenceAt(DateOnly anchor, IntervalUnit unit, int count, int k) => unit switch
+public static DateOnly OccurrenceAt(DateOnly anchor, IntervalUnit unit, int count, int k) => unit switch
 {
     IntervalUnit.Day => anchor.AddDays(k * count),
     IntervalUnit.Week => anchor.AddDays(k * count * 7),
@@ -39,26 +41,32 @@ private static DateOnly OccurrenceAt(DateOnly anchor, IntervalUnit unit, int cou
 ### Encontrar el `k` correcto sin recorrer la serie entero a entero
 
 ```csharp
-private static int CeilingK(DateOnly anchor, IntervalUnit unit, int count, DateOnly today)
+public static int CeilingK(DateOnly anchor, IntervalUnit unit, int count, DateOnly from)
 {
     var k = unit switch
     {
-        IntervalUnit.Day => FloorDiv(today.DayNumber - anchor.DayNumber, count),
-        IntervalUnit.Week => FloorDiv(today.DayNumber - anchor.DayNumber, count * 7),
-        IntervalUnit.Month => FloorDiv(((today.Year - anchor.Year) * 12) + today.Month - anchor.Month, count),
-        IntervalUnit.Year => FloorDiv(today.Year - anchor.Year, count),
+        IntervalUnit.Day => FloorDiv(from.DayNumber - anchor.DayNumber, count),
+        IntervalUnit.Week => FloorDiv(from.DayNumber - anchor.DayNumber, count * 7),
+        IntervalUnit.Month => FloorDiv(((from.Year - anchor.Year) * 12) + from.Month - anchor.Month, count),
+        IntervalUnit.Year => FloorDiv(from.Year - anchor.Year, count),
         ...
     };
 
-    while (OccurrenceAt(anchor, unit, count, k) < today) { k++; }
-    while (OccurrenceAt(anchor, unit, count, k - 1) >= today) { k--; }
+    while (OccurrenceAt(anchor, unit, count, k) < from) { k++; }
+    while (OccurrenceAt(anchor, unit, count, k - 1) >= from) { k--; }
 
     return k;
 }
 ```
-Busca el **menor** `k` tal que `OccurrenceAt(k) ≥ hoy` — es decir, el propio `nextChargeDate`, en forma de índice en vez de fecha. La división (`FloorDiv`, una división que redondea siempre hacia abajo, incluso con números negativos — a diferencia de la división entera normal de C#, que trunca hacia cero) da una **estimación rápida** de dónde está ese `k`, sin tener que probar `k=0,1,2,3...` uno a uno. Para `Day`/`Week` esa estimación es exacta (son intervalos de longitud fija, en días). Para `Month`/`Year` es solo aproximada — porque `AddMonths`/`AddYears` recortan en los meses cortos o en años no bisiestos, así que "cuántos meses hay entre dos fechas" no es lo mismo que "cuántos ciclos de `AddMonths` hay entre ellas" cuando el día de anclaje es un 29, 30 o 31.
+Busca el **menor** `k` tal que `OccurrenceAt(k) ≥ from` — es decir, el propio `nextChargeDate` (cuando `from` es "hoy"), en forma de índice en vez de fecha. La división (`FloorDiv`, una división que redondea siempre hacia abajo, incluso con números negativos — a diferencia de la división entera normal de C#, que trunca hacia cero) da una **estimación rápida** de dónde está ese `k`, sin tener que probar `k=0,1,2,3...` uno a uno. Para `Day`/`Week` esa estimación es exacta (son intervalos de longitud fija, en días). Para `Month`/`Year` es solo aproximada — porque `AddMonths`/`AddYears` recortan en los meses cortos o en años no bisiestos, así que "cuántos meses hay entre dos fechas" no es lo mismo que "cuántos ciclos de `AddMonths` hay entre ellas" cuando el día de anclaje es un 29, 30 o 31.
 
-Los dos `while` de después son la parte que **garantiza** el resultado exacto, sea cual sea el error de la estimación: el primero avanza `k` si la estimación se quedó corta; el segundo retrocede si se pasó. En la práctica, casi siempre hace 0 o 1 pasos — pero no hace falta demostrarlo matemáticamente para confiar en el resultado, porque el propio bucle se **autocorrige** hasta cumplir la condición exacta (`OccurrenceAt(k) ≥ hoy` y `OccurrenceAt(k-1) < hoy`), en vez de asumir que la estimación ya es perfecta.
+Los dos `while` de después son la parte que **garantiza** el resultado exacto, sea cual sea el error de la estimación: el primero avanza `k` si la estimación se quedó corta; el segundo retrocede si se pasó. En la práctica, casi siempre hace 0 o 1 pasos — pero no hace falta demostrarlo matemáticamente para confiar en el resultado, porque el propio bucle se **autocorrige** hasta cumplir la condición exacta (`OccurrenceAt(k) ≥ from` y `OccurrenceAt(k-1) < from`), en vez de asumir que la estimación ya es perfecta.
+
+`FirstActiveOccurrence` (la tercera función de este fichero, usada por `ChargeCycleCalculator` más abajo y también disponible para `RecurringExpenseOccurrences`) camina desde `startK` en la dirección que le digas (`step: 1` hacia el futuro, `step: -1` hacia el pasado), probando cada `k`, hasta encontrar uno cuyo mes tenga el bit correspondiente activo en la máscara de 12 bits (`activeMonths & (1 << (mes - 1))`). Siempre termina: `RecurringExpense` ya garantiza, en su propia validación (ver [Domain.es.md](./Domain.es.md)), que la máscara tiene como mínimo un mes marcado.
+
+---
+
+## `ChargeCycleCalculator.cs`
 
 ### El filtro de meses activos — solo para este par, nada más
 
@@ -69,9 +77,7 @@ if (expense.ActiveMonths is { } activeMonths)
     previous = FirstActiveOccurrence(anchor, unit, count, nextK - 1, step: -1, activeMonths);
 }
 ```
-El apartado 5.1 dice, literalmente, que `nextChargeDate`/`previousChargeDate` "aplican **solo** el filtro de meses activos" — **no** `StartDate`, `EndDate` ni `TrialEndDate`, que sí se aplican en todos los demás usos de esta misma serie de cobros (apartados 5.3, 5.5, 5.8...). Es una decisión deliberada de la especificación, pensada solo para el anillo visual de la tarjeta — no es un descuido de este código, así que no "arreglarlo" añadiendo esos otros filtros aquí cuando se construyan las mini-fases siguientes.
-
-`FirstActiveOccurrence` camina desde `startK` en la dirección que le digas (`step: 1` hacia el futuro, `step: -1` hacia el pasado), probando cada `k`, hasta encontrar uno cuyo mes tenga el bit correspondiente activo en la máscara de 12 bits (`activeMonths & (1 << (mes - 1))`). Siempre termina: `RecurringExpense` ya garantiza, en su propia validación (ver [Domain.es.md](./Domain.es.md)), que la máscara tiene como mínimo un mes marcado.
+El apartado 5.1 dice, literalmente, que `nextChargeDate`/`previousChargeDate` "aplican **solo** el filtro de meses activos" — **no** `StartDate`, `EndDate` ni `TrialEndDate`, que sí se aplican en todos los demás usos de esta misma serie de cobros (apartados 5.3, 5.4, 5.5, 5.8...). Es una decisión deliberada de la especificación, pensada solo para el anillo visual de la tarjeta — no es un descuido de este código, así que no "arreglarlo" añadiendo esos otros filtros aquí.
 
 ### Las guardas del principio
 
@@ -170,3 +176,112 @@ Tres motivos de exclusión, los tres del apartado 5.3 ("cuentan 0... los gastos 
 private static bool IsInTrial(RecurringExpense expense, DateOnly today) => expense.TrialEndDate is { } trialEnd && trialEnd > today;
 ```
 Comparación **estricta** (`>`, no `>=`) — el apartado 5.3 lo dice así: "`TrialEndDate > hoy`". Un gasto cuya prueba termina **hoy mismo** ya cuenta de verdad (el cobro de hoy, si lo hay, ya no es gratuito).
+
+---
+
+## `RecurringExpenseOccurrences.cs` (el resto del apartado 5.1)
+
+La mini-fase A solo necesitó el filtro de meses activos (el anillo de la tarjeta). Pero el apartado 5.1 describe, además, la serie **completa** de cobros futuros — la que de verdad representa "cuándo se cobra este gasto de verdad" — descartando los que caen en un mes desactivado, los anteriores a `StartDate`, los posteriores a `EndDate`, y los anteriores a `TrialEndDate` (uno que cae **justo** en `TrialEndDate` sí se cobra). Esa serie completa es la que necesitan 5.4 y 5.5 (y, más adelante, 5.6 y 5.8) — así que toca construirla ahora, en lugar de cuando mini-fase A la dejó aparcada.
+
+```csharp
+public static IEnumerable<DateOnly> FutureOccurrences(RecurringExpense expense, DateOnly from)
+{
+    if (expense.Status != ExpenseStatus.Active || expense.IsIncomplete || expense.AnchorDate is null)
+    {
+        yield break;
+    }
+
+    var anchor = expense.AnchorDate.Value;
+    var unit = expense.IntervalUnit;
+    var count = expense.IntervalCount;
+    var k = OccurrenceMath.CeilingK(anchor, unit, count, from);
+
+    while (true)
+    {
+        var date = OccurrenceMath.OccurrenceAt(anchor, unit, count, k);
+
+        if (expense.EndDate is { } endDate && date > endDate) { yield break; }
+
+        var monthActive = expense.ActiveMonths is not { } activeMonths || (activeMonths & (1 << (date.Month - 1))) != 0;
+        var afterStart = expense.StartDate is not { } startDate || date >= startDate;
+        var afterTrial = expense.TrialEndDate is not { } trialEnd || date >= trialEnd;
+
+        if (monthActive && afterStart && afterTrial) { yield return date; }
+
+        k++;
+    }
+}
+```
+`yield return`/`yield break` (un `IEnumerable<T>` que el compilador convierte en una máquina de estados, generando cada valor solo cuando quien llama realmente lo pide) en vez de devolver una `List<DateOnly>` ya construida, porque esta serie **no tiene un final natural** cuando el gasto no tiene `EndDate` — sería un gasto que se cobra para siempre. Quien llama decide cuántos quiere con `Take`/`TakeWhile`/`First` (`CancellationDeadlineCalculator` y `UpcomingEventCalculator`, más abajo, hacen justo eso).
+
+`date > endDate` corta la serie por completo (`yield break`, no un simple "sáltate este") porque los cobros solo crecen según `k` crece — en cuanto uno se pasa de `EndDate`, todos los siguientes también se pasarían, así que no hay nada más que generar nunca. `StartDate`/`TrialEndDate`, en cambio, son filtros normales (se saltan el candidato y se sigue probando el siguiente `k`), porque antes de alcanzarlos puede haber candidatos que de verdad no cuentan, pero la serie sigue teniendo sentido después.
+
+---
+
+## `CancellationDeadline.cs` / `CancellationDeadlineCalculator.cs` (apartado 5.4)
+
+```csharp
+public static CancellationDeadline? Calculate(RecurringExpense expense, DateOnly today)
+{
+    if (expense.NoticeAmount is not { } noticeAmount || expense.NoticeUnit is not { } noticeUnit)
+    {
+        return null;
+    }
+
+    foreach (var renewalDate in RecurringExpenseOccurrences.FutureOccurrences(expense, today))
+    {
+        var deadline = Subtract(renewalDate, noticeAmount, noticeUnit);
+
+        if (deadline >= today)
+        {
+            return new CancellationDeadline(deadline, deadline.DayNumber - today.DayNumber, renewalDate);
+        }
+    }
+
+    return null;
+}
+```
+"Fecha límite de baja" solo existe si el gasto tiene preaviso (`NoticeAmount` + `NoticeUnit`) — si no, `null` directamente, sin mirar nada más. Si lo tiene, recorre los cobros futuros **en orden** (gracias a que `FutureOccurrences` ya los genera así) y, para cada uno, calcula su límite (`cobro − preaviso`). El primero cuyo límite todavía no haya pasado (`≥ hoy`) es la respuesta — no necesariamente el límite del **próximo** cobro: si el preaviso de la próxima renovación ya venció, la fecha límite salta a la renovación siguiente. Es justo el ejemplo del propio apartado 5.4 (seguro anual, preaviso de 1 mes, renovación 15 de enero): visto desde el 20 de noviembre, el límite es el 15 de diciembre de la renovación de enero; visto desde el 20 de diciembre (ya pasado ese límite), la respuesta salta a la renovación del año siguiente.
+
+Si el gasto está `Paused`/`Cancelled`/incompleto, `FutureOccurrences` ya no genera nada — el `foreach` nunca entra, y la función devuelve `null` sin necesidad de otra comprobación aparte.
+
+```csharp
+private static DateOnly Subtract(DateOnly date, int amount, NoticeUnit unit) => unit switch
+{
+    NoticeUnit.Day => date.AddDays(-amount),
+    NoticeUnit.Week => date.AddDays(-amount * 7),
+    NoticeUnit.Month => date.AddMonths(-amount),
+    _ => throw new ArgumentOutOfRangeException(...)
+};
+```
+Las tres unidades de preaviso que admite `NoticeUnit` (no hay `Year` — un preaviso de un año no tendría sentido práctico, y la validación de `RecurringExpense` ya limita `NoticeAmount` a 1-365).
+
+---
+
+## `UpcomingEvent.cs` / `UpcomingEventCalculator.cs` (apartado 5.5)
+
+`UpcomingEvent` es un único `record` con un campo `Type` (`CancellationDeadline`/`PromoEnd`/`TrialEnd`/`CommitmentEnd`) y varios campos opcionales, en vez de cuatro `record` distintos — porque comparten lo esencial (`ExpenseId`, `ExpenseName`, `Kind`, `AccentColor`, `Type`, `Date`, `DaysLeft`) y solo difieren en 1-2 campos finales, cada uno `null` salvo para el `Type` al que pertenece.
+
+```csharp
+public static IReadOnlyList<UpcomingEvent> Calculate(RecurringExpense expense, DateOnly today, IReadOnlyList<ChargeRecord> charges)
+{
+    var horizon = today.AddDays(90);
+    var events = new List<UpcomingEvent>();
+
+    var deadline = CancellationDeadlineCalculator.Calculate(expense, today);
+    if (deadline is not null && deadline.Date <= horizon) { events.Add(...); }
+
+    if (expense.PromoEndDate is { } promoEnd && promoEnd >= today && promoEnd <= horizon) { events.Add(...); }
+    if (expense.TrialEndDate is { } trialEnd && trialEnd >= today && trialEnd <= horizon) { events.Add(...); }
+    if (expense.CommitmentEndDate is { } commitmentEnd && commitmentEnd >= today && commitmentEnd <= horizon) { events.Add(...); }
+
+    return events.OrderBy(e => e.Date).ToList();
+}
+```
+Cuatro bloques independientes, uno por tipo de evento, cada uno comprobando si su propia fecha cae dentro de la ventana `[hoy, hoy+90]` (apartado 5.5). El resultado se ordena por fecha antes de devolverlo — pero esto es solo el orden **dentro de los eventos de un gasto**; el resumen (apartado 5.7, mini-fase G) es quien junta los eventos de **todos** los gastos y los reordena de verdad por fecha y luego por nombre, como pide la especificación.
+
+Dos detalles de cálculo, por tipo:
+- **`PromoEnd`**: el "importe actual por cobro" se calcula con `EstimatedChargeCalculator.Calculate(expense, promoEnd.AddDays(-1), charges)` — un día **antes** de que acabe la promo, a propósito: si se pasara `promoEnd` tal cual, el propio `EstimatedChargeCalculator` ya aplicaría su regla de "promoción terminada" (apartado 5.2) y devolvería el precio **después** de la promo, justo lo contrario de lo que este evento quiere mostrar.
+- **`TrialEnd`**: el "importe del primer cobro tras la prueba" es el primer elemento de `RecurringExpenseOccurrences.FutureOccurrences(expense, trialEnd)` — que, por el filtro de `TrialEndDate` ya explicado arriba, puede ser el propio `trialEnd` si ese día cae un cobro.
+
+**Nota de diseño, por si hace falta revisarla más adelante**: la especificación no dice explícitamente si `PromoEnd`/`CommitmentEnd` deben desaparecer para un gasto `Paused`/`Cancelled`/incompleto — son fechas sueltas, no dependen de que haya cobros futuros. `CancellationDeadline` y `TrialEnd` sí quedan vacíos automáticamente en ese caso (dependen de `RecurringExpenseOccurrences`). Aquí se ha implementado tal cual dice la letra del apartado 5.5 (la fecha dispara el evento, sin mirar el estado) — puede que convenga añadir esa exclusión más adelante si al construir la API/el frontend (mini-fases E en adelante) resulta raro mostrar "tu promoción termina pronto" en un gasto que ya está pausado.
