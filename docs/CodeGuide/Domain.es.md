@@ -459,6 +459,11 @@ public class PriceHistory
     public DateTime ChangedAt { get; private set; }
 
     public PriceHistory(RecurringExpense recurringExpense, decimal oldPrice, decimal newPrice)
+        : this(recurringExpense, oldPrice, newPrice, DateTime.UtcNow)
+    {
+    }
+
+    internal PriceHistory(RecurringExpense recurringExpense, decimal oldPrice, decimal newPrice, DateTime changedAt)
     {
         EnsureIsValid(oldPrice, newPrice);
 
@@ -466,7 +471,7 @@ public class PriceHistory
         RecurringExpenseId = recurringExpense.Id;
         OldPrice = oldPrice;
         NewPrice = newPrice;
-        ChangedAt = DateTime.UtcNow;
+        ChangedAt = changedAt;
     }
 
     private static void EnsureIsValid(decimal oldPrice, decimal newPrice)
@@ -493,6 +498,8 @@ public class PriceHistory
     }
 }
 ```
-Una entidad deliberadamente **inmutable**: no tiene ningún método para modificarla después de creada (ni `Update`, ni setters públicos) — un registro histórico no debería poder cambiarse una vez escrito, o deja de ser fiable como historial. Su único constructor (aparte del privado para EF Core) hace tres comprobaciones: ni el precio viejo ni el nuevo pueden ser negativos, y **no pueden ser iguales entre sí** — esta última es la que obliga a `RecurringExpense.ChangeAmount` a no poder "no hacer nada" en silencio: si alguien intenta cambiar el importe al mismo importe que ya tenía, aquí es donde explota con un `ArgumentOutOfRangeException`, que se traduce en un `400` para quien hizo la petición.
+Una entidad deliberadamente **inmutable**: no tiene ningún método para modificarla después de creada (ni `Update`, ni setters públicos) — un registro histórico no debería poder cambiarse una vez escrito, o deja de ser fiable como historial. Su único constructor público (aparte del privado para EF Core) hace tres comprobaciones: ni el precio viejo ni el nuevo pueden ser negativos, y **no pueden ser iguales entre sí** — esta última es la que obliga a `RecurringExpense.ChangeAmount` a no poder "no hacer nada" en silencio: si alguien intenta cambiar el importe al mismo importe que ya tenía, aquí es donde explota con un `ArgumentOutOfRangeException`, que se traduce en un `400` para quien hizo la petición.
+
+El segundo constructor (`internal`, visible solo dentro del ensamblado gracias a `InternalsVisibleTo` — ver `.csproj`) añade un cuarto parámetro, `changedAt`, para que los tests de `ExpensePriceInfoCalculator` (Fase 2, mini-fase D, apartado 5.6) puedan fijar una fecha exacta y comprobar la regla de "últimos 12 meses" sin depender del reloj real ni recurrir a trucos de reflexión. Nadie fuera del ensamblado puede usarlo — en producción, un `PriceHistory` siempre nace con `ChangedAt = DateTime.UtcNow`, tal cual antes.
 
 Su clave foránea apuntó antes a `Subscription` (`SubscriptionId`); se movió a `RecurringExpenseId` en la Fase 1 (apartado 4.8, punto 7), junto con el resto del cambio de modelo.

@@ -15,6 +15,13 @@ public class PriceHistory
     public DateTime ChangedAt { get; private set; }
 
     public PriceHistory(RecurringExpense recurringExpense, decimal oldPrice, decimal newPrice)
+        : this(recurringExpense, oldPrice, newPrice, DateTime.UtcNow)
+    {
+    }
+
+    // Internal: only the test project (see InternalsVisibleTo) needs to pin ChangedAt to an
+    // exact instant, to test ExpensePriceInfoCalculator's 12-month cutoff (spec 5.6).
+    internal PriceHistory(RecurringExpense recurringExpense, decimal oldPrice, decimal newPrice, DateTime changedAt)
     {
         EnsureIsValid(oldPrice, newPrice);
 
@@ -22,7 +29,7 @@ public class PriceHistory
         RecurringExpenseId = recurringExpense.Id;
         OldPrice = oldPrice;
         NewPrice = newPrice;
-        ChangedAt = DateTime.UtcNow;
+        ChangedAt = changedAt;
     }
 
     private static void EnsureIsValid(decimal oldPrice, decimal newPrice)

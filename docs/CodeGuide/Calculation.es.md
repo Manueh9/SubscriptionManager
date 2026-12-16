@@ -4,7 +4,7 @@
 
 El motor de cálculo del apartado 5 de la especificación — "un servicio sin dependencias de base de datos y con tests unitarios". Por eso vive en su propia carpeta, al margen de `Domain/` (entidades) e `Infrastructure/` (persistencia): son funciones **puras**, que no tocan el `DbContext` ni esperan nada inyectado por DI — reciben los datos que necesitan como parámetros, incluido "qué día es hoy" (nunca `DateTime.UtcNow`/`TimeProvider` internamente, para que sean triviales de testear con cualquier fecha) y, cuando hace falta, los `ChargeRecord` ya cargados (quien llama a estos métodos es responsable de traerlos de la base de datos antes).
 
-De momento, los apartados 5.1 a 5.5 (fechas de cobro, importe estimado, coste anual/mensual, fecha límite de baja, eventos próximos) — el resto del apartado 5 llega en mini-fases posteriores de la Fase 2.
+De momento, los apartados 5.1 a 5.6 (fechas de cobro, importe estimado, coste anual/mensual, fecha límite de baja, eventos próximos, subida de precio y total pagado) — el resto del apartado 5 llega en mini-fases posteriores de la Fase 2.
 
 ---
 
@@ -285,3 +285,85 @@ Dos detalles de cálculo, por tipo:
 - **`TrialEnd`**: el "importe del primer cobro tras la prueba" es el primer elemento de `RecurringExpenseOccurrences.FutureOccurrences(expense, trialEnd)` — que, por el filtro de `TrialEndDate` ya explicado arriba, puede ser el propio `trialEnd` si ese día cae un cobro.
 
 **Nota de diseño, por si hace falta revisarla más adelante**: la especificación no dice explícitamente si `PromoEnd`/`CommitmentEnd` deben desaparecer para un gasto `Paused`/`Cancelled`/incompleto — son fechas sueltas, no dependen de que haya cobros futuros. `CancellationDeadline` y `TrialEnd` sí quedan vacíos automáticamente en ese caso (dependen de `RecurringExpenseOccurrences`). Aquí se ha implementado tal cual dice la letra del apartado 5.5 (la fecha dispara el evento, sin mirar el estado) — puede que convenga añadir esa exclusión más adelante si al construir la API/el frontend (mini-fases E en adelante) resulta raro mostrar "tu promoción termina pronto" en un gasto que ya está pausado.
+
+---
+
+## `PriceChange.cs` / `PricePoint.cs` / `ExpensePriceInfo.cs` / `ExpensePriceInfoCalculator.cs` (apartado 5.6)
+
+```csharp
+public static ExpensePriceInfo Calculate(
+    RecurringExpense expense, DateOnly today, IReadOnlyList<ChargeRecord> charges, IReadOnlyList<PriceHistory> priceHistory)
+{
+    var priceChange = expense.AmountMode == AmountMode.Fixed
+        ? CalculatePriceChange(today, charges, priceHistory)
+        : null;
+
+    var totalPaid = charges.Sum(charge => charge.Amount);
+    var series = BuildSeries(charges, priceHistory);
+
+    return new ExpensePriceInfo(priceChange, totalPaid, series);
+}
+```
+El apartado 5.6 dice "solo para gastos `Fixed`" refiriéndose exclusivamente al cálculo de `priceChange` — `totalPaid` y la serie del gráfico van aparte ("Además:"), así que se calculan siempre, sea cual sea el `AmountMode`. Por eso el `if` de `priceChange` está separado de las otras dos líneas, no envolviéndolas a todas.
+
+### `priceChange`: cobros reales primero, `PriceHistory` como respaldo
+
+```csharp
+private static PriceChange? CalculatePriceChange(DateOnly today, IReadOnlyList<ChargeRecord> charges, IReadOnlyList<PriceHistory> priceHistory)
+{
+    if (charges.Count > 0)
+    {
+        var lastCharge = charges.OrderByDescending(charge => charge.Date).ThenByDescending(charge => charge.Id).First();
+        var priorCutoff = lastCharge.Date.AddMonths(-11);
+        var priorCharge = charges.Where(charge => charge.Date <= priorCutoff)
+            .OrderByDescending(charge => charge.Date).ThenByDescending(charge => charge.Id).FirstOrDefault();
+
+        if (priorCharge is not null)
+        {
+            return priorCharge.Amount == lastCharge.Amount || priorCharge.Amount == 0m
+                ? null
+                : new PriceChange(priorCharge.Amount, lastCharge.Amount, Round2(...), priorCharge.Date, lastCharge.Date);
+        }
+    }
+
+    var cutoff = today.AddMonths(-12);
+    var recentChange = priceHistory.Where(change => DateOnly.FromDateTime(change.ChangedAt) >= cutoff)
+        .OrderByDescending(change => change.ChangedAt).FirstOrDefault();
+
+    if (recentChange is null || recentChange.OldPrice == 0m) { return null; }
+
+    var changedAt = DateOnly.FromDateTime(recentChange.ChangedAt);
+    return new PriceChange(recentChange.OldPrice, recentChange.NewPrice, Round2(...), changedAt, changedAt);
+}
+```
+Dos caminos, tal cual el apartado 5.6: **1)** si hay cobros, compara el último con "el cobro más reciente con fecha al menos 11 meses anterior" — anterior **al último cobro**, no a hoy, para poder comparar aunque el último cobro ya tenga semanas. Los 11 meses (no 12) dan un mes de margen por si la fecha de cobro real no cae clavada un año exacto antes. **2)** Si no hay esos dos cobros (ni siquiera uno, o solo cobros demasiado recientes entre sí), se usa el `PriceHistory` más reciente de los últimos 12 meses.
+
+Un matiz que no está en la letra del apartado 5.6 pero sí hace falta en la práctica: si el camino 1 **sí** encuentra los dos cobros pero tienen el mismo importe, la función devuelve `null` directamente — no cae al `PriceHistory`. La especificación dice "sin dos cobros válidos: usa `PriceHistory`", y aquí sí había dos cobros válidos, solo que no mostraban ninguna subida; los cobros reales ya dieron una respuesta completa (no ha habido cambio), así que no hace falta mirar el historial además.
+
+El `|| priorCharge.Amount == 0m` (y su equivalente con `recentChange.OldPrice == 0m`) es una guarda que la especificación no menciona: la fórmula de `percent` divide entre el importe de partida, y dividir un `decimal` entre cero lanza una excepción en tiempo de ejecución (a diferencia de `double`, que daría `Infinity`). Un `ChargeRecord.Amount` nunca puede ser `0` (su propio constructor lo rechaza — ver [Domain.es.md](./Domain.es.md)), pero un `PriceHistory.OldPrice` sí podría serlo en teoría (un gasto que empezó gratis y pasó a tener precio). Más que inventar una regla de negocio nueva, esto simplemente evita que ese caso límite tire la aplicación abajo — en la práctica no debería darse con datos reales.
+
+### `Round2`: la excepción a "nunca redondear dentro del motor"
+
+```csharp
+private static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+```
+El resto de `Calculation/` deja los resultados **sin redondear** y solo redondea la API al devolver importes (ver `ExpenseCostCalculator` más arriba). Aquí es distinto a propósito: el propio apartado 5.6 define `percent` como "`(to − from) / from × 100` **redondeado a 2 decimales**" — el redondeo no es un paso de presentación posterior, es parte de la fórmula del campo. Por eso se redondea aquí mismo, dentro del motor, y no se deja para más adelante.
+
+### `totalPaid` y `priceHistorySeries`
+
+```csharp
+private static IReadOnlyList<PricePoint> BuildSeries(IReadOnlyList<ChargeRecord> charges, IReadOnlyList<PriceHistory> priceHistory)
+{
+    if (charges.Count > 0)
+    {
+        return charges.OrderBy(charge => charge.Date).ThenBy(charge => charge.Id)
+            .Select(charge => new PricePoint(charge.Date, charge.Amount)).ToList();
+    }
+
+    return priceHistory.OrderBy(change => change.ChangedAt)
+        .Select(change => new PricePoint(DateOnly.FromDateTime(change.ChangedAt), change.NewPrice)).ToList();
+}
+```
+`totalPaid` es, literalmente, la suma de todos los `ChargeRecord` del gasto — sin exclusión alguna por `AmountMode` ni por estado. `priceHistorySeries` sigue la misma regla de respaldo que `priceChange`: si hay cobros reales, el gráfico se construye con ellos (fecha + importe, en orden cronológico); si no hay ninguno, se usa el `PriceHistory` en su lugar — un punto por cada cambio registrado, con su `NewPrice` y la fecha del cambio (`ChangedAt`), también en orden cronológico.
+
+Para poder testear la regla de los 12 meses con una fecha exacta (en vez del reloj real), `PriceHistory` ganó un segundo constructor `internal` con un parámetro `changedAt` explícito — ver [Domain.es.md](./Domain.es.md). Nadie fuera del ensamblado puede usarlo; en producción, `ChangedAt` sigue siendo siempre `DateTime.UtcNow`.
