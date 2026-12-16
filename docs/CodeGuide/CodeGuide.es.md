@@ -2,7 +2,7 @@
 
 > Referencia exhaustiva, para programador, de **todo** el código del backend, método a método y a menudo línea a línea. Distinta de [`Concepts.md`](../Concepts/Concepts.es.md) (introducción conceptual, para quien no lee código) y de [`Architecture.md`](../Architecture/Architecture.es.md) (diagramas de alto nivel, sin entrar en el cuerpo de cada método). Aquí se explica **qué hace cada línea y por qué**. Solo backend + base de datos; el frontend se documenta así cuando empiece la Fase 8.
 >
-> Estado del código documentado: **Fase 1 completa** — `Subscription`/`Category` borrados; `RecurringExpense`/`ChargeRecord`/`ImportProfile`/`AppSettings` completos, con su migración real (mini-fase 3, ver [Persistence.es.md](./Persistence.es.md)) y el CRUD de `RecurringExpensesController` en `/api/expenses` (mini-fase 4, ver [Controllers.es.md](./Controllers.es.md) y [Dtos.es.md](./Dtos.es.md)) — 2026-12-16, ver el [Roadmap](../Roadmap/Roadmap.es.md). Los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`...) llegan con la Fase 2. Si el código cambia y esto no, confía en el código: cada fase nueva trae su actualización correspondiente a esta guía.
+> Estado del código documentado: **Fase 1 completa** (modelo, migración, CRUD de `RecurringExpensesController` en `/api/expenses`) + la Fase 2 en curso — mini-fase A hecha: `Calculation/ChargeCycleCalculator.cs`, el motor de cálculo puro del apartado 5.1 (fechas de cobro), ver [Calculation.es.md](./Calculation.es.md) — 2026-12-16, ver el [Roadmap](../Roadmap/Roadmap.es.md). Los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`...) todavía no están conectados a la API — eso es la mini-fase E. Si el código cambia y esto no, confía en el código: cada mini-fase nueva trae su actualización correspondiente a esta guía.
 
 ## 🧩 Cómo funciona todo junto
 
@@ -162,6 +162,7 @@ Todas estas restricciones viven **solo** en las clases `*Configuration.cs` (Flue
 | `Infrastructure/*.cs` (manejadores de excepciones, `StartupSecurity`) | [Infrastructure.es.md](./Infrastructure.es.md) |
 | `Infrastructure/Persistence/**/*.cs`, `Migrations/*.cs` | [Persistence.es.md](./Persistence.es.md) |
 | `Controllers/*.cs` | [Controllers.es.md](./Controllers.es.md) |
+| `Calculation/*.cs` | [Calculation.es.md](./Calculation.es.md) |
 | `backend/tests/**/*.cs` | Cubierto en detalle por capacidad (no línea a línea) en la [Guía de Pruebas](../Testing/Testing.es.md); aquí solo se explica `WebApiFactory.cs`, porque es infraestructura de producción simulada, no un test en sí — ver el final de este documento. |
 
 ---

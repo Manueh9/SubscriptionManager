@@ -28,7 +28,7 @@
 |---|---|---|
 | 0 | Base: licencia/CLA, cabeceras SPDX, ubicación de la BD, seguridad de arranque, `TimeProvider`, mensajes en español | ✅ Hecho |
 | 1 | Modelo y migración: `RecurringExpense`, `ChargeRecord`, enums nuevos, fin de `Category` | ✅ Hecho |
-| 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | 🔲 Sin empezar |
+| 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | 🔄 En progreso |
 | 3 | Catálogo de ~33 servicios españoles | 🔲 Sin empezar |
 | 4 | Importador de extractos bancarios (Excel/CSV) | 🔲 Sin empezar |
 | 5 | Calendario ICS | 🔲 Sin empezar |
@@ -59,7 +59,16 @@
 
 ## 🧮 Fase 2 — Motor de calendario y cálculos
 
-Sin empezar. Cubre los puntos 5 a 8: fechas de cobro, importe estimado, coste anual/mensual, fecha límite de baja, resumen, previsión a 90 días, nómina y hucha.
+En progreso. Cubre los puntos 5 a 8 (apartado 5 de la especificación), troceado en mini-fases — cada una depende de la anterior:
+
+- [x] **A — Fechas de cobro** (apartado 5.1): `Calculation/ChargeCycleCalculator.cs`, un servicio de cálculo puro (sin EF Core, sin DI — recibe "hoy" como parámetro). Calcula `nextChargeDate`/`previousChargeDate`/`daysUntilNextCharge`/`cycleDays`/`cycleProgress` para el anillo de la tarjeta, siempre desde `AnchorDate` (nunca acumulando sobre el cobro anterior, para no arrastrar el recorte de fin de mes/29 de febrero). Aplica solo el filtro de `ActiveMonths` (no `StartDate`/`EndDate`/`TrialEndDate`, tal cual pide el apartado 5.1 para este par en concreto). Ver [Calculation.es.md](../CodeGuide/Calculation.es.md).
+- [ ] **B — Importe estimado + coste anual/mensual** (5.2, 5.3).
+- [ ] **C — Fecha límite de baja + eventos próximos** (5.4, 5.5).
+- [ ] **D — Subida de precio + total pagado** (5.6).
+- [ ] **E — Conectar todo a la API de gastos**: los campos calculados en `GET /api/expenses`/`GET /api/expenses/{id}`, y `POST /api/expenses/preview`.
+- [ ] **F — Ajustes**: `GET`/`PUT /api/settings`.
+- [ ] **G — Resumen** (5.7): `GET /api/summary`.
+- [ ] **H — Previsión, nómina y hucha** (5.8, 5.9): `GET /api/forecast?days=90`.
 
 ## 📚 Fase 3 — Catálogo
 
