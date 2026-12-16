@@ -51,11 +51,11 @@
 En progreso. Cubre los puntos 1 a 4 del apartado 2.1 de la especificación:
 
 - [x] Enums nuevos: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), todavía sin usar en ninguna entidad ni en la base de datos.
-- [x] Entidades nuevas: `RecurringExpense` (sustituye a `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings` — las 4 ya existen como ficheros en `Domain/Entities/`, con su constructor y validaciones. Dos matices pendientes, ambos ligados a la migración todavía no hecha: el cambio de importe de `RecurringExpense` (pendiente de migrar la clave foránea de `PriceHistory`) y, claro, que ninguna tiene tabla ni endpoints propios todavía.
-- [x] Las 4 `Configuration` de Fluent API de las entidades nuevas (`Infrastructure/Persistence/Configurations/`) — precisión decimal, longitudes, índices únicos, relaciones. Ya están activas en el modelo (sin restricción de unicidad en `RecurringExpense.Name`, decidido con Manuel); como todavía no hay ningún `DbSet` que las use ni migración que las refleje, `SubscriptionManagerDbContext` lleva un `OnConfiguring` temporal que silencia el aviso de EF Core al respecto — se quitará en el siguiente punto.
-- [ ] Eliminación de `Subscription`/`Category` (sustituida por `ExpenseKind`), mover `PriceHistory` a `RecurringExpenseId`, y los 4 `DbSet` nuevos en el `DbContext`.
+- [x] Entidades nuevas: `RecurringExpense` (sustituye a `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings` — las 4 ya existen como ficheros en `Domain/Entities/`, con su constructor, validaciones y métodos de comportamiento completos (`RecurringExpense.ChangeAmount` incluido).
+- [x] Las 4 `Configuration` de Fluent API de las entidades nuevas (`Infrastructure/Persistence/Configurations/`) — precisión decimal, longitudes, índices únicos, relaciones.
+- [x] Eliminación de `Subscription`/`Category` (sustituida por `ExpenseKind`) y de `BillingCycle`/`SubscriptionStatus`, junto con sus controllers, DTOs y tests; `PriceHistory` movida a `RecurringExpenseId`; los 4 `DbSet` nuevos en el `DbContext`. El modelo de C# de la Fase 1 ya es el final — sigue sin existir ninguna migración real ni ningún controller, por eso `SubscriptionManagerDbContext` mantiene el `OnConfiguring` temporal que silencia el aviso de EF Core al respecto.
 - [ ] Migración de EF Core con copia de seguridad previa del `.db`, conversión de los datos existentes y colores/iconos por defecto según el tipo.
-- [ ] CRUD de gastos, cambio de estado, cobros manuales y `PriceHistory` al cambiar el importe.
+- [ ] CRUD de gastos, cambio de estado, cobros manuales — los controllers y DTOs nuevos de `RecurringExpense`/`ChargeRecord`.
 
 ## 🧮 Fase 2 — Motor de calendario y cálculos
 

@@ -3,6 +3,8 @@
 [🇬🇧 English](./Database.en.md) | 🇪🇸 **Español**
 
 > Esquema de la base de datos local SQLite, generado a partir del modelo de dominio de EF Core (ver [Alcance del Proyecto](../ProjectScope/ProjectScope.es.md)).
+>
+> **Aviso (Fase 1, en curso)**: el esquema de abajo es el que de verdad existe hoy en el `.db` (`Categories`, `Subscriptions`, `PriceHistories`) — pero el modelo en C# ya cambió (`Subscription`/`Category` borrados, `RecurringExpense`/`ChargeRecord`/`ImportProfile`/`AppSettings` en su lugar) y todavía no hay ninguna migración que lleve ese cambio a la base de datos real. Este documento se reescribirá del todo en cuanto exista esa migración (apartado 4.8 de la especificación) — ver el [Roadmap](../Roadmap/Roadmap.es.md).
 
 ---
 

@@ -163,10 +163,33 @@ public class RecurringExpense
         UpdatedAt = DateTime.UtcNow;
     }
 
+    // Only for a Fixed expense that already has an Amount — spec 4.5: "se crea un registro
+    // cada vez que cambia Amount en un gasto Fixed". Completing an incomplete expense's very
+    // first Amount (today, Amount is null) is a different operation, not a "change" with an
+    // old value to record — left for the controller design in the next mini-phase.
+    public PriceHistory ChangeAmount(decimal newAmount)
+    {
+        if (AmountMode != AmountMode.Fixed)
+        {
+            throw new ArgumentException("El importe solo se puede cambiar así en un gasto de importe fijo.");
+        }
+
+        if (Amount is null)
+        {
+            throw new ArgumentException("Este gasto todavía no tiene un importe que cambiar — complétalo primero.");
+        }
+
+        var priceHistory = new PriceHistory(this, Amount.Value, newAmount);
+
+        Amount = newAmount;
+        UpdatedAt = DateTime.UtcNow;
+
+        return priceHistory;
+    }
+
     // Everything except Status and the amount family (AmountMode/Amount/AmountMin/AmountMax):
     // those go through their own dedicated methods, same split as Subscription.UpdateDetails
-    // excluding Price. The amount-change methods (and PriceHistory wiring) are deferred until
-    // PriceHistory's foreign key is migrated off Subscription (spec 4.8, step 7).
+    // excluding Price.
     public void UpdateDetails(
         string name,
         ExpenseKind kind,

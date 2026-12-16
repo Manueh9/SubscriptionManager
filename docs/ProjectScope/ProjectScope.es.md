@@ -3,6 +3,8 @@
 [🇬🇧 English](./ProjectScope.en.md) | 🇪🇸 **Español**
 
 > Aplicación local de gestión de suscripciones para controlar pagos recurrentes, gestionar suscripciones, monitorizar cambios de precio y visualizar gastos mensuales y anuales. Construida con una API REST y una interfaz web moderna, funcionando íntegramente en tu máquina local sin necesidad de infraestructura en la nube.
+>
+> **Aviso (Fase 1, en curso)**: el glosario y el árbol de ficheros de abajo describen el modelo **anterior** a la Fase 1 (`Subscription`, `Category`, sus controllers...) — ya borrado en la mini-fase 2. Se reescribirán con `RecurringExpense`/`ChargeRecord` en cuanto existan sus controllers — ver el [Roadmap](../Roadmap/Roadmap.es.md).
 
 ---
 

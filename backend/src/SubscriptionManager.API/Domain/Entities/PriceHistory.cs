@@ -7,19 +7,19 @@ public class PriceHistory
 {
     public int Id { get; private set; }
 
-    public int SubscriptionId { get; private set; }
-    public Subscription Subscription { get; private set; } = null!;
+    public int RecurringExpenseId { get; private set; }
+    public RecurringExpense RecurringExpense { get; private set; } = null!;
 
     public decimal OldPrice { get; private set; }
     public decimal NewPrice { get; private set; }
     public DateTime ChangedAt { get; private set; }
 
-    public PriceHistory(Subscription subscription, decimal oldPrice, decimal newPrice)
+    public PriceHistory(RecurringExpense recurringExpense, decimal oldPrice, decimal newPrice)
     {
         EnsureIsValid(oldPrice, newPrice);
 
-        Subscription = subscription;
-        SubscriptionId = subscription.Id;
+        RecurringExpense = recurringExpense;
+        RecurringExpenseId = recurringExpense.Id;
         OldPrice = oldPrice;
         NewPrice = newPrice;
         ChangedAt = DateTime.UtcNow;

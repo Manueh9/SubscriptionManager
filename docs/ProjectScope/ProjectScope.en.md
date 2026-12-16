@@ -3,6 +3,8 @@
 🇬🇧 **English** | [🇪🇸 Español](./ProjectScope.es.md)
 
 > Local-first subscription management application to track recurring payments, manage subscriptions, monitor price changes and visualize monthly and yearly expenses. Built with a REST API and a modern web interface, running entirely on your local machine with no cloud infrastructure required.
+>
+> **Notice (Phase 1, in progress)**: the glossary and file tree below describe the model **before** Phase 1 (`Subscription`, `Category`, their controllers...) — already deleted in mini-phase 2. They'll be rewritten with `RecurringExpense`/`ChargeRecord` once their controllers exist — see the [Roadmap](../Roadmap/Roadmap.en.md).
 
 ---
 

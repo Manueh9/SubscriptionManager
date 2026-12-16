@@ -3,6 +3,8 @@
 [🇬🇧 English](./Architecture.en.md) | 🇪🇸 **Español**
 
 > Cómo arranca el backend, cómo viaja una petición de principio a fin, y de qué es responsable cada fichero. Ver la [Referencia de la API](../Api/Api.es.md) para los contratos de cada endpoint y [Base de Datos](../Database/Database.es.md) para el esquema — este doc trata sobre la fontanería que los conecta.
+>
+> **Aviso (Fase 1, en curso)**: los ejemplos concretos de abajo que usan `Category`/`Subscription` o sus endpoints describen el modelo **anterior** a la Fase 1 (ya borrado en la mini-fase 2) — la fontanería que describen (Kestrel, DI, el pipeline de middleware, EF Core) sigue siendo exactamente la misma, solo cambiarán los nombres cuando se reescriba con `RecurringExpense`/`ChargeRecord`, en cuanto existan sus controllers — ver el [Roadmap](../Roadmap/Roadmap.es.md).
 
 ---
 

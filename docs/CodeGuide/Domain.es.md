@@ -6,35 +6,9 @@ Las entidades de dominio son el único sitio del código con permiso para decidi
 
 ---
 
-## `Domain/enum/BillingCycle.cs`
+## Enums (`Domain/enum/`)
 
-```csharp
-public enum BillingCycle
-{
-    Day,
-    Monthly,
-    Yearly
-}
-```
-Un enum normal de C#. Sin asignar valores explícitos, el compilador numera automáticamente desde `0`: `Day = 0`, `Monthly = 1`, `Yearly = 2`. Estos números son los que EF Core guarda en la columna `BillingCycle` de la tabla `Subscriptions` (ver [Database.es.md](../Database/Database.es.md#-referencia-de-enums)) — **no cambiar el orden** de los valores existentes sin pensar en la migración de datos, porque eso cambiaría el significado de los números ya guardados.
-
-## `Domain/enum/SubscriptionStatus.cs`
-
-```csharp
-public enum SubscriptionStatus
-{
-    Active,
-    Paused,
-    Cancelled
-}
-```
-Igual que el anterior: `Active = 0`, `Paused = 1`, `Cancelled = 2`.
-
----
-
-## Enums nuevos de la Fase 1 (en curso)
-
-Los seis enums de abajo (apartado 4.2 de la especificación) ya existen como ficheros en `Domain/enum/`, pero **todavía no los usa ninguna entidad ni el `DbContext`** — `BillingCycle` y `SubscriptionStatus`, de arriba, siguen siendo los que están realmente en juego hoy. Se documentan ya para no perder el porqué de cada uno; esta sección se fusionará con la de arriba en cuanto `RecurringExpense` sustituya a `Subscription`.
+Los seis enums del apartado 4.2 de la especificación. Sustituyen a los dos que tenía el backend original, `BillingCycle` (`Day`/`Monthly`/`Yearly`) y `SubscriptionStatus` (`Active`/`Paused`/`Cancelled`) — borrados en la Fase 1 junto con `Subscription`, la única entidad que los usaba. A diferencia de aquellos (que EF Core guardaba como el número entero de su posición), estos seis se guardan **como texto** en la base de datos (`"Insurance"`, no `2`) — lo configura `SubscriptionManagerDbContext.ConfigureConventions` (ver [Persistence.es.md](./Persistence.es.md)), no cada `*Configuration.cs` por separado.
 
 ```csharp
 public enum ExpenseKind
@@ -104,9 +78,9 @@ Este no va en `RecurringExpense`, sino en la entidad nueva `ChargeRecord` (el co
 
 ---
 
-## `Domain/Entities/RecurringExpense.cs` (Fase 1, en curso)
+## `Domain/Entities/RecurringExpense.cs`
 
-La entidad nueva que sustituirá a `Subscription` (apartado 4.3 de la especificación). De momento **solo existe el fichero**: no la usa el `DbContext`, no tiene tabla, no hay controllers que la toquen — es el primer sub-paso de la Fase 1, solo los datos y las reglas de creación. Los métodos de comportamiento (cambiar el estado, cambiar el importe generando `PriceHistory`, actualizar detalles...) llegarán en un sub-paso posterior, igual que en `Subscription`.
+La entidad que sustituye a `Subscription` (apartado 4.3 de la especificación, ya borrada). Ya forma parte del modelo de verdad (`SubscriptionManagerDbContext` la expone como `DbSet`, con su `Configuration`), pero **todavía no tiene tabla real** — no existe ninguna migración que la cree (eso es la siguiente mini-fase), y no hay controllers que la toquen todavía (la de después de esa).
 
 ```csharp
 public int Id { get; private set; }
@@ -192,7 +166,34 @@ public void ChangeStatus(ExpenseStatus newStatus)
     UpdatedAt = DateTime.UtcNow;
 }
 ```
-Copiado tal cual de `Subscription.ChangeStatus` (mismo rechazo del no-op, mismo truco del constructor de dos argumentos para que el mensaje quede en español puro) — solo cambia el tipo del parámetro, `ExpenseStatus` en vez de `SubscriptionStatus`.
+Copiado tal cual de la extinta `Subscription.ChangeStatus` (mismo rechazo del no-op, mismo truco del constructor de dos argumentos para que el mensaje quede en español puro) — solo cambia el tipo del parámetro, `ExpenseStatus` en vez de `SubscriptionStatus`.
+
+```csharp
+public PriceHistory ChangeAmount(decimal newAmount)
+{
+    if (AmountMode != AmountMode.Fixed)
+    {
+        throw new ArgumentException("El importe solo se puede cambiar así en un gasto de importe fijo.");
+    }
+
+    if (Amount is null)
+    {
+        throw new ArgumentException("Este gasto todavía no tiene un importe que cambiar — complétalo primero.");
+    }
+
+    var priceHistory = new PriceHistory(this, Amount.Value, newAmount);
+
+    Amount = newAmount;
+    UpdatedAt = DateTime.UtcNow;
+
+    return priceHistory;
+}
+```
+El equivalente de la extinta `Subscription.ChangePrice`, con dos guardas nuevas que esta entidad necesita y `Subscription` no:
+- **`AmountMode != AmountMode.Fixed` → rechazo**: el apartado 4.5 dice literalmente "se crea un registro cada vez que cambia `Amount` en un gasto `Fixed`" — en `Variable`/`Approximate`, `Amount`/`AmountMin`/`AmountMax` no se "cambian" con historial, así que este método concreto no les sirve (esos modos todavía no tienen su propio método de cambio — no hace falta hasta que un controller lo pida de verdad).
+- **`Amount is null` → rechazo**: un gasto `Fixed` **incompleto** (apartado 4.3) todavía no tiene ningún importe — rellenarlo por primera vez no es "cambiar un precio" (no hay un precio *anterior* que registrar en el historial), es completar un dato que faltaba. Ese caso se deja, a propósito, para cuando se diseñe el controller (siguiente mini-fase): este método se queda solo con el caso de verdad que le compete, en vez de inventar un `PriceHistory` falso con un "precio anterior" que nunca existió.
+
+El resto es idéntico a `Subscription.ChangePrice`: construye el `PriceHistory` (con el `Amount` **viejo**, todavía en la propiedad) antes de tocar `Amount`, para que si `PriceHistory` rechaza el cambio (p. ej. mismo importe que el actual — ver [`PriceHistory.cs`](#domainentitiespricehistorycs) más abajo), `Amount` nunca llegue a actualizarse.
 
 ```csharp
 public void UpdateDetails(
@@ -217,7 +218,7 @@ public void UpdateDetails(
     UpdatedAt = DateTime.UtcNow;
 }
 ```
-Actualiza **todo salvo** `Status` (tiene su propio método, arriba) y la familia de campos de importe — `AmountMode`, `Amount`, `AmountMin`, `AmountMax` ni siquiera son parámetros de este método. Es la misma decisión que ya toma `Subscription.UpdateDetails` al no aceptar un `price`: cambiar el importe de un gasto `Fixed` tiene que generar un `PriceHistory` (apartado 4.5), así que se hace solo a través de un método dedicado — que todavía no existe, porque antes hay que migrar la clave foránea de `PriceHistory` de `Subscription` a `RecurringExpense` (apartado 4.8, no es trabajo de este sub-paso).
+Actualiza **todo salvo** `Status` (tiene su propio método, arriba) y la familia de campos de importe — `AmountMode`, `Amount`, `AmountMin`, `AmountMax` ni siquiera son parámetros de este método. Es la misma decisión que ya tomaba `Subscription.UpdateDetails` al no aceptar un `price`: cambiar el importe de un gasto `Fixed` tiene que generar un `PriceHistory` (apartado 4.5), así que se hace solo a través del método dedicado de arriba, `ChangeAmount`.
 
 El detalle que repite el mismo truco que `Subscription.UpdateDetails` usaba con `Price`: `EnsureIsValid` sigue necesitando `Amount`/`AmountMin`/`AmountMax` para comprobar sus reglas (que no sean negativos, que `AmountMax ≥ AmountMin`...), pero como este método no los cambia, se le pasan los valores **que la entidad ya tiene** (`Amount`, no un parámetro `amount`) — así la validación sigue siendo completa sin que este método tenga que preocuparse de un campo que no le toca tocar.
 
@@ -303,13 +304,13 @@ private RecurringExpense()
     // Required by EF Core.
 }
 ```
-El mismo constructor privado sin parámetros que ya tienen `Category`, `Subscription` y `PriceHistory`, por el mismo motivo: EF Core lo necesita para materializar instancias leyendo filas de la base de datos, sin pasar por `EnsureIsValid`. Todavía no se usa de verdad (no hay tabla), pero tiene que estar desde ya — si se añadiera después, cualquier entidad ya guardada antes de ese momento no se podría releer.
+El mismo constructor privado sin parámetros que ya tiene `PriceHistory`, por el mismo motivo: EF Core lo necesita para materializar instancias leyendo filas de la base de datos, sin pasar por `EnsureIsValid`. Todavía no se usa de verdad (no hay tabla), pero tiene que estar desde ya — si se añadiera después, cualquier entidad ya guardada antes de ese momento no se podría releer.
 
 ---
 
-## `Domain/Entities/ChargeRecord.cs` (Fase 1, en curso)
+## `Domain/Entities/ChargeRecord.cs`
 
-El cobro real, individual, del apartado 4.4 — igual que `RecurringExpense`, de momento solo el fichero, sin tabla ni endpoints.
+El cobro real, individual, del apartado 4.4 — igual que `RecurringExpense`, ya en el modelo, todavía sin tabla ni endpoints.
 
 ```csharp
 public int Id { get; private set; }
@@ -351,7 +352,7 @@ public ChargeRecord(
 ```
 Calcado de `PriceHistory`, no de `RecurringExpense`: **ninguna** propiedad tiene un método para cambiarla después de creada — no hay `Update`, ni `Change` de ningún tipo. Un cobro registrado es un hecho pasado ("el día X se cobraron Y euros"); si estuviera mal, lo correcto es borrarlo y crear uno nuevo, no mutarlo — misma filosofía que ya se explicó para `PriceHistory` ("un registro histórico no debería poder cambiarse una vez escrito, o deja de ser fiable como historial"), y coherente con la frase del apartado 4.4: "la app no inventa cobros pasados" — tampoco los **reescribe**.
 
-El constructor recibe el `RecurringExpense` entero (no solo su id), mismo motivo que `PriceHistory(Subscription subscription, ...)`: puede sacar `RecurringExpenseId = recurringExpense.Id` él mismo, sin arriesgarse a que quien llama pase un id que no corresponda al objeto.
+El constructor recibe el `RecurringExpense` entero (no solo su id), mismo motivo que `PriceHistory(RecurringExpense recurringExpense, ...)`: puede sacar `RecurringExpenseId = recurringExpense.Id` él mismo, sin arriesgarse a que quien llama pase un id que no corresponda al objeto.
 
 ```csharp
 private static void EnsureIsValid(decimal amount, string? bankConcept, string? dedupKey)
@@ -371,7 +372,7 @@ private static void EnsureIsValid(decimal amount, string? bankConcept, string? d
 
 ---
 
-## `Domain/Entities/ImportProfile.cs` (Fase 1, en curso)
+## `Domain/Entities/ImportProfile.cs`
 
 Las columnas recordadas de un formato de extracto bancario ya visto (apartado 4.6) — todavía sin tabla ni endpoints; la usará el importador de la Fase 4.
 
@@ -427,7 +428,7 @@ La regla del apartado 4.6 ("`AmountColumn`, o `DebitColumn` + `CreditColumn`") e
 
 ---
 
-## `Domain/Entities/AppSettings.cs` (Fase 1, en curso)
+## `Domain/Entities/AppSettings.cs`
 
 La fila única de ajustes globales (apartado 4.7) — "única" en el sentido de que solo existirá una, insertada por la migración de la Fase 1; todavía no hay tabla ni endpoints.
 
@@ -448,236 +449,6 @@ El resto de la clase es idéntico en forma a `RecurringExpense`: constructor con
 
 ---
 
-## `Domain/Entities/Category.cs`
-
-```csharp
-public class Category
-{
-    public int Id { get; private set; }
-    public string Name { get; private set; } = string.Empty;
-    public DateTime CreatedAt { get; private set; }
-```
-Tres propiedades, todas con `get` público pero `set` **privado**: se pueden leer desde cualquier sitio (`category.Name`), pero solo se pueden asignar desde dentro de la propia clase `Category`. `Name` se inicializa a `string.Empty` como valor por defecto (relevante para el constructor privado de abajo, que no le asigna nada).
-
-```csharp
-    public Category(string name)
-    {
-        EnsureIsValid(name);
-
-        Name = name;
-        CreatedAt = DateTime.UtcNow;
-    }
-```
-El **constructor público**, la única forma de crear una `Category` válida desde el código de la aplicación. Primero valida (si `EnsureIsValid` lanza, el resto del constructor nunca se ejecuta — la categoría nunca llega a "existir" en un estado inválido), luego asigna. `DateTime.UtcNow` captura el instante exacto, en UTC (no la hora local del servidor) — convención usada en todo el proyecto para marcas de tiempo, para que no dependan de en qué zona horaria esté corriendo el proceso.
-
-```csharp
-    public void Rename(string name)
-    {
-        EnsureIsValid(name);
-        Name = name;
-    }
-```
-La única forma de cambiar el nombre después de creada. Misma validación que el constructor — si alguna vez se añadiera una regla nueva para "qué es un nombre válido", solo hay que tocarla en `EnsureIsValid`, y automáticamente se aplica tanto al crear como al renombrar.
-
-```csharp
-    private static void EnsureIsValid(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            throw new ArgumentException("El nombre no puede estar vacío.");
-        }
-    }
-```
-Método `private static` — no forma parte de la API pública de la clase, es un detalle interno de implementación compartido entre el constructor y `Rename`. `string.IsNullOrWhiteSpace(name)` es `true` si el string es `null`, `""`, o solo espacios en blanco. El mensaje de la excepción se escribe **a mano, en español** — a propósito, en vez de usar los helpers `ArgumentException.ThrowIfNullOrWhiteSpace(...)` de .NET: esos helpers son más cortos de escribir, pero generan el mensaje en inglés, y además el constructor de `ArgumentException` que acepta un `paramName` le añade automáticamente el sufijo `" (Parameter 'name')"` al final del mensaje — así que, para que el texto que acaba viendo quien llama a la API sea español puro, aquí se usa el constructor de un solo argumento (`new ArgumentException("mensaje")`, sin `paramName`), que no añade nada por su cuenta. Esta excepción es la que `ArgumentExceptionHandler` convierte en una respuesta `400` (ver [Infrastructure.es.md](./Infrastructure.es.md)).
-
-```csharp
-    private Category()
-    {
-        // Required by EF Core.
-    }
-}
-```
-Un **segundo constructor**, sin parámetros y **privado**. Nunca lo llama el código de la aplicación — existe exclusivamente porque EF Core, al leer una fila de la base de datos y reconstruir el objeto `Category` correspondiente, necesita poder crear una instancia vacía y luego rellenar sus propiedades por reflexión (sin pasar por el constructor público ni, por tanto, por `EnsureIsValid`). Que sea `private` impide que el código de la aplicación lo llame por error — solo EF Core, que tiene acceso especial a miembros privados para esto, puede usarlo.
-
----
-
-## `Domain/Entities/Subscription.cs`
-
-La entidad más rica del dominio. Repasando cada miembro:
-
-```csharp
-public class Subscription
-{
-    public int Id { get; private set; }
-
-    public string Name { get; private set; } = string.Empty;
-    public string Description { get; private set; } = string.Empty;
-
-    public decimal Price { get; private set; }
-    public BillingCycle BillingCycle { get; private set; }
-
-    public DateTime StartDate { get; private set; }
-    public DateTime? EndDate { get; private set; }
-    public DateTime CreatedAt { get; private set; }
-    public DateTime UpdatedAt { get; private set; }
-
-    public SubscriptionStatus Status { get; private set; }
-
-    public int CategoryId { get; private set; }
-    public Category Category { get; private set; } = null!;
-```
-`EndDate` es `DateTime?` (anulable) — a diferencia de `StartDate`, puede no tener valor (una suscripción activa, sin fecha de fin todavía). `Category Category` es la **propiedad de navegación**: EF Core, cuando carga una suscripción con su categoría incluida, rellena este objeto entero, no solo `CategoryId`. El `= null!` es una promesa al compilador ("confía en mí, esto nunca será null cuando se use de verdad") — necesaria porque el proyecto tiene `<Nullable>enable</Nullable>` activado (el compilador avisaría de que una propiedad no anulable de tipo referencia debería inicializarse), pero en la práctica siempre se rellena, bien en el constructor público, bien por EF Core al cargar de la base de datos.
-
-```csharp
-    public Subscription(string name, string description, decimal price, BillingCycle billingCycle, DateTime startDate, Category category)
-    {
-        EnsureIsValid(name, price);
-
-        Name = name;
-        Description = description;
-        Price = price;
-        BillingCycle = billingCycle;
-        StartDate = AsUtc(startDate);
-        Category = category;
-        CategoryId = category.Id;
-        CreatedAt = DateTime.UtcNow;
-        UpdatedAt = DateTime.UtcNow;
-        Status = SubscriptionStatus.Active;
-    }
-```
-El constructor recibe el objeto `Category` entero (no solo su id) — así puede sacar `category.Id` él mismo (`CategoryId = category.Id`), en vez de que quien llama tenga que pasar el id por duplicado y arriesgarse a que no coincida con el objeto. Toda suscripción nueva nace `Active` — no hay forma de crear una ya pausada o cancelada; tiene sentido, porque algo que acabas de dar de alta, por definición, está activo.
-
-`AsUtc(startDate)` (definido al final de la clase, ver más abajo) es la segunda mitad del arreglo de la inconsistencia de fechas: `CreatedAt`/`UpdatedAt` siempre nacen de `DateTime.UtcNow` (ya `Kind = Utc`), pero `startDate` llega como parámetro desde fuera — en la práctica, desde `SubscriptionCreateRequest.StartDate`, deserializado por System.Text.Json a partir de un JSON como `"2026-11-21"`, sin zona. Cuando no hay ninguna pista de zona en el texto, System.Text.Json deja el `DateTime` resultante como `Kind = Unspecified`. Sin este `AsUtc`, la respuesta de `POST /api/Subscriptions` devolvía `startDate` **sin** `Z` justo al crear (el objeto en memoria todavía no había pasado por ningún `ValueConverter` de EF Core — eso solo pasa al **leer** de la base de datos, ver [Persistence.es.md](./Persistence.es.md#utcdatetimeconverterscs)), aunque sí lo llevara `createdAt`/`updatedAt` en la misma respuesta — una inconsistencia real, detectada repitiendo el flujo completo por HTTP.
-
-```csharp
-    public PriceHistory ChangePrice(decimal newPrice)
-    {
-        var priceHistory = new PriceHistory(this, Price, newPrice);
-
-        Price = newPrice;
-        UpdatedAt = DateTime.UtcNow;
-
-        return priceHistory;
-    }
-```
-La única forma de cambiar `Price`. Importante el orden: primero construye el `PriceHistory` (pasándole `this` — la propia suscripción —, el precio **viejo** que todavía está en `Price`, y el **nuevo**), y solo después actualiza `Price`. Si `new PriceHistory(...)` lanzara (por ejemplo, porque `newPrice` es igual al actual — ver más abajo), `Price` nunca llegaría a cambiar: la operación es "todo o nada". El método **devuelve** el `PriceHistory` creado — no lo guarda él mismo en la base de datos (esta clase no sabe nada de persistencia); es responsabilidad de quien llama (el controller) añadirlo al `DbContext` y guardar.
-
-```csharp
-    public void ChangeStatus(SubscriptionStatus newStatus)
-    {
-        if (newStatus == Status)
-        {
-            throw new ArgumentOutOfRangeException("El nuevo estado no puede ser igual al actual.", innerException: null);
-        }
-
-        Status = newStatus;
-        UpdatedAt = DateTime.UtcNow;
-    }
-```
-Rechaza explícitamente un cambio que no cambia nada (pasar de `Active` a `Active`). Esto no es un detalle cosmético: evita que alguien, por error, piense que "reactivar" algo que ya estaba activo tiene sentido como operación — si el estado no cambia, no hay nada que hacer, y el código lo deja claro lanzando en vez de aceptarlo en silencio.
-
-El constructor usado aquí, `ArgumentOutOfRangeException(string? message, Exception? innerException)`, es el mismo truco que en `Category.EnsureIsValid`, pero adaptado a este tipo de excepción: la sobrecarga que acepta un `paramName` (la más habitual, `ThrowIfEqual` la usa por debajo) añadiría automáticamente `" (Parameter 'x')\nActual value was Y."` en inglés al mensaje — pasando `innerException: null` por esta otra sobrecarga, el mensaje queda exactamente como se escribió, en español puro.
-
-```csharp
-    public DateTime? GetNextRenewalDate(DateTime asOf)
-    {
-        if (Status != SubscriptionStatus.Active)
-        {
-            return null;
-        }
-
-        var today = asOf.Date;
-        var start = StartDate.Date;
-
-        var next = start >= today
-            ? start
-            : BillingCycle switch
-            {
-                BillingCycle.Day => today,
-                BillingCycle.Monthly => NextMonthlyOccurrence(start, today, monthsPerCycle: 1),
-                BillingCycle.Yearly => NextMonthlyOccurrence(start, today, monthsPerCycle: 12),
-                _ => throw new ArgumentOutOfRangeException("Ciclo de facturación no soportado.", innerException: null)
-            };
-
-        if (EndDate is not null && next > EndDate.Value.Date)
-        {
-            return null;
-        }
-
-        return next;
-
-        static DateTime NextMonthlyOccurrence(DateTime start, DateTime today, int monthsPerCycle)
-        {
-            var cyclesElapsed = (((today.Year - start.Year) * 12) + today.Month - start.Month) / monthsPerCycle;
-            var next = start.AddMonths(cyclesElapsed * monthsPerCycle);
-
-            return next < today ? start.AddMonths((cyclesElapsed + 1) * monthsPerCycle) : next;
-        }
-    }
-```
-El método más delicado de todo el backend — calcula, dada una fecha de referencia (`asOf`, normalmente "hoy"), cuándo cae la próxima renovación. Desglosado:
-
-- **Guarda inicial**: si no está `Active`, no hay próxima renovación — `null`. Una suscripción pausada o cancelada nunca va a cobrarse.
-- **`asOf.Date` / `StartDate.Date`**: `.Date` descarta la parte de hora, dejando solo año/mes/día a medianoche — así la comparación es por **día de calendario**, sin que una suscripción con hora `14:30:00` y una comparación hecha a las `09:00:00` den resultados raros.
-- **Si la fecha de inicio todavía no ha llegado** (`start >= today`), la próxima renovación es, lógicamente, la propia fecha de inicio — todavía no se ha cobrado nunca.
-- **Si ya empezó**, el cálculo depende del ciclo:
-  - `Day` → simplemente `today`: una suscripción diaria siempre "se renueva hoy" (se cobra todos los días).
-  - `Monthly` / `Yearly` → delegan en la función local `NextMonthlyOccurrence`, con `monthsPerCycle` 1 o 12 respectivamente (un año son 12 meses, así que "cada año" se trata como "cada 12 meses" — reutilizando la misma lógica).
-- **El tope de `EndDate`**: si la próxima renovación calculada cae **después** de la fecha de fin, se devuelve `null` en su lugar — no tiene sentido anunciar un cobro que nunca va a llegar a pasar porque la suscripción ya habrá terminado.
-
-**La función local `NextMonthlyOccurrence`** es donde está el bug que se corrigió antes en este proyecto (suscripciones que empiezan el día 31, o el 29 de febrero). La clave:
-- `cyclesElapsed` calcula, con aritmética de enteros, **cuántos ciclos completos** han pasado entre `start` y `today`, contando en meses: `(today.Year - start.Year) * 12 + today.Month - start.Month` da la diferencia total en meses entre las dos fechas (ignorando el día), y dividir por `monthsPerCycle` da cuántos ciclos completos de ese tamaño han pasado. La división de enteros en C# **trunca** (descarta el resto), que es exactamente lo que se quiere: "cuántos ciclos completos ya han empezado".
-- `start.AddMonths(cyclesElapsed * monthsPerCycle)` calcula la fecha de ese ciclo, **siempre a partir de la fecha original `start`**, nunca sumando mes a mes de forma iterativa sobre un resultado anterior. Esto es la corrección clave: `AddMonths` de .NET, cuando el mes de destino tiene menos días que el de origen (p. ej. ir de 31 de enero a febrero), recorta automáticamente al último día de ese mes (28 o 29 de febrero). Si en vez de recalcular siempre desde `start` se fuera sumando sobre el resultado anterior (31 ene → 28 feb → 28 mar, en vez de 31 ene → 28 feb → 31 mar), el recorte de un mes corto "contaminaría" todos los meses siguientes, y la suscripción se quedaría clavada en el día 28 para siempre en vez de volver al 31 en cuanto el mes lo permitiera. Calcular siempre `cyclesElapsed * monthsPerCycle` meses por delante de la fecha **original** evita ese arrastre.
-- La última línea comprueba si el resultado quedó **antes** de `today` (puede pasar por cómo trunca la división de enteros cuando el día de inicio es mayor que el día de hoy dentro del mismo mes) y, si es así, suma un ciclo más.
-
-```csharp
-    public void UpdateDetails(string name, string description, BillingCycle billingCycle, DateTime startDate, DateTime? endDate, Category category)
-    {
-        EnsureIsValid(name, Price);
-
-        Name = name;
-        Description = description;
-        BillingCycle = billingCycle;
-        StartDate = AsUtc(startDate);
-        EndDate = AsUtc(endDate);
-        Category = category;
-        CategoryId = category.Id;
-        UpdatedAt = DateTime.UtcNow;
-    }
-```
-Actualiza todo **salvo el precio** (nótese que `EnsureIsValid(name, Price)` usa el `Price` **actual**, el que ya tenía la entidad — no recibe uno nuevo como parámetro). Esto es intencional: cambiar el precio tiene una regla de negocio propia (dejar rastro en `PriceHistory`), así que se hace solo a través de `ChangePrice`, nunca aquí — de ahí que este método ni siquiera acepte un parámetro `price`. Mismo `AsUtc` que en el constructor, por el mismo motivo: `startDate`/`endDate` llegan aquí desde `SubscriptionUpdateRequest`, deserializados por System.Text.Json, y pueden venir con `Kind = Unspecified`.
-
-```csharp
-    private static void EnsureIsValid(string name, decimal price)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            throw new ArgumentException("El nombre no puede estar vacío.");
-        }
-
-        if (price < 0)
-        {
-            throw new ArgumentOutOfRangeException("El precio no puede ser negativo.", innerException: null);
-        }
-    }
-
-    private Subscription()
-    {
-        // Required by EF Core.
-    }
-
-    private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
-
-    private static DateTime? AsUtc(DateTime? value) =>
-        value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
-}
-```
-Mismo patrón que en `Category` (validación compartida, constructor privado sin parámetros solo para que EF Core pueda materializar instancias desde filas de la base de datos) y los mismos constructores "largos" de las excepciones, explicados arriba, para que el mensaje llegue en español puro al cliente de la API.
-
-Los dos `AsUtc` son una **sobrecarga de método** (mismo nombre, distinta firma — una para `DateTime`, otra para `DateTime?`), para poder llamar a `AsUtc(startDate)` o `AsUtc(endDate)` sin tener que acordarse de cuál usar en cada sitio. `DateTime.SpecifyKind(value, DateTimeKind.Utc)` **no convierte nada** — no suma ni resta horas, solo cambia la etiqueta de qué tipo de hora es. Esto es correcto aquí porque, cuando el valor de entrada ya viene con zona (`"Z"` o un desplazamiento explícito en el JSON), System.Text.Json ya lo habría convertido a UTC él solo durante la deserialización — este método solo entra en juego, de hecho, cuando la fecha de entrada **no** traía ninguna pista de zona y quedó `Unspecified`; en ese caso, la convención de este proyecto es tratarla como UTC de todas formas.
-
----
-
 ## `Domain/Entities/PriceHistory.cs`
 
 ```csharp
@@ -685,19 +456,19 @@ public class PriceHistory
 {
     public int Id { get; private set; }
 
-    public int SubscriptionId { get; private set; }
-    public Subscription Subscription { get; private set; } = null!;
+    public int RecurringExpenseId { get; private set; }
+    public RecurringExpense RecurringExpense { get; private set; } = null!;
 
     public decimal OldPrice { get; private set; }
     public decimal NewPrice { get; private set; }
     public DateTime ChangedAt { get; private set; }
 
-    public PriceHistory(Subscription subscription, decimal oldPrice, decimal newPrice)
+    public PriceHistory(RecurringExpense recurringExpense, decimal oldPrice, decimal newPrice)
     {
         EnsureIsValid(oldPrice, newPrice);
 
-        Subscription = subscription;
-        SubscriptionId = subscription.Id;
+        RecurringExpense = recurringExpense;
+        RecurringExpenseId = recurringExpense.Id;
         OldPrice = oldPrice;
         NewPrice = newPrice;
         ChangedAt = DateTime.UtcNow;
@@ -727,4 +498,6 @@ public class PriceHistory
     }
 }
 ```
-Una entidad deliberadamente **inmutable**: no tiene ningún método para modificarla después de creada (ni `Update`, ni setters públicos) — un registro histórico no debería poder cambiarse una vez escrito, o deja de ser fiable como historial. Su único constructor (aparte del privado para EF Core) hace tres comprobaciones: ni el precio viejo ni el nuevo pueden ser negativos, y **no pueden ser iguales entre sí** — esta última es la que obliga a `Subscription.ChangePrice` a no poder "no hacer nada" en silencio: si alguien intenta cambiar el precio al mismo precio que ya tenía, aquí es donde explota con un `ArgumentOutOfRangeException`, que se traduce en un `400` para quien hizo la petición.
+Una entidad deliberadamente **inmutable**: no tiene ningún método para modificarla después de creada (ni `Update`, ni setters públicos) — un registro histórico no debería poder cambiarse una vez escrito, o deja de ser fiable como historial. Su único constructor (aparte del privado para EF Core) hace tres comprobaciones: ni el precio viejo ni el nuevo pueden ser negativos, y **no pueden ser iguales entre sí** — esta última es la que obliga a `RecurringExpense.ChangeAmount` a no poder "no hacer nada" en silencio: si alguien intenta cambiar el importe al mismo importe que ya tenía, aquí es donde explota con un `ArgumentOutOfRangeException`, que se traduce en un `400` para quien hizo la petición.
+
+Su clave foránea apuntó antes a `Subscription` (`SubscriptionId`); se movió a `RecurringExpenseId` en la Fase 1 (apartado 4.8, punto 7), junto con el resto del cambio de modelo.

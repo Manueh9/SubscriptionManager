@@ -3,6 +3,8 @@
 [🇬🇧 English](./Api.en.md) | 🇪🇸 **Español**
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
+>
+> **Aviso (Fase 1, en curso)**: los endpoints de abajo (`Categories`, `Subscriptions`, `PriceHistories`, `Expenses`) ya **no existen** — sus controllers se borraron en la mini-fase 2 de la Fase 1, junto con `Subscription`/`Category`. Hoy el backend no expone ningún endpoint. Este documento se reescribirá contra los endpoints nuevos de `RecurringExpense`/`ChargeRecord` en cuanto existan — ver el [Roadmap](../Roadmap/Roadmap.es.md).
 
 ---
 

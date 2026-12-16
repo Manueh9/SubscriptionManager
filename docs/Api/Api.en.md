@@ -3,6 +3,8 @@
 🇬🇧 **English** | [🇪🇸 Español](./Api.es.md)
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
+>
+> **Notice (Phase 1, in progress)**: the endpoints below (`Categories`, `Subscriptions`, `PriceHistories`, `Expenses`) no longer exist — their controllers were deleted in Phase 1's mini-phase 2, along with `Subscription`/`Category`. The backend exposes no endpoints today. This document will be rewritten against the new `RecurringExpense`/`ChargeRecord` endpoints once they exist — see the [Roadmap](../Roadmap/Roadmap.en.md).
 
 ---
 

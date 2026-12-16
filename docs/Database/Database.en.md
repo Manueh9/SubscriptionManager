@@ -3,6 +3,8 @@
 🇬🇧 **English** | [🇪🇸 Español](./Database.es.md)
 
 > Schema of the local SQLite database, generated from the EF Core domain model (see [Project Scope](../ProjectScope/ProjectScope.en.md)).
+>
+> **Notice (Phase 1, in progress)**: the schema below is what genuinely exists in the `.db` today (`Categories`, `Subscriptions`, `PriceHistories`) — but the C# model has already moved on (`Subscription`/`Category` deleted, `RecurringExpense`/`ChargeRecord`/`ImportProfile`/`AppSettings` in their place), and there's no migration yet that carries that change into the real database. This document will be fully rewritten once that migration exists (spec section 4.8) — see the [Roadmap](../Roadmap/Roadmap.en.md).
 
 ---
 

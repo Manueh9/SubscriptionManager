@@ -21,9 +21,9 @@ public class PriceHistoryConfiguration : IEntityTypeConfiguration<PriceHistory>
         builder.Property(priceHistory => priceHistory.NewPrice)
             .HasPrecision(10, 2);
 
-        builder.HasOne(priceHistory => priceHistory.Subscription)
+        builder.HasOne(priceHistory => priceHistory.RecurringExpense)
             .WithMany()
-            .HasForeignKey(priceHistory => priceHistory.SubscriptionId)
+            .HasForeignKey(priceHistory => priceHistory.RecurringExpenseId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

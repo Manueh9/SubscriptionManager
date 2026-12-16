@@ -4,7 +4,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SubscriptionManager.API.Domain.Entities;
-using SubscriptionManager.API.Domain.Enum;
 using SubscriptionManager.API.Infrastructure.Persistence;
 
 namespace SubscriptionManager.API.Tests;
@@ -13,6 +12,12 @@ namespace SubscriptionManager.API.Tests;
 /// Tests <see cref="SubscriptionManagerDbContextExtensions.TrySaveChangesAsync"/> against a real
 /// SQLite database rather than a crafted exception, so it also confirms that SQLite genuinely
 /// reports these violations as SQLITE_CONSTRAINT — the assumption the helper relies on.
+///
+/// Uses <see cref="ImportProfile"/>'s unique HeaderSignature for the constraint-violation case —
+/// Phase 1's model has no NOCASE-collation unique index, and no ON DELETE RESTRICT relationship
+/// (RecurringExpense.Name is deliberately not unique, and ChargeRecord → RecurringExpense is
+/// Cascade), so those two specific scenarios that the old Category/Subscription model exercised
+/// have no equivalent here anymore.
 /// </summary>
 public class TrySaveChangesTests : IDisposable
 {
@@ -34,21 +39,12 @@ public class TrySaveChangesTests : IDisposable
     private SubscriptionManagerDbContext NewDbContext() =>
         new(new DbContextOptionsBuilder<SubscriptionManagerDbContext>().UseSqlite(_connection).Options);
 
-    private async Task<Category> SeedCategoryAsync(string name)
+    private const string HeaderSignature = "3856a5a9a9a25ddfc21023e841b74b5cfc48fc2f100b97175244bc03b5e89409";
+
+    private async Task SeedImportProfileAsync()
     {
         await using var dbContext = NewDbContext();
-        var category = new Category(name);
-        dbContext.Categories.Add(category);
-        await dbContext.SaveChangesAsync();
-
-        return category;
-    }
-
-    private async Task SeedSubscriptionAsync(Category category, string name)
-    {
-        await using var dbContext = NewDbContext();
-        dbContext.Attach(category);
-        dbContext.Subscriptions.Add(new Subscription(name, "d", 9.99m, BillingCycle.Monthly, DateTime.UtcNow, category));
+        dbContext.ImportProfiles.Add(new ImportProfile(HeaderSignature, dateColumn: 0, conceptColumn: 1, amountColumn: 2));
         await dbContext.SaveChangesAsync();
     }
 
@@ -64,74 +60,18 @@ public class TrySaveChangesTests : IDisposable
     public async Task TrySaveChangesAsync_ReturnsTrue_OnASuccessfulSave()
     {
         await using var dbContext = NewDbContext();
-        dbContext.Categories.Add(new Category($"Streaming-{Guid.NewGuid()}"));
+        dbContext.ImportProfiles.Add(new ImportProfile(HeaderSignature, dateColumn: 0, conceptColumn: 1, amountColumn: 2));
 
         Assert.True(await dbContext.TrySaveChangesAsync());
     }
 
     [Fact]
-    public async Task TrySaveChangesAsync_ReturnsFalse_OnADuplicateCategoryName()
+    public async Task TrySaveChangesAsync_ReturnsFalse_OnADuplicateHeaderSignature()
     {
-        var name = $"Streaming-{Guid.NewGuid()}";
-        await SeedCategoryAsync(name);
+        await SeedImportProfileAsync();
 
         await using var dbContext = NewDbContext();
-        dbContext.Categories.Add(new Category(name));
-
-        Assert.False(await dbContext.TrySaveChangesAsync());
-    }
-
-    [Fact]
-    public async Task TrySaveChangesAsync_ReturnsFalse_OnADuplicateCategoryNameDifferingOnlyInCase()
-    {
-        // The unique index uses NOCASE collation, so this is the same conflict as above.
-        var name = $"Streaming-{Guid.NewGuid()}";
-        await SeedCategoryAsync(name);
-
-        await using var dbContext = NewDbContext();
-        dbContext.Categories.Add(new Category(name.ToUpperInvariant()));
-
-        Assert.False(await dbContext.TrySaveChangesAsync());
-    }
-
-    [Fact]
-    public async Task TrySaveChangesAsync_ReturnsFalse_OnADuplicateSubscriptionNameInTheSameCategory()
-    {
-        var category = await SeedCategoryAsync($"Streaming-{Guid.NewGuid()}");
-        await SeedSubscriptionAsync(category, "Netflix");
-
-        await using var dbContext = NewDbContext();
-        dbContext.Attach(category);
-        dbContext.Subscriptions.Add(new Subscription("Netflix", "d", 9.99m, BillingCycle.Monthly, DateTime.UtcNow, category));
-
-        Assert.False(await dbContext.TrySaveChangesAsync());
-    }
-
-    [Fact]
-    public async Task TrySaveChangesAsync_ReturnsTrue_ForTheSameSubscriptionNameInADifferentCategory()
-    {
-        var streaming = await SeedCategoryAsync($"Streaming-{Guid.NewGuid()}");
-        var software = await SeedCategoryAsync($"Software-{Guid.NewGuid()}");
-        await SeedSubscriptionAsync(streaming, "Netflix");
-
-        await using var dbContext = NewDbContext();
-        dbContext.Attach(software);
-        dbContext.Subscriptions.Add(new Subscription("Netflix", "d", 9.99m, BillingCycle.Monthly, DateTime.UtcNow, software));
-
-        Assert.True(await dbContext.TrySaveChangesAsync());
-    }
-
-    [Fact]
-    public async Task TrySaveChangesAsync_ReturnsFalse_WhenDeletingACategoryThatStillHasSubscriptions()
-    {
-        // The foreign key is ON DELETE RESTRICT, so this is a constraint violation too. The
-        // delete runs from a context that hasn't loaded the subscriptions (exactly like
-        // CategoriesController.Delete), so SQLite is what rejects it.
-        var category = await SeedCategoryAsync($"Streaming-{Guid.NewGuid()}");
-        await SeedSubscriptionAsync(category, "Netflix");
-
-        await using var dbContext = NewDbContext();
-        dbContext.Categories.Remove(await dbContext.Categories.FirstAsync(c => c.Id == category.Id));
+        dbContext.ImportProfiles.Add(new ImportProfile(HeaderSignature, dateColumn: 3, conceptColumn: 4, amountColumn: 5));
 
         Assert.False(await dbContext.TrySaveChangesAsync());
     }

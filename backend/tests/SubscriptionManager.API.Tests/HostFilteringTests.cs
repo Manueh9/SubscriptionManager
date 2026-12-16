@@ -27,16 +27,20 @@ public class HostFilteringTests
     }
 
     [Fact]
-    public async Task Request_WithAllowedHost_Succeeds()
+    public async Task Request_WithAllowedHost_IsNotRejectedByHostFiltering()
     {
         using var factory = new WebApiFactory();
         using var client = factory.CreateClient();
 
+        // Phase 1 (in progress) has no controllers right now — Subscription/Category's were
+        // removed, RecurringExpense's don't exist yet. So this only asserts what this test is
+        // actually about: host filtering lets the request through. A 404 here means exactly
+        // that (no matching route, but past the host check); only a 400 would mean it didn't.
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/Categories");
         request.Headers.Host = "localhost";
 
         var response = await client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEqual(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

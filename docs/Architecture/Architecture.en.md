@@ -3,6 +3,8 @@
 🇬🇧 **English** | [🇪🇸 Español](./Architecture.es.md)
 
 > How the backend starts up, how a request travels through it end to end, and what each file is responsible for. See [API Reference](../Api/Api.en.md) for endpoint contracts and [Database](../Database/Database.en.md) for the schema — this doc is about the plumbing that connects them.
+>
+> **Notice (Phase 1, in progress)**: the concrete examples below that use `Category`/`Subscription` or their endpoints describe the model **before** Phase 1 (already deleted in mini-phase 2) — the plumbing they describe (Kestrel, DI, the middleware pipeline, EF Core) is exactly the same; only the names will change once this is rewritten with `RecurringExpense`/`ChargeRecord`, once their controllers exist — see the [Roadmap](../Roadmap/Roadmap.en.md).
 
 ---
 

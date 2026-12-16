@@ -11,9 +11,12 @@ Todo lo relacionado con guardar y leer de SQLite.
 ```csharp
 public class SubscriptionManagerDbContext(DbContextOptions<SubscriptionManagerDbContext> options) : DbContext(options)
 {
-    public DbSet<Category> Categories => Set<Category>();
-    public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<PriceHistory> PriceHistories => Set<PriceHistory>();
+
+    public DbSet<RecurringExpense> RecurringExpenses => Set<RecurringExpense>();
+    public DbSet<ChargeRecord> ChargeRecords => Set<ChargeRecord>();
+    public DbSet<ImportProfile> ImportProfiles => Set<ImportProfile>();
+    public DbSet<AppSettings> AppSettings => Set<AppSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,6 +27,14 @@ public class SubscriptionManagerDbContext(DbContextOptions<SubscriptionManagerDb
     {
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
         configurationBuilder.Properties<DateTime?>().HaveConversion<UtcNullableDateTimeConverter>();
+
+        configurationBuilder.Properties<ExpenseKind>().HaveConversion<string>();
+        configurationBuilder.Properties<ExpenseStatus>().HaveConversion<string>();
+        configurationBuilder.Properties<IntervalUnit>().HaveConversion<string>();
+        configurationBuilder.Properties<AmountMode>().HaveConversion<string>();
+        configurationBuilder.Properties<NoticeUnit>().HaveConversion<string>();
+        configurationBuilder.Properties<NoticeUnit?>().HaveConversion<string>();
+        configurationBuilder.Properties<ChargeSource>().HaveConversion<string>();
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
@@ -34,12 +45,12 @@ public class SubscriptionManagerDbContext(DbContextOptions<SubscriptionManagerDb
 ```
 
 - `public class SubscriptionManagerDbContext(DbContextOptions<SubscriptionManagerDbContext> options) : DbContext(options)` — esto es un **constructor primario** (característica reciente de C#): el parámetro `options` declarado junto al nombre de la clase se convierte automáticamente en el constructor de la clase, y además queda disponible como variable capturada en todo el cuerpo de la clase. `: DbContext(options)` pasa ese mismo valor al constructor de la clase base (`DbContext`, de EF Core), que es quien realmente sabe qué hacer con él (contiene, entre otras cosas, la cadena de conexión fijada en `Program.cs` vía `UseSqlite`).
-- `public DbSet<Category> Categories => Set<Category>();` — una propiedad de solo lectura (cuerpo de expresión, `=>`) que, cada vez que se accede, llama a `Set<Category>()` (heredado de `DbContext`). `Set<T>()` devuelve el `DbSet<T>` correspondiente a esa entidad — el punto de entrada para consultarla (`dbContext.Categories.Where(...)`) o modificarla (`dbContext.Categories.Add(...)`). Se usan las tres igual, una por cada tabla.
-- `OnModelCreating` es un método que EF Core llama **una vez**, la primera vez que necesita construir el modelo completo (qué tablas hay, qué columnas, qué relaciones) — no en cada petición. `modelBuilder.ApplyConfigurationsFromAssembly(...)` busca, por reflexión, **todas** las clases del ensamblado actual que implementen `IEntityTypeConfiguration<T>` (hoy, siete: las tres de siempre más las cuatro nuevas de la Fase 1, ver abajo) y las aplica automáticamente — así, añadir una entidad nueva con su configuración no obliga a tocar este fichero para "registrarla a mano".
-- `ConfigureConventions` es distinto de `OnModelCreating`: en vez de configurar una entidad o columna concreta, configura una regla que se aplica **a cualquier propiedad de un tipo dado**, en todo el modelo, de forma automática. Aquí se usa para que **toda** propiedad `DateTime` (y `DateTime?`) de cualquier entidad pase por `UtcDateTimeConverter`/`UtcNullableDateTimeConverter` (ver más abajo) al leerla de la base de datos — sin tener que acordarse de aplicarlo campo a campo en cada `*Configuration.cs`, ni de volver a hacerlo cuando se añada una entidad nueva con sus propias columnas de fecha.
-- `OnConfiguring` (Fase 1, en curso, **temporal** — ver el aviso debajo) es otro método que EF Core llama al construir el `DbContext`, para añadir ajustes por encima de los que ya trae `options` (la cadena de conexión fijada en `Program.cs`). Aquí se usa para **silenciar un aviso concreto**: `RelationalEventId.PendingModelChangesWarning`. `ConfigureWarnings(...)` deja decidir qué hacer con avisos concretos de EF Core — ignorarlos, lanzar una excepción, o solo registrarlos en el log; aquí se ignora uno en particular, sin tocar el comportamiento de ningún otro aviso.
+- `public DbSet<RecurringExpense> RecurringExpenses => Set<RecurringExpense>();` — una propiedad de solo lectura (cuerpo de expresión, `=>`) que, cada vez que se accede, llama a `Set<RecurringExpense>()` (heredado de `DbContext`). `Set<T>()` devuelve el `DbSet<T>` correspondiente a esa entidad — el punto de entrada para consultarla (`dbContext.RecurringExpenses.Where(...)`) o modificarla (`dbContext.RecurringExpenses.Add(...)`). Se usan las cinco igual, una por cada tabla.
+- `OnModelCreating` es un método que EF Core llama **una vez**, la primera vez que necesita construir el modelo completo (qué tablas hay, qué columnas, qué relaciones) — no en cada petición. `modelBuilder.ApplyConfigurationsFromAssembly(...)` busca, por reflexión, **todas** las clases del ensamblado actual que implementen `IEntityTypeConfiguration<T>` (hoy, cinco, ver abajo) y las aplica automáticamente — así, añadir una entidad nueva con su configuración no obliga a tocar este fichero para "registrarla a mano".
+- `ConfigureConventions` es distinto de `OnModelCreating`: en vez de configurar una entidad o columna concreta, configura una regla que se aplica **a cualquier propiedad de un tipo dado**, en todo el modelo, de forma automática. Se usa para dos cosas: que **toda** propiedad `DateTime` (y `DateTime?`) de cualquier entidad pase por `UtcDateTimeConverter`/`UtcNullableDateTimeConverter` (ver más abajo) al leerla de la base de datos; y que los seis enums de la Fase 1 (`ExpenseKind`, `ExpenseStatus`...) se guarden como **texto**, no como el número entero de su posición (apartado 4.2 de la especificación: `"Insurance"`, no `2`) — una línea por tipo de enum, porque `Properties<T>()` solo cubre el tipo exacto que le des (de ahí que `NoticeUnit` necesite también su variante anulable, `NoticeUnit?`, igual que ya pasaba con `DateTime`/`DateTime?`).
+- `OnConfiguring` (**temporal** — ver el aviso debajo) es otro método que EF Core llama al construir el `DbContext`, para añadir ajustes por encima de los que ya trae `options` (la cadena de conexión fijada en `Program.cs`). Aquí se usa para **silenciar un aviso concreto**: `RelationalEventId.PendingModelChangesWarning`. `ConfigureWarnings(...)` deja decidir qué hacer con avisos concretos de EF Core — ignorarlos, lanzar una excepción, o solo registrarlos en el log; aquí se ignora uno en particular, sin tocar el comportamiento de ningún otro aviso.
 
-> **Por qué existe este `OnConfiguring`, y por qué es temporal**: desde hace varias versiones, EF Core comprueba, cada vez que se llama a `Database.Migrate()` de verdad (lo hace `DatabaseMigrationService`, ver más abajo), que el modelo en C# coincide exactamente con lo que describen las migraciones existentes — y si no coincide, **lanza una excepción** en vez de arrancar a medias (`PendingModelChangesWarning`). Al escribir las cuatro `Configuration` nuevas de la Fase 1 (`RecurringExpenseConfiguration`, etc.), `ApplyConfigurationsFromAssembly` las encontró y las aplicó **aunque esas entidades todavía no tengan ningún `DbSet`** — eso ya basta para que el modelo "tenga cambios pendientes" frente a las migraciones de hoy. Este `OnConfiguring` silencia esa comprobación mientras se termina de construir el modelo completo de la Fase 1; se quitará en cuanto exista la migración real que lo refleje (apartado 4.8 de la especificación).
+> **Por qué existe este `OnConfiguring`, y por qué es temporal**: desde hace varias versiones, EF Core comprueba, cada vez que se llama a `Database.Migrate()` de verdad (lo hace `DatabaseMigrationService`, ver más abajo), que el modelo en C# coincide exactamente con lo que describen las migraciones existentes — y si no coincide, **lanza una excepción** en vez de arrancar a medias (`PendingModelChangesWarning`). El modelo de C# de la Fase 1 ya está completo (`Subscription`/`Category` borrados, los cuatro `DbSet` nuevos en su sitio), pero **no existe ninguna migración todavía** que lo refleje en la base de datos real — eso es lo que haría que EF Core rechazara arrancar de verdad. Este `OnConfiguring` silencia esa comprobación mientras tanto; se quitará en cuanto exista la migración real (apartado 4.8 de la especificación, la siguiente mini-fase).
 
 ---
 
@@ -67,75 +78,6 @@ El segundo converter (`UtcNullableDateTimeConverter`) es necesario aparte porque
 
 ---
 
-## `Infrastructure/Persistence/Configurations/CategoryConfiguration.cs`
-
-```csharp
-public class CategoryConfiguration : IEntityTypeConfiguration<Category>
-{
-    public void Configure(EntityTypeBuilder<Category> builder)
-    {
-        builder.ToTable("Categories");
-
-        builder.HasKey(category => category.Id);
-
-        builder.Property(category => category.Name)
-            .IsRequired()
-            .HasMaxLength(100)
-            .UseCollation("NOCASE");
-
-        builder.HasIndex(category => category.Name)
-            .IsUnique();
-    }
-}
-```
-Esto es **Fluent API**: un estilo de API basado en **encadenar métodos con puntos** (`.IsRequired().HasMaxLength(100).UseCollation("NOCASE")`), de forma que se lee casi como una frase — "la propiedad... es obligatoria... tiene como máximo 100 caracteres... usa esta colación". Es posible porque cada método de la cadena no solo hace su trabajo, sino que además **devuelve el mismo objeto** (aquí, el propio `builder`) para poder seguir llamando otro método justo detrás, sin cortar la instrucción.
-
-La alternativa que esto evita es poner **atributos** directamente sobre las propiedades de `Category` (lo que en .NET se llama *Data Annotations* — `[Required]`, `[MaxLength(100)]`...), que obligarían a la propia clase de dominio a "saber" que existe una base de datos, importando conceptos de EF Core dentro de un fichero que debería ser solo una regla de negocio. Con Fluent API, en cambio, toda la configuración de persistencia vive aparte, en una clase cuyo único propósito es describir cómo se guarda `Category` — la entidad de dominio no se entera de que esta clase existe.
-
-- `builder.ToTable("Categories")` — el nombre de la tabla (por defecto, EF Core usaría el nombre de la propiedad `DbSet` o de la clase; aquí se fija explícitamente, aunque coincida).
-- `builder.HasKey(category => category.Id)` — la clave primaria. La expresión lambda (`category => category.Id`) es la forma en que EF Core deja elegir **qué propiedad** sin usar strings mágicos — el compilador comprueba que `Id` existe de verdad en `Category`.
-- `.HasMaxLength(100)` — la columna `Name` admite como máximo 100 caracteres; EF Core traduce esto al `maxLength` de la migración (ver abajo) y SQLite, aunque no impone un límite real a nivel de motor, sí lo documenta en el esquema.
-- `.UseCollation("NOCASE")` — la pieza clave de la unicidad **sin distinguir mayúsculas**: `NOCASE` es una colación integrada en SQLite que compara texto ignorando mayúsculas/minúsculas (solo para caracteres ASCII). Sin esto, `"Streaming"` y `"streaming"` se considerarían nombres distintos.
-- `builder.HasIndex(category => category.Name).IsUnique()` — crea un índice único sobre `Name`. Combinado con la colación `NOCASE` de arriba, el índice (y por tanto la comprobación de unicidad) también ignora mayúsculas — es lo que hace que SQLite, no solo el código C#, rechace un segundo `"streaming"` si ya existe un `"Streaming"`.
-
-## `Infrastructure/Persistence/Configurations/SubscriptionConfiguration.cs`
-
-```csharp
-public class SubscriptionConfiguration : IEntityTypeConfiguration<Subscription>
-{
-    public void Configure(EntityTypeBuilder<Subscription> builder)
-    {
-        builder.ToTable("Subscriptions");
-
-        builder.HasKey(subscription => subscription.Id);
-
-        builder.Property(subscription => subscription.Name)
-            .IsRequired()
-            .HasMaxLength(200)
-            .UseCollation("NOCASE");
-
-        builder.HasIndex(subscription => new { subscription.Name, subscription.CategoryId })
-            .IsUnique();
-
-        builder.Property(subscription => subscription.Description)
-            .HasMaxLength(1000);
-
-        builder.Property(subscription => subscription.Price)
-            .HasPrecision(10, 2);
-
-        builder.HasOne(subscription => subscription.Category)
-            .WithMany()
-            .HasForeignKey(subscription => subscription.CategoryId)
-            .OnDelete(DeleteBehavior.Restrict);
-    }
-}
-```
-Lo nuevo respecto a `CategoryConfiguration`:
-
-- `builder.HasIndex(subscription => new { subscription.Name, subscription.CategoryId }).IsUnique()` — un **índice único compuesto**, sobre dos columnas a la vez (`new { ... }` crea un tipo anónimo solo para que EF Core sepa qué combinación de propiedades forman el índice). Esto es lo que permite que el mismo nombre de suscripción exista en dos categorías distintas, pero no dos veces dentro de la **misma** categoría — la combinación `(Name, CategoryId)` tiene que ser única, cada campo por separado no.
-- `.HasPrecision(10, 2)` — para un `decimal`, fija explícitamente **precisión 10, escala 2** (hasta 10 cifras en total, de las cuales 2 son decimales — p. ej. `12345678.90` cabe, `123456789.00` no). Sin esto, EF Core con el proveedor de Sqlite usaría un valor por defecto que podría no ser el que se espera.
-- `builder.HasOne(subscription => subscription.Category).WithMany().HasForeignKey(subscription => subscription.CategoryId).OnDelete(DeleteBehavior.Restrict)` — describe la relación completa: cada `Subscription` tiene **una** `Category` (`HasOne`), cada `Category` puede tener **muchas** suscripciones pero sin una propiedad de colección en el lado de `Category` que las liste (`WithMany()` sin argumento — `Category` no tiene ninguna propiedad `List<Subscription>`, a propósito, para no cargarla por accidente en cada consulta de categorías), la clave foránea es `CategoryId`, y `OnDelete(DeleteBehavior.Restrict)` dice qué hacer si se intenta borrar una categoría que todavía tiene suscripciones: **rechazarlo** a nivel de base de datos (SQLite devuelve un error de restricción de clave foránea, que `DbUpdateExceptionHandler` convierte en `409`) en vez de, por ejemplo, borrar en cascada las suscripciones o dejar `CategoryId` huérfano.
-
 ## `Infrastructure/Persistence/Configurations/PriceHistoryConfiguration.cs`
 
 ```csharp
@@ -153,20 +95,20 @@ public class PriceHistoryConfiguration : IEntityTypeConfiguration<PriceHistory>
         builder.Property(priceHistory => priceHistory.NewPrice)
             .HasPrecision(10, 2);
 
-        builder.HasOne(priceHistory => priceHistory.Subscription)
+        builder.HasOne(priceHistory => priceHistory.RecurringExpense)
             .WithMany()
-            .HasForeignKey(priceHistory => priceHistory.SubscriptionId)
+            .HasForeignKey(priceHistory => priceHistory.RecurringExpenseId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
 ```
-Misma idea que `SubscriptionConfiguration`, con una diferencia importante al final: `OnDelete(DeleteBehavior.Cascade)` en vez de `Restrict`. Aquí **sí** tiene sentido borrar en cascada: un registro de historial de precios no significa nada sin la suscripción a la que pertenece, así que al borrar una suscripción, sus registros de `PriceHistory` se borran automáticamente con ella (al contrario que `Category` → `Subscription`, donde se prefiere bloquear el borrado antes que perder suscripciones "por accidente" al borrar su categoría).
+`OnDelete(DeleteBehavior.Cascade)`: un registro de historial de precios no significa nada sin el gasto al que pertenece, así que al borrar un `RecurringExpense`, sus registros de `PriceHistory` se borran automáticamente con él. La clave foránea apuntaba antes a `Subscription` (`SubscriptionId`); se movió a `RecurringExpenseId` en la Fase 1 (apartado 4.8, punto 7).
 
 ---
 
-## Las 4 `Configuration` nuevas de la Fase 1 (en curso)
+## Las 4 `Configuration` de las entidades nuevas de la Fase 1
 
-Mismo patrón que las tres de arriba, para las cuatro entidades nuevas del apartado 4 — con la salvedad, ya explicada arriba en `SubscriptionManagerDbContext.cs`, de que **ya están activas en el modelo** (por `ApplyConfigurationsFromAssembly`) aunque todavía no exista ningún `DbSet` que las use ni ninguna migración que las refleje en la base de datos real.
+Mismo patrón que `PriceHistoryConfiguration`, para las cuatro entidades nuevas del apartado 4.
 
 ### `RecurringExpenseConfiguration.cs`
 
@@ -175,7 +117,7 @@ builder.Property(expense => expense.Name)
     .IsRequired()
     .HasMaxLength(100);
 ```
-Sin `.UseCollation("NOCASE")` ni `HasIndex(...).IsUnique()` — a propósito, a diferencia de `CategoryConfiguration`/`SubscriptionConfiguration`: la especificación (apartado 4.3) decide explícitamente que `RecurringExpense.Name` **no** tiene ninguna restricción de unicidad.
+Sin `.UseCollation("NOCASE")` ni `HasIndex(...).IsUnique()` — a propósito: la especificación (apartado 4.3) decide explícitamente que `RecurringExpense.Name` **no** tiene ninguna restricción de unicidad (a diferencia de lo que tenían `Category`/`Subscription`, ya borrados).
 
 ```csharp
 builder.Ignore(expense => expense.IsIncomplete);
@@ -183,7 +125,7 @@ builder.Ignore(expense => expense.MissingFields);
 ```
 `Ignore(...)` le dice a EF Core "esta propiedad existe en la clase C#, pero no es parte del modelo — no le crees ninguna columna". Hace falta decírselo explícitamente porque, por defecto, EF Core intenta mapear **cualquier** propiedad pública con captador — y `IsIncomplete`/`MissingFields` (`Domain/Entities/RecurringExpense.cs`) son propiedades calculadas, sin ningún valor propio que guardar: se recalculan cada vez a partir de los demás campos.
 
-El resto (precisión decimal en los cinco campos de importe, longitudes máximas) es idéntico en forma a `SubscriptionConfiguration`.
+El resto (precisión decimal en los cinco campos de importe, longitudes máximas) es idéntico en forma a `PriceHistoryConfiguration`.
 
 ### `ChargeRecordConfiguration.cs`
 
@@ -196,7 +138,7 @@ builder.HasOne(charge => charge.RecurringExpense)
     .HasForeignKey(charge => charge.RecurringExpenseId)
     .OnDelete(DeleteBehavior.Cascade);
 ```
-El índice único compuesto es el que pide el apartado 4.4, para no registrar dos veces el mismo cobro si se reimporta el mismo extracto bancario. Un matiz importante que no es obvio a simple vista: `DedupKey` es `string?` (solo los cobros importados lo llevan; los manuales no) — y SQLite, en un índice único, trata **cada `NULL` como distinto de cualquier otro `NULL`**. Eso es justo lo que se quiere aquí: dos cobros manuales del mismo gasto (los dos con `DedupKey = NULL`) **no** chocan entre sí por este índice; solo chocarían dos cobros **importados** con la misma clave de deduplicación. `OnDelete(DeleteBehavior.Cascade)` es la misma decisión que `PriceHistory` → `Subscription`: un cobro no significa nada sin el gasto al que pertenece.
+El índice único compuesto es el que pide el apartado 4.4, para no registrar dos veces el mismo cobro si se reimporta el mismo extracto bancario. Un matiz importante que no es obvio a simple vista: `DedupKey` es `string?` (solo los cobros importados lo llevan; los manuales no) — y SQLite, en un índice único, trata **cada `NULL` como distinto de cualquier otro `NULL`**. Eso es justo lo que se quiere aquí: dos cobros manuales del mismo gasto (los dos con `DedupKey = NULL`) **no** chocan entre sí por este índice; solo chocarían dos cobros **importados** con la misma clave de deduplicación. `OnDelete(DeleteBehavior.Cascade)` es la misma decisión que `PriceHistory` → `RecurringExpense`: un cobro no significa nada sin el gasto al que pertenece.
 
 ### `ImportProfileConfiguration.cs`
 
