@@ -53,8 +53,8 @@ In progress. Covers points 1-4 of the spec's section 2.1:
 - [x] New enums: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), not wired into any entity or the database yet.
 - [x] New entities: `RecurringExpense` (replaces `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings` — all 4 now exist as files under `Domain/Entities/`, with their constructor, validation and full behavior methods (`RecurringExpense.ChangeAmount` included).
 - [x] The 4 new entities' Fluent API `Configuration` classes (`Infrastructure/Persistence/Configurations/`) — decimal precision, lengths, unique indexes, relationships.
-- [x] Removal of `Subscription`/`Category` (replaced by `ExpenseKind`) and of `BillingCycle`/`SubscriptionStatus`, along with their controllers, DTOs and tests; `PriceHistory` moved to `RecurringExpenseId`; the 4 new `DbSet`s on the `DbContext`. Phase 1's C# model is now final — there's still no real migration and no controllers, which is why `SubscriptionManagerDbContext` keeps the temporary `OnConfiguring` silencing EF Core's warning about it.
-- [ ] EF Core migration with a prior `.db` backup, conversion of existing data, and default colors/icons per type.
+- [x] Removal of `Subscription`/`Category` (replaced by `ExpenseKind`) and of `BillingCycle`/`SubscriptionStatus`, along with their controllers, DTOs and tests; `PriceHistory` moved to `RecurringExpenseId`; the 4 new `DbSet`s on the `DbContext`. Phase 1's C# model is now final.
+- [x] EF Core migration (`ConvertToRecurringExpense`) converting the existing data (`BillingCycle`→interval, `Status`, dates, category→`Description`, default colors/icons) and seeding the `AppSettings` row — hand-written, not what EF Core would have generated on its own (which would have dropped the data). Verified with a test that seeds the old schema with real rows and checks the conversion. `SubscriptionManagerDbContext`'s temporary `OnConfiguring` is gone now.
 - [ ] Expense CRUD, status changes, manual charges — the new `RecurringExpense`/`ChargeRecord` controllers and DTOs.
 
 ## 🧮 Phase 2 — Calendar & Calculation Engine

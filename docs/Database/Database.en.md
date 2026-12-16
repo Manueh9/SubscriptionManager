@@ -4,7 +4,7 @@
 
 > Schema of the local SQLite database, generated from the EF Core domain model (see [Project Scope](../ProjectScope/ProjectScope.en.md)).
 >
-> **Notice (Phase 1, in progress)**: the schema below is what genuinely exists in the `.db` today (`Categories`, `Subscriptions`, `PriceHistories`) — but the C# model has already moved on (`Subscription`/`Category` deleted, `RecurringExpense`/`ChargeRecord`/`ImportProfile`/`AppSettings` in their place), and there's no migration yet that carries that change into the real database. This document will be fully rewritten once that migration exists (spec section 4.8) — see the [Roadmap](../Roadmap/Roadmap.en.md).
+> **Notice (Phase 1, in progress)**: the schema below (`Categories`, `Subscriptions`, `PriceHistories`) is already **out of date** — the C# model has moved on (`Subscription`/`Category` deleted, `RecurringExpense`/`ChargeRecord`/`ImportProfile`/`AppSettings` in their place), and the migration that converts a real database to that new schema already exists (`ConvertToRecurringExpense`, see [Persistence.es.md](../CodeGuide/Persistence.es.md)). What's left before this document gets fully rewritten is the next mini-phase's controllers — see the [Roadmap](../Roadmap/Roadmap.en.md).
 
 ---
 

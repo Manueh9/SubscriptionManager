@@ -36,11 +36,6 @@ public class SubscriptionManagerDbContext(DbContextOptions<SubscriptionManagerDb
         configurationBuilder.Properties<NoticeUnit?>().HaveConversion<string>();
         configurationBuilder.Properties<ChargeSource>().HaveConversion<string>();
     }
-
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    {
-        optionsBuilder.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning));
-    }
 }
 ```
 
@@ -48,9 +43,8 @@ public class SubscriptionManagerDbContext(DbContextOptions<SubscriptionManagerDb
 - `public DbSet<RecurringExpense> RecurringExpenses => Set<RecurringExpense>();` — una propiedad de solo lectura (cuerpo de expresión, `=>`) que, cada vez que se accede, llama a `Set<RecurringExpense>()` (heredado de `DbContext`). `Set<T>()` devuelve el `DbSet<T>` correspondiente a esa entidad — el punto de entrada para consultarla (`dbContext.RecurringExpenses.Where(...)`) o modificarla (`dbContext.RecurringExpenses.Add(...)`). Se usan las cinco igual, una por cada tabla.
 - `OnModelCreating` es un método que EF Core llama **una vez**, la primera vez que necesita construir el modelo completo (qué tablas hay, qué columnas, qué relaciones) — no en cada petición. `modelBuilder.ApplyConfigurationsFromAssembly(...)` busca, por reflexión, **todas** las clases del ensamblado actual que implementen `IEntityTypeConfiguration<T>` (hoy, cinco, ver abajo) y las aplica automáticamente — así, añadir una entidad nueva con su configuración no obliga a tocar este fichero para "registrarla a mano".
 - `ConfigureConventions` es distinto de `OnModelCreating`: en vez de configurar una entidad o columna concreta, configura una regla que se aplica **a cualquier propiedad de un tipo dado**, en todo el modelo, de forma automática. Se usa para dos cosas: que **toda** propiedad `DateTime` (y `DateTime?`) de cualquier entidad pase por `UtcDateTimeConverter`/`UtcNullableDateTimeConverter` (ver más abajo) al leerla de la base de datos; y que los seis enums de la Fase 1 (`ExpenseKind`, `ExpenseStatus`...) se guarden como **texto**, no como el número entero de su posición (apartado 4.2 de la especificación: `"Insurance"`, no `2`) — una línea por tipo de enum, porque `Properties<T>()` solo cubre el tipo exacto que le des (de ahí que `NoticeUnit` necesite también su variante anulable, `NoticeUnit?`, igual que ya pasaba con `DateTime`/`DateTime?`).
-- `OnConfiguring` (**temporal** — ver el aviso debajo) es otro método que EF Core llama al construir el `DbContext`, para añadir ajustes por encima de los que ya trae `options` (la cadena de conexión fijada en `Program.cs`). Aquí se usa para **silenciar un aviso concreto**: `RelationalEventId.PendingModelChangesWarning`. `ConfigureWarnings(...)` deja decidir qué hacer con avisos concretos de EF Core — ignorarlos, lanzar una excepción, o solo registrarlos en el log; aquí se ignora uno en particular, sin tocar el comportamiento de ningún otro aviso.
 
-> **Por qué existe este `OnConfiguring`, y por qué es temporal**: desde hace varias versiones, EF Core comprueba, cada vez que se llama a `Database.Migrate()` de verdad (lo hace `DatabaseMigrationService`, ver más abajo), que el modelo en C# coincide exactamente con lo que describen las migraciones existentes — y si no coincide, **lanza una excepción** en vez de arrancar a medias (`PendingModelChangesWarning`). El modelo de C# de la Fase 1 ya está completo (`Subscription`/`Category` borrados, los cuatro `DbSet` nuevos en su sitio), pero **no existe ninguna migración todavía** que lo refleje en la base de datos real — eso es lo que haría que EF Core rechazara arrancar de verdad. Este `OnConfiguring` silencia esa comprobación mientras tanto; se quitará en cuanto exista la migración real (apartado 4.8 de la especificación, la siguiente mini-fase).
+> **Nota histórica**: durante buena parte de la Fase 1, mientras las 4 entidades/`Configuration` nuevas ya estaban en el modelo pero todavía no existía la migración real, este fichero llevaba un `OnConfiguring` temporal que silenciaba `RelationalEventId.PendingModelChangesWarning` — el aviso que EF Core lanza al llamar a `Database.Migrate()` si el modelo en C# no coincide con lo que describen las migraciones existentes. Se quitó en cuanto se escribió la migración `ConvertToRecurringExpense` (ver más abajo), que es lo que de verdad hacía falta — confirmado con `dotnet ef migrations has-pending-model-changes`.
 
 ---
 
@@ -385,6 +379,82 @@ migrationBuilder.CreateIndex(
 `CreateIndex` sobre una tabla que ya existe, sin tocar ninguna columna, es una operación de SQLite normal y corriente — a diferencia de la migración anterior, esta sí se ejecuta entera dentro de una transacción, sin ningún aviso.
 
 > **Nota histórica**: estas dos migraciones nacieron, en su momento, como una sola (`AddUniqueNameConstraints`), que mezclaba el `AlterColumn` de la colación con los dos `CreateIndex`. Se dividió en dos, siguiendo la recomendación textual del propio aviso de EF Core ("Create a separate migration that contains just this operation"), para que un fallo a mitad de la parte arriesgada (la colación) nunca pudiera arrastrar también a los índices. El esquema final — columnas, colación, índices — es exactamente el mismo de antes; solo cambió cómo se reparte entre ficheros de migración.
+
+### `20261216032503_ConvertToRecurringExpense.cs`
+
+La cuarta migración, la de la Fase 1 (apartado 4.8) — y la única de las cuatro **escrita a mano de principio a fin**, no generada por `dotnet ef migrations add` y aceptada tal cual. Al ejecutar ese comando, EF Core comparó el modelo anterior (`Subscription`/`Category`) contra el nuevo (`RecurringExpense`/`ChargeRecord`/`ImportProfile`/`AppSettings`) y, al no tener forma de saber que una cosa *sustituye* a la otra, propuso borrar las tablas viejas y crear las nuevas vacías — perdiendo todos los datos existentes. El `Up()` real sustituye eso por los 7 pasos que pide el apartado 4.8, en orden: renombrar tabla/columna, añadir columnas, convertir los datos, borrar lo que sobra de `Category`/`BillingCycle`, crear las tablas nuevas (+ la fila semilla de `AppSettings`), y renombrar la FK de `PriceHistory`.
+
+```csharp
+migrationBuilder.RenameTable(name: "Subscriptions", newName: "RecurringExpenses");
+migrationBuilder.RenameColumn(name: "Price", table: "RecurringExpenses", newName: "Amount");
+```
+Los dos únicos renombrados "de verdad" (apartado 4.8, punto 2) — SQLite soporta `ALTER TABLE ... RENAME TO`/`RENAME COLUMN` de forma nativa, sin necesitar recrear la tabla. Importante: renombrar la tabla **actualiza solas** las claves foráneas de otras tablas que apuntaban a ella (la de `PriceHistories`, por ejemplo, pasa a apuntar a "RecurringExpenses" automáticamente, aunque conserve su nombre de restricción antiguo hasta que se renombre explícitamente más abajo).
+
+```csharp
+migrationBuilder.AddColumn<string>(name: "Kind", table: "RecurringExpenses", type: "TEXT", nullable: false, defaultValue: "Subscription");
+// ... una línea por cada columna nueva de RecurringExpense
+```
+21 columnas nuevas (todo lo que `RecurringExpense` tiene y `Subscription` no). Las que son `NOT NULL` necesitan un `defaultValue` — SQLite exige un valor para rellenar las filas ya existentes al añadir una columna obligatoria — aunque ese valor por defecto se sobrescribe enseguida con el de verdad en el siguiente paso; son solo un valor "de aparcamiento" válido para que el `ALTER TABLE ADD` no falle.
+
+```csharp
+migrationBuilder.Sql("""
+    UPDATE "RecurringExpenses"
+    SET
+        "Kind" = 'Subscription',
+        "AmountMode" = 'Fixed',
+        "IntervalCount" = 1,
+        "IntervalUnit" = CASE "BillingCycle" WHEN 0 THEN 'Day' WHEN 1 THEN 'Month' WHEN 2 THEN 'Year' END,
+        "AnchorDate" = date("StartDate"),
+        "StartDate" = date("StartDate"),
+        "EndDate" = date("EndDate"),
+        "Status" = CASE "Status" WHEN 0 THEN 'Active' WHEN 1 THEN 'Paused' WHEN 2 THEN 'Cancelled' END,
+        ...
+    """);
+```
+El corazón de la migración (apartado 4.8, punto 4) — un `UPDATE` sobre los datos que **ya existen**, usando todavía `BillingCycle`/`CategoryId` (que se borran justo después). Dos detalles que no son obvios:
+- `"Status"` ya existía en `Subscription` como `INTEGER` (0/1/2); en `RecurringExpense` es el mismo nombre de columna pero guardando **texto** (`ExpenseStatus` como string, apartado 4.2). SQLite no tiene problema en que un `UPDATE` cambie una columna de guardar números a guardar texto — es *type affinity*, no tipado estricto: no hace falta ningún `AlterColumn` para esto, solo cambiar el valor.
+- `date("StartDate")` es una función de SQLite que entiende varios formatos de fecha/hora y siempre devuelve solo la parte de fecha (`'2026-01-15'`) — exactamente el formato en que EF Core guarda un `DateOnly`. Así, la misma columna `StartDate` pasa de guardar una fecha-hora completa (`Subscription.StartDate`, `DateTime`) a guardar solo la fecha (`RecurringExpense.StartDate`, `DateOnly`), sin necesitar tampoco ningún cambio de esquema — otra vez, solo cambia el valor, no el tipo de columna declarado.
+
+```csharp
+migrationBuilder.Sql("""
+    UPDATE "RecurringExpenses"
+    SET "Description" = "Description" ||
+        CASE WHEN "Description" = '' THEN '' ELSE char(10) END ||
+        'Categoría anterior: ' || (SELECT "Name" FROM "Categories" WHERE "Categories"."Id" = "RecurringExpenses"."CategoryId")
+    WHERE EXISTS (SELECT 1 FROM "Categories" WHERE "Categories"."Id" = "RecurringExpenses"."CategoryId");
+    """);
+```
+La única forma de no perder el nombre de la categoría, antes de que `Category` deje de existir como concepto: lo añade al final de `Description`, con un salto de línea delante solo si ya había algo escrito (`CASE WHEN "Description" = '' THEN '' ELSE char(10) END`). `||` es el operador de concatenación de SQLite (equivalente a `+` para strings en C#).
+
+```csharp
+migrationBuilder.DropIndex(name: "IX_Subscriptions_Name_CategoryId", table: "RecurringExpenses");
+migrationBuilder.DropIndex(name: "IX_Subscriptions_CategoryId", table: "RecurringExpenses");
+migrationBuilder.DropForeignKey(name: "FK_Subscriptions_Categories_CategoryId", table: "RecurringExpenses");
+migrationBuilder.DropColumn(name: "BillingCycle", table: "RecurringExpenses");
+migrationBuilder.DropColumn(name: "CategoryId", table: "RecurringExpenses");
+```
+`DropForeignKey` y `DropColumn`, en SQLite, **no se ejecutan en el sitio** — EF Core no tiene forma de hacer un `ALTER TABLE DROP CONSTRAINT`/`DROP COLUMN` directo para esto (son operaciones más nuevas que lo que el proveedor soporta de forma simple), así que los **difiere**: los acumula y los aplica todos juntos, al final de la migración entera, recreando la tabla (crear una copia con la forma final, copiar filas, borrar la vieja, renombrar) — sin que importe en qué línea de este fichero se hayan escrito. Esto tiene una consecuencia real y nada obvia, explicada en el siguiente bloque.
+
+```csharp
+migrationBuilder.Sql("COMMIT;");
+migrationBuilder.Sql("PRAGMA foreign_keys = 0;");
+migrationBuilder.Sql("DROP TABLE \"Categories\";");
+migrationBuilder.Sql("PRAGMA foreign_keys = 1;");
+migrationBuilder.Sql("BEGIN TRANSACTION;");
+```
+**El punto más delicado de toda la migración**, encontrado al escribir el test que la verifica de verdad (`ConvertToRecurringExpenseMigrationTests`), no solo razonando sobre el papel. Como se acaba de explicar, el `DropForeignKey`/`DropColumn` de arriba queda **pendiente** hasta el final de la migración — así que, en el momento en que se intenta `DROP TABLE "Categories"`, la clave foránea de `RecurringExpenses.CategoryId` hacia `Categories` **todavía existe físicamente**, aunque en el código C# el `DropForeignKey` aparezca escrito antes. SQLite, con las claves foráneas activadas (este proyecto las activa siempre, porque depende de que se cumplan para que `DbUpdateExceptionHandler`/`TrySaveChangesAsync` funcionen), rechaza borrar una tabla a la que todavía apunta una clave foránea viva, con el mismo error `FOREIGN KEY constraint failed` que se ve en una fila inválida. La solución es desactivar la comprobación justo para este paso — pero `PRAGMA foreign_keys` **no tiene efecto si se cambia dentro de una transacción** (esto ya se documentó para `AddNoCaseCollation`, arriba), así que primero hay que cerrar la transacción que EF Core abrió al principio de la migración (`COMMIT;`), cambiar el `PRAGMA` ya fuera de cualquier transacción, hacer el `DROP TABLE`, devolver el `PRAGMA` a su valor normal, y abrir una transacción nueva para que el resto de la migración (que EF Core sigue generando a continuación) tenga una transacción donde ejecutarse. Son 5 líneas de SQL puro, literal, escritas a mano — no hay ningún método de `MigrationBuilder` de más alto nivel para esto.
+
+```csharp
+migrationBuilder.Sql("""
+    INSERT INTO "AppSettings" ("Id", "PaydayDay", "PaymentsPerYear", "ExtraPayMonths", "ReminderDaysBefore", "ReminderHour", "IsDemo")
+    VALUES (1, NULL, 12, 2080, 7, 9, 0);
+    """);
+```
+La fila semilla de `AppSettings` (apartado 4.8, punto 6) — los mismos valores por defecto que ya tiene el constructor de la entidad (`Domain/Entities/AppSettings.cs`), pero escritos aquí literalmente en SQL en vez de construir un objeto `AppSettings` (que, al ser una migración, no tiene acceso cómodo a la entidad tal cual la vería el resto de la app). `2080` es la máscara de bits de junio + diciembre (`(1 << 5) | (1 << 11)`), calculada a mano una vez en vez de en tiempo de ejecución.
+
+El resto (renombrar la FK de `PriceHistory`, crear `ChargeRecord`/`ImportProfile`) usa los mismos `MigrationBuilder` ya vistos en `InitialCreate`, sin ninguna sorpresa nueva.
+
+> **Nota sobre `Down()`**: a propósito, **no** deshace la conversión de datos — recrea `Subscriptions`/`Categories` vacías. Una vez aplicada esta migración, un `RecurringExpense` puede usar funcionalidades que no tienen ningún equivalente en el modelo viejo (`IntervalCount` > 1, varios meses activos, un `ChargeRecord`, un importe `Variable`/`Approximate`...) — no hay una forma correcta de "deshacer" eso de vuelta a una `Subscription`. Sirve para deshacer una actualización que todavía no se ha aplicado de verdad a ninguna base de datos con datos nuevos; no para recuperar una base de datos de producción que ya los tenga.
 
 ### `*.Designer.cs` y `SubscriptionManagerDbContextModelSnapshot.cs`
 

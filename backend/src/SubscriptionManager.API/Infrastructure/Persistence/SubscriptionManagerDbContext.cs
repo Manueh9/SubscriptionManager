@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using SubscriptionManager.API.Domain.Entities;
 using SubscriptionManager.API.Domain.Enum;
 
@@ -36,14 +35,5 @@ public class SubscriptionManagerDbContext(DbContextOptions<SubscriptionManagerDb
         configurationBuilder.Properties<NoticeUnit>().HaveConversion<string>();
         configurationBuilder.Properties<NoticeUnit?>().HaveConversion<string>();
         configurationBuilder.Properties<ChargeSource>().HaveConversion<string>();
-    }
-
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    {
-        // TODO(Fase 1, mini-fase 3): quitar esto en cuanto exista la migración real (spec 4.8).
-        // El modelo de C# ya es el modelo final de la Fase 1, pero todavía no hay ninguna
-        // migración que lo refleje en la base de datos — EF Core rechazaría arrancar de
-        // verdad (Migrate()) sin este aviso silenciado.
-        optionsBuilder.ConfigureWarnings(warnings => warnings.Ignore(RelationalEventId.PendingModelChangesWarning));
     }
 }
