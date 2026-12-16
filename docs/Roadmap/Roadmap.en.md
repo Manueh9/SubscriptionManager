@@ -27,7 +27,7 @@
 | Phase | What | Status |
 |---|---|---|
 | 0 | Base: license/CLA, SPDX headers, DB location, startup security, `TimeProvider`, Spanish messages | ✅ Done |
-| 1 | Data model & migration: `RecurringExpense`, `ChargeRecord`, new enums, end of `Category` | 🔄 In progress |
+| 1 | Data model & migration: `RecurringExpense`, `ChargeRecord`, new enums, end of `Category` | ✅ Done |
 | 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | 🔲 Not started |
 | 3 | Catalog of ~33 Spanish services | 🔲 Not started |
 | 4 | Bank statement importer (Excel/CSV) | 🔲 Not started |
@@ -44,18 +44,18 @@
 - [x] SPDX header (`SPDX-License-Identifier` + `Copyright`) on all 42 existing `.cs` files.
 - [x] Configurable database location (`%AppData%/SubscriptionManager/data.db`) + automatic backup before each migration (keeping the 10 most recent). Pending migrations apply themselves on startup.
 - [x] Listen only on `127.0.0.1` (the app refuses to start otherwise), validate the `Host` header (`400` on anything else), 10MB upload limit. CORS is deferred to Phase 8, once a real frontend exists to configure it against.
-- [x] Injected `TimeProvider` at the one place "today" actually decides something (`SubscriptionsController`, for `/upcoming`); `ProblemDetails`, controller, and domain-validation messages now in plain Spanish.
+- [x] Injected `TimeProvider` at the one place "today" actually decides something right now (`DatabaseMigrationService`, for the backup timestamp); `ProblemDetails`, controller, and domain-validation messages now in plain Spanish.
 
 ## 🧩 Phase 1 — Data Model & Migration
 
-In progress. Covers points 1-4 of the spec's section 2.1:
+**Done.** Covers points 1-4 of the spec's section 2.1:
 
-- [x] New enums: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), not wired into any entity or the database yet.
-- [x] New entities: `RecurringExpense` (replaces `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings` — all 4 now exist as files under `Domain/Entities/`, with their constructor, validation and full behavior methods (`RecurringExpense.ChangeAmount` included).
+- [x] New enums: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), stored as text in the database.
+- [x] New entities: `RecurringExpense` (replaces `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings` — with their constructor, validation and full behavior methods (`RecurringExpense.ChangeAmount` included).
 - [x] The 4 new entities' Fluent API `Configuration` classes (`Infrastructure/Persistence/Configurations/`) — decimal precision, lengths, unique indexes, relationships.
-- [x] Removal of `Subscription`/`Category` (replaced by `ExpenseKind`) and of `BillingCycle`/`SubscriptionStatus`, along with their controllers, DTOs and tests; `PriceHistory` moved to `RecurringExpenseId`; the 4 new `DbSet`s on the `DbContext`. Phase 1's C# model is now final.
-- [x] EF Core migration (`ConvertToRecurringExpense`) converting the existing data (`BillingCycle`→interval, `Status`, dates, category→`Description`, default colors/icons) and seeding the `AppSettings` row — hand-written, not what EF Core would have generated on its own (which would have dropped the data). Verified with a test that seeds the old schema with real rows and checks the conversion. `SubscriptionManagerDbContext`'s temporary `OnConfiguring` is gone now.
-- [ ] Expense CRUD, status changes, manual charges — the new `RecurringExpense`/`ChargeRecord` controllers and DTOs.
+- [x] Removal of `Subscription`/`Category` (replaced by `ExpenseKind`) and of `BillingCycle`/`SubscriptionStatus`, along with their controllers, DTOs and tests; `PriceHistory` moved to `RecurringExpenseId`; the 4 new `DbSet`s on the `DbContext`.
+- [x] EF Core migration (`ConvertToRecurringExpense`) converting the existing data (`BillingCycle`→interval, `Status`, dates, category→`Description`, default colors/icons) and seeding the `AppSettings` row — hand-written, not what EF Core would have generated on its own (which would have dropped the data). Verified with a test that seeds the old schema with real rows and checks the conversion.
+- [x] Expense CRUD, status changes, manual charges: `RecurringExpensesController` at `/api/expenses` (`GET`, `GET /{id}`, `POST`, `PUT`, `POST /{id}/status`, `DELETE`, `POST`/`DELETE /{id}/charges/{chargeId}`). Without spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`...) — those are Phase 2.
 
 ## 🧮 Phase 2 — Calendar & Calculation Engine
 

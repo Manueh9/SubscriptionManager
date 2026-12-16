@@ -1,0 +1,124 @@
+@baseUrl = http://localhost:5166
+
+### Create a recurring expense (Fixed, incomplete — no anchorDate yet)
+# @name createExpense
+POST {{baseUrl}}/api/expenses
+Content-Type: application/json
+
+{
+  "name": "Netflix",
+  "kind": "Subscription",
+  "amount": 15.99
+}
+
+### Get all active expenses (default)
+GET {{baseUrl}}/api/expenses
+
+### Get all expenses, any status
+GET {{baseUrl}}/api/expenses?status=all
+
+### Get a single expense's detail (charges + price history)
+GET {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}
+
+### Complete the expense (adds anchorDate) — no PriceHistory, amount is unchanged
+PUT {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "name": "Netflix",
+  "kind": "Subscription",
+  "description": "",
+  "intervalCount": 1,
+  "intervalUnit": "Month",
+  "anchorDate": "2026-01-15",
+  "startDate": "2026-01-15",
+  "amount": 15.99,
+  "remindBeforeCharge": false,
+  "remindBeforeDeadline": true,
+  "accentColor": "#8C9BB4",
+  "icon": "play"
+}
+
+### Change the price — creates a PriceHistory entry
+PUT {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "name": "Netflix",
+  "kind": "Subscription",
+  "description": "",
+  "intervalCount": 1,
+  "intervalUnit": "Month",
+  "anchorDate": "2026-01-15",
+  "startDate": "2026-01-15",
+  "amount": 17.99,
+  "remindBeforeCharge": false,
+  "remindBeforeDeadline": true,
+  "accentColor": "#8C9BB4",
+  "icon": "play"
+}
+
+### See the PriceHistory entry in the detail
+GET {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}
+
+### Register a manual charge
+# @name registerCharge
+POST {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}/charges
+Content-Type: application/json
+
+{
+  "date": "2026-11-26",
+  "amount": 17.99
+}
+
+### Charge now shows up in the detail
+GET {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}
+
+### Delete the charge
+DELETE {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}/charges/{{registerCharge.response.body.$.id}}
+
+### Pause the expense
+POST {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}/status
+Content-Type: application/json
+
+{
+  "status": "Paused"
+}
+
+### Same status again -> 400
+POST {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}/status
+Content-Type: application/json
+
+{
+  "status": "Paused"
+}
+
+### Paused expenses don't show up with the default filter
+GET {{baseUrl}}/api/expenses
+
+### An undefined kind -> 400
+POST {{baseUrl}}/api/expenses
+Content-Type: application/json
+
+{
+  "name": "Algo raro",
+  "kind": 999
+}
+
+### An empty name -> 400
+POST {{baseUrl}}/api/expenses
+Content-Type: application/json
+
+{
+  "name": "   ",
+  "kind": "Other"
+}
+
+### A non-existent id -> 404
+GET {{baseUrl}}/api/expenses/999999
+
+### Delete the expense (cascades its charge and price history)
+DELETE {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}
+
+### It's really gone now -> 404
+GET {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}

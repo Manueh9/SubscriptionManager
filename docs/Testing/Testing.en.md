@@ -2,9 +2,7 @@
 
 🇬🇧 **English** | [🇪🇸 Español](./Testing.es.md)
 
-> How to manually exercise the endpoints described in the [API Reference](../Api/Api.en.md), either with an `.http` file or with a tool like Bruno/Postman/Insomnia.
->
-> **Status (Phase 1, in progress)**: the old controllers (`Categories`, `Subscriptions`, `PriceHistories`, `Expenses`) were deleted in mini-phase 2, along with the `.http` files that exercised them. The API has no endpoints today — options A/B and the suggested sequence below are on hold until the new `RecurringExpense`/`ChargeRecord` controllers exist (next mini-phase). The only thing that can genuinely be tested today is that the server starts and filters `Host` correctly.
+> How to manually exercise the endpoints described in the [API Reference](../Api/Api.en.md), either with the included `.http` file or with a tool like Bruno/Postman/Insomnia.
 
 ---
 
@@ -32,7 +30,13 @@ The console prints the URL it's listening on, e.g. `http://localhost:5166`. Keep
 
 ## 📄 Option A — The `.http` File
 
-**Pending.** The two `.http` files that existed (`SubscriptionManager.API.http`, `...UpcomingRenewals.http`) were deleted along with the old controllers. They'll be rebuilt against the new endpoints in the next mini-phase.
+The project has `backend/src/SubscriptionManager.API/SubscriptionManager.API.http`, with ready-made requests for `RecurringExpenses` (`/api/expenses`): create, list, detail, update (including a price change that generates `PriceHistory`), change status, register and delete a manual charge, and the documented `400`/`404` cases.
+
+1. Open it in **Rider** or **VS Code** (with the *REST Client* extension).
+2. Click "Send Request" (or the ▶️ that appears above each block) on each `###`-separated request, top to bottom.
+3. Requests that create something are named (`# @name createExpense`, `# @name registerCharge`), and requests below them reuse the returned `id` automatically (e.g. `{{createExpense.response.body.$.id}}`) — so running the file in order chains create → read → update → change status → register/delete a charge → delete without copying any id by hand.
+
+There's no second file of exhaustive edge cases yet (like the old model's `UpcomingRenewals.http`) — there's no date calculation of its own to test until Phase 2.
 
 ---
 
@@ -41,25 +45,33 @@ The console prints the URL it's listening on, e.g. `http://localhost:5166`. Keep
 There's no exported collection yet, so you build requests manually:
 
 1. Create a new request.
-2. Set the method (`GET`/`POST`/`PUT`/`DELETE`) and URL.
-3. For `POST`/`PUT`, add a header `Content-Type: application/json` and paste the JSON body (see examples in the [API Reference](../Api/Api.en.md) — pending an update to the new endpoints).
+2. Set the method (`GET`/`POST`/`PUT`/`DELETE`) and URL, e.g. `http://localhost:5166/api/expenses`.
+3. For `POST`/`PUT`, add a header `Content-Type: application/json` and paste the JSON body (see examples in the [API Reference](../Api/Api.en.md)).
 4. Send, and check the status code against what's documented there.
 
-With no real endpoints yet, there's no concrete example to give — one will be added once the `RecurringExpense` controllers exist.
+Example — create an expense:
+```
+POST http://localhost:5166/api/expenses
+Content-Type: application/json
+
+{ "name": "Netflix", "kind": "Subscription", "amount": 15.99 }
+```
 
 ---
 
 ## 🤖 Option C — Automated Tests
 
-`backend/tests/SubscriptionManager.API.Tests` is an xUnit project. From `backend/tests/SubscriptionManager.API.Tests`:
+`backend/tests/SubscriptionManager.API.Tests` is an xUnit project that exercises the same endpoints through `WebApplicationFactory`, against an isolated in-memory SQLite database (no manual server start needed). From `backend/tests/SubscriptionManager.API.Tests`:
 
 ```
 dotnet test
 ```
 
-With no controllers yet, there's currently **no business-level HTTP test** — what's left is infrastructure testing (startup, exception handling, persistence) plus pure unit tests for Phase 1's 4 new entities, all with no server or real database:
+`RecurringExpensesEndpointsTests` covers the happy path and the `400`/`404` edge cases of `/api/expenses` documented in the [API Reference](../Api/Api.en.md): creating (with and without `anchorDate`, flagging `isIncomplete`), listing with the `status` filter (including an unrecognized value → `400`), reading the detail, updating (without touching the amount, changing it on a `Fixed` expense → generates `PriceHistory`, completing an incomplete expense's amount → doesn't generate `PriceHistory`), changing status (including the no-op rejection), registering and deleting a manual charge, and deleting the whole expense.
 
-- `RecurringExpenseTests` covers the entity's constructor: the defaults (color/icon by `Kind`, `RemindBeforeCharge` computed from charges per year), when an expense counts as incomplete (`IsIncomplete`/`MissingFields`), every validation rule (`IntervalCount` range, `ActiveMonths` with a yearly unit, `AmountMax < AmountMin`, a notice period missing its pair, an invalid color/icon...), and its three behavior methods (`ChangeStatus`, `ChangeAmount` — with its `PriceHistory` — and `UpdateDetails`, confirming the latter leaves the amount family and `Status` untouched).
+Some of the test files skip HTTP entirely, because what they cover is better tested as plain input/output on an isolated piece of logic than through a full round trip:
+
+- `RecurringExpenseTests` covers the entity's constructor: the defaults (color/icon by `Kind`, `RemindBeforeCharge` computed from charges per year), when an expense counts as incomplete (`IsIncomplete`/`MissingFields`), every validation rule (`IntervalCount` range, `ActiveMonths` with a yearly unit, `AmountMax < AmountMin`, a notice period missing its pair, an invalid color/icon...), and its three behavior methods (`ChangeStatus`, `ChangeAmount` — with its `PriceHistory`, including completing an incomplete amount without generating one — and `UpdateDetails`, confirming the latter leaves the amount family and `Status` untouched).
 - `ChargeRecordTests` covers `ChargeRecord`'s constructor: that it takes the id from the `RecurringExpense` it's given, that `BankConcept`/`DedupKey` are stored when provided, and the three rejections (a non-positive `Amount`, an over-long `BankConcept`/`DedupKey`). Being immutable, there's no update method to test.
 - `ImportProfileTests` covers `ImportProfile`: that `LastUsedAt` starts equal to `CreatedAt` and that `MarkUsed()` only moves the latter, that it accepts `AmountColumn` or the `DebitColumn`/`CreditColumn` pair but rejects every other combination (neither, only one of debit/credit, or both systems at once), that the header signature must be a valid SHA-256 hash, and that `DateFormat`/`DecimalSeparator` only accept the values the importer can actually recognize.
 - `AppSettingsTests` covers `AppSettings`: the defaults (including the June-and-December extra-pay-months mask), that `UpdateSettings` changes the settings but never `IsDemo`, and the range rules (`PaydayDay`, `PaymentsPerYear` only 12 or 14, extra pay months with exactly 2 months when it's 14, `ReminderDaysBefore`, `ReminderHour`).
@@ -70,13 +82,31 @@ With no controllers yet, there's currently **no business-level HTTP test** — w
 - `StartupSecurityTests` calls `StartupSecurity.EnsureLoopbackOnly` directly with various URLs, confirming it accepts `localhost`/`127.0.0.1`/`::1` and rejects anything else (`0.0.0.0`, a network IP, `*`, `+`).
 - `SpanishProblemDetailsTests` calls `SpanishProblemDetails.Customize` directly with a hand-built `ProblemDetailsContext`, confirming it translates the `Title` based on the status code and converts a `ValidationProblemDetails.Errors` dictionary's keys to camelCase — no real server needed.
 - `UtcDateTimeConvertersTests` calls `ConvertFromProvider` on the two value converters directly, confirming a `Kind=Unspecified` date (what EF Core returns when reading from SQLite) always comes back as `Kind=Utc`.
-- `HostFilteringTests` is deliberately HTTP-level: it checks that a real request with `Host: evil.example` gets `400` before reaching any controller, and that one with `Host: localhost` isn't rejected by that filter (it gets `404` today, since there's no controller at all — the test only confirms host filtering isn't why).
+
+`HostFilteringTests` is deliberately HTTP-level: it checks that a real request with `Host: evil.example` gets `400` before reaching any controller, and that one with `Host: localhost` still works normally (against `GET /api/expenses`, which now genuinely responds `200`).
 
 ---
 
 ## ✅ Suggested Test Sequence
 
-**On hold** until the `RecurringExpense`/`ChargeRecord` controllers exist (next Phase 1 mini-phase). The previous sequence walked through `Categories`/`Subscriptions`/`PriceHistories`/`Expenses`, all now deleted; it'll be rewritten against the new endpoints once they exist.
+This mirrors the flow already verified while building the API — a good order to click through manually, copying each `id` from one response into the next request:
+
+1. `POST /api/expenses` with `{ "name": "Netflix", "kind": "Subscription", "amount": 15.99 }` → expect `201`, with `isIncomplete: true` (missing `anchorDate`).
+2. `GET /api/expenses/{id}` with the id from step 1. Expect `200`, `charges: []`, `priceHistory: []`.
+3. `GET /api/expenses` (no params) → expect `200`; this expense should appear (the default `status` is `active`).
+4. `PUT /api/expenses/{id}` adding `"anchorDate": "2026-01-15"` and `"startDate": "2026-01-15"`, same `amount`. Expect `200`, now `isIncomplete: false`. `GET /api/expenses/{id}` again → `priceHistory` is still empty (the amount didn't change).
+5. `PUT /api/expenses/{id}` again, changing only `amount` to `17.99`. Expect `200`. `GET /api/expenses/{id}` → `priceHistory` now has **one** record, `17.99`/`15.99`.
+6. `POST /api/expenses` with `"kind": 999` (not a defined value). Expect `400`.
+7. `POST /api/expenses` with `"name": ""`. Expect `400`.
+8. `POST /api/expenses/{id}/charges` with `{ "date": "2026-11-26", "amount": 17.99 }` → expect `201`. `GET /api/expenses/{id}` → `charges` now has one element.
+9. `DELETE /api/expenses/{id}/charges/{chargeId}` with the id from step 8 → expect `204`. `GET /api/expenses/{id}` → `charges` empty again.
+10. `POST /api/expenses/{id}/status` with `{ "status": "Paused" }` → expect `200`.
+11. `POST /api/expenses/{id}/status` again with the **same** status → expect `400`.
+12. `GET /api/expenses` (no params) → expect `200`; this expense should **no longer** appear (it's `Paused`, the default filter is `active`).
+13. `GET /api/expenses?status=all` → expect `200`; it should appear here.
+14. `GET /api/expenses/999999` (an id that doesn't exist). Expect `404`.
+15. `DELETE /api/expenses/{id}`. Expect `204`.
+16. `GET /api/expenses/{id}` again. Expect `404` — the deletion also took `charges`/`priceHistory` with it (cascade), though that's not directly visible without querying the database by hand.
 
 ---
 

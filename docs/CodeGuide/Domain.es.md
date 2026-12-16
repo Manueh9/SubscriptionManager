@@ -169,19 +169,14 @@ public void ChangeStatus(ExpenseStatus newStatus)
 Copiado tal cual de la extinta `Subscription.ChangeStatus` (mismo rechazo del no-op, mismo truco del constructor de dos argumentos para que el mensaje quede en español puro) — solo cambia el tipo del parámetro, `ExpenseStatus` en vez de `SubscriptionStatus`.
 
 ```csharp
-public PriceHistory ChangeAmount(decimal newAmount)
+public PriceHistory? ChangeAmount(decimal newAmount)
 {
     if (AmountMode != AmountMode.Fixed)
     {
         throw new ArgumentException("El importe solo se puede cambiar así en un gasto de importe fijo.");
     }
 
-    if (Amount is null)
-    {
-        throw new ArgumentException("Este gasto todavía no tiene un importe que cambiar — complétalo primero.");
-    }
-
-    var priceHistory = new PriceHistory(this, Amount.Value, newAmount);
+    var priceHistory = Amount is null ? null : new PriceHistory(this, Amount.Value, newAmount);
 
     Amount = newAmount;
     UpdatedAt = DateTime.UtcNow;
@@ -189,11 +184,11 @@ public PriceHistory ChangeAmount(decimal newAmount)
     return priceHistory;
 }
 ```
-El equivalente de la extinta `Subscription.ChangePrice`, con dos guardas nuevas que esta entidad necesita y `Subscription` no:
+El equivalente de la extinta `Subscription.ChangePrice`, con una guarda nueva y un matiz que esta entidad necesita y `Subscription` no:
 - **`AmountMode != AmountMode.Fixed` → rechazo**: el apartado 4.5 dice literalmente "se crea un registro cada vez que cambia `Amount` en un gasto `Fixed`" — en `Variable`/`Approximate`, `Amount`/`AmountMin`/`AmountMax` no se "cambian" con historial, así que este método concreto no les sirve (esos modos todavía no tienen su propio método de cambio — no hace falta hasta que un controller lo pida de verdad).
-- **`Amount is null` → rechazo**: un gasto `Fixed` **incompleto** (apartado 4.3) todavía no tiene ningún importe — rellenarlo por primera vez no es "cambiar un precio" (no hay un precio *anterior* que registrar en el historial), es completar un dato que faltaba. Ese caso se deja, a propósito, para cuando se diseñe el controller (siguiente mini-fase): este método se queda solo con el caso de verdad que le compete, en vez de inventar un `PriceHistory` falso con un "precio anterior" que nunca existió.
+- **`PriceHistory?` (anulable) en vez de `PriceHistory`**: cuando `Amount` todavía es `null` (un gasto `Fixed` **incompleto**, apartado 4.3), rellenarlo por primera vez no es "cambiar un precio" — no hay ningún precio *anterior* que registrar en el historial, es completar un dato que faltaba. En ese caso el método no lanza ni inventa un `PriceHistory` falso con un "precio anterior" que nunca existió: simplemente asigna `Amount` y devuelve `null`. El controller (`RecurringExpensesController.Update`, ver [Controllers.es.md](./Controllers.es.md)) solo añade el `PriceHistory` al `DbContext` cuando no es `null`.
 
-El resto es idéntico a `Subscription.ChangePrice`: construye el `PriceHistory` (con el `Amount` **viejo**, todavía en la propiedad) antes de tocar `Amount`, para que si `PriceHistory` rechaza el cambio (p. ej. mismo importe que el actual — ver [`PriceHistory.cs`](#domainentitiespricehistorycs) más abajo), `Amount` nunca llegue a actualizarse.
+El resto es idéntico a `Subscription.ChangePrice`: construye el `PriceHistory` (con el `Amount` **viejo**, todavía en la propiedad, cuando existe) antes de tocar `Amount`, para que si `PriceHistory` rechaza el cambio (p. ej. mismo importe que el actual — ver [`PriceHistory.cs`](#domainentitiespricehistorycs) más abajo), `Amount` nunca llegue a actualizarse.
 
 ```csharp
 public void UpdateDetails(

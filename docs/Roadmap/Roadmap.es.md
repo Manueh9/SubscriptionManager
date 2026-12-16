@@ -27,7 +27,7 @@
 | Fase | Qué | Estado |
 |---|---|---|
 | 0 | Base: licencia/CLA, cabeceras SPDX, ubicación de la BD, seguridad de arranque, `TimeProvider`, mensajes en español | ✅ Hecho |
-| 1 | Modelo y migración: `RecurringExpense`, `ChargeRecord`, enums nuevos, fin de `Category` | 🔄 En progreso |
+| 1 | Modelo y migración: `RecurringExpense`, `ChargeRecord`, enums nuevos, fin de `Category` | ✅ Hecho |
 | 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | 🔲 Sin empezar |
 | 3 | Catálogo de ~33 servicios españoles | 🔲 Sin empezar |
 | 4 | Importador de extractos bancarios (Excel/CSV) | 🔲 Sin empezar |
@@ -44,18 +44,18 @@
 - [x] Cabecera SPDX (`SPDX-License-Identifier` + `Copyright`) en los 42 ficheros `.cs` existentes.
 - [x] Ubicación configurable de la base de datos (`%AppData%/SubscriptionManager/data.db`) + copia automática antes de cada migración (conservando las 10 más recientes). Las migraciones pendientes se aplican solas al arrancar.
 - [x] Escuchar solo en `127.0.0.1` (la app se niega a arrancar si no), validar la cabecera `Host` (`400` en cualquier otra), límite de subida de 10 MB. CORS se aplaza a la Fase 8, cuando exista un frontend real contra el que configurarlo.
-- [x] `TimeProvider` inyectado en el único sitio donde "hoy" decide algo (`SubscriptionsController`, para `/upcoming`); mensajes de `ProblemDetails`, de los controllers y de las validaciones del dominio, en español puro.
+- [x] `TimeProvider` inyectado en el único sitio donde "hoy" decide algo en este momento (`DatabaseMigrationService`, para la marca de tiempo de las copias de seguridad); mensajes de `ProblemDetails`, de los controllers y de las validaciones del dominio, en español puro.
 
 ## 🧩 Fase 1 — Modelo y migración
 
-En progreso. Cubre los puntos 1 a 4 del apartado 2.1 de la especificación:
+**Completa.** Cubre los puntos 1 a 4 del apartado 2.1 de la especificación:
 
-- [x] Enums nuevos: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), todavía sin usar en ninguna entidad ni en la base de datos.
-- [x] Entidades nuevas: `RecurringExpense` (sustituye a `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings` — las 4 ya existen como ficheros en `Domain/Entities/`, con su constructor, validaciones y métodos de comportamiento completos (`RecurringExpense.ChangeAmount` incluido).
+- [x] Enums nuevos: `ExpenseKind`, `ExpenseStatus`, `IntervalUnit`, `AmountMode`, `NoticeUnit`, `ChargeSource` (`Domain/enum/`), guardados como texto en la base de datos.
+- [x] Entidades nuevas: `RecurringExpense` (sustituye a `Subscription`), `ChargeRecord`, `ImportProfile`, `AppSettings` — con su constructor, validaciones y métodos de comportamiento completos (`RecurringExpense.ChangeAmount` incluido).
 - [x] Las 4 `Configuration` de Fluent API de las entidades nuevas (`Infrastructure/Persistence/Configurations/`) — precisión decimal, longitudes, índices únicos, relaciones.
-- [x] Eliminación de `Subscription`/`Category` (sustituida por `ExpenseKind`) y de `BillingCycle`/`SubscriptionStatus`, junto con sus controllers, DTOs y tests; `PriceHistory` movida a `RecurringExpenseId`; los 4 `DbSet` nuevos en el `DbContext`. El modelo de C# de la Fase 1 ya es el final.
-- [x] Migración de EF Core (`ConvertToRecurringExpense`) con conversión de los datos existentes (`BillingCycle`→intervalo, `Status`, fechas, categoría→`Description`, colores/iconos por defecto) y la fila semilla de `AppSettings` — escrita a mano, no la que EF Core generaría solo (que borraría los datos). Validada con un test que siembra el esquema antiguo con filas reales y comprueba la conversión. El `OnConfiguring` temporal de `SubscriptionManagerDbContext` ya se quitó.
-- [ ] CRUD de gastos, cambio de estado, cobros manuales — los controllers y DTOs nuevos de `RecurringExpense`/`ChargeRecord`.
+- [x] Eliminación de `Subscription`/`Category` (sustituida por `ExpenseKind`) y de `BillingCycle`/`SubscriptionStatus`, junto con sus controllers, DTOs y tests; `PriceHistory` movida a `RecurringExpenseId`; los 4 `DbSet` nuevos en el `DbContext`.
+- [x] Migración de EF Core (`ConvertToRecurringExpense`) con conversión de los datos existentes (`BillingCycle`→intervalo, `Status`, fechas, categoría→`Description`, colores/iconos por defecto) y la fila semilla de `AppSettings` — escrita a mano, no la que EF Core generaría solo (que borraría los datos). Validada con un test que siembra el esquema antiguo con filas reales y comprueba la conversión.
+- [x] CRUD de gastos, cambio de estado, cobros manuales: `RecurringExpensesController` en `/api/expenses` (`GET`, `GET /{id}`, `POST`, `PUT`, `POST /{id}/status`, `DELETE`, `POST`/`DELETE /{id}/charges/{chargeId}`). Sin los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`...) — esos son la Fase 2.
 
 ## 🧮 Fase 2 — Motor de calendario y cálculos
 

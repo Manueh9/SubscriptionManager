@@ -4,7 +4,7 @@
 
 > This document is different from the others: it's not a precise technical reference (that's [Architecture.md](../Architecture/Architecture.en.md)) — it's a plain-language explanation of **why** the backend is built the way it is, aimed at someone who isn't writing the code day to day but wants to actually understand it. It uses real examples from this project, not generic ones.
 >
-> **Notice (Phase 1, in progress)**: the examples below using `Category`/`Subscription` describe the model **before** Phase 1 (already deleted in mini-phase 2) — the ideas they illustrate (dependency injection, DTOs, SQLite...) don't change; they'll be rewritten with `RecurringExpense` once its controllers exist — see the [Roadmap](../Roadmap/Roadmap.en.md).
+> **Notice**: the examples below using `Category`/`Subscription` describe the model **before** Phase 1 (already deleted) — the ideas they illustrate (dependency injection, DTOs, SQLite...) don't change. Pending a rewrite with `RecurringExpense` — its controllers already exist (Phase 1 is done), but this rewrite hasn't happened yet — see the [Roadmap](../Roadmap/Roadmap.en.md).
 
 ---
 

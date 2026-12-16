@@ -250,6 +250,36 @@ public class RecurringExpenseTests
     public void ChangeStatus_Throws_WhenNewStatusEqualsCurrent() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => NewExpense().ChangeStatus(ExpenseStatus.Active));
 
+    // --- ChangeAmount ---
+
+    [Fact]
+    public void ChangeAmount_ReturnsAPriceHistory_WhenTheExpenseAlreadyHadAnAmount()
+    {
+        var expense = NewExpense(amount: 9.99m);
+
+        var priceHistory = expense.ChangeAmount(14.99m);
+
+        Assert.NotNull(priceHistory);
+        Assert.Equal(9.99m, priceHistory.OldPrice);
+        Assert.Equal(14.99m, priceHistory.NewPrice);
+        Assert.Equal(14.99m, expense.Amount);
+    }
+
+    [Fact]
+    public void ChangeAmount_ReturnsNull_WhenCompletingAnIncompleteExpensesFirstAmount()
+    {
+        var expense = NewExpense(amount: null);
+
+        var priceHistory = expense.ChangeAmount(9.99m);
+
+        Assert.Null(priceHistory);
+        Assert.Equal(9.99m, expense.Amount);
+    }
+
+    [Fact]
+    public void ChangeAmount_Throws_WhenAmountModeIsNotFixed() =>
+        Assert.Throws<ArgumentException>(() => NewExpense(amountMode: AmountMode.Variable, amount: 9.99m).ChangeAmount(14.99m));
+
     // --- UpdateDetails ---
 
     private static void UpdateDetails(
