@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 en curso)**: estos endpoints ya incluyen los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...) y `POST /api/expenses/preview`. `GET /api/summary` y `GET /api/forecast` todavía no existen — son las mini-fases G y H de la Fase 2.
+> **Estado (Fase 2 en curso)**: estos endpoints ya incluyen los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` y `GET`/`PUT /api/settings`. `GET /api/summary` y `GET /api/forecast` todavía no existen — son las mini-fases G y H de la Fase 2.
 
 ---
 
@@ -12,7 +12,8 @@
 
 1. [Notas generales](#notas-generales)
 2. [Expenses](#-expenses)
-3. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+3. [Settings](#-settings)
+4. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -230,6 +231,42 @@ Borra un cobro — solo si pertenece al gasto `{id}` de la ruta.
 
 ---
 
+## ⚙️ Settings
+
+Los ajustes de la app (`AppSettings`, apartado 4.7) — una sola fila, sin `id` en la respuesta porque no tiene sentido tener más de una.
+
+### `GET /api/settings`
+
+**Respuesta `200 OK`**
+```json
+{
+  "paydayDay": 25,
+  "paymentsPerYear": 14,
+  "extraPayMonths": 2080,
+  "reminderDaysBefore": 3,
+  "reminderHour": 20,
+  "isDemo": false
+}
+```
+Si la fila todavía no existe (por ejemplo, una base de datos creada sin pasar por la migración de la Fase 1, como la de los tests), este endpoint la crea con los valores por defecto del apartado 4.7 en vez de devolver `404` — no hay ningún otro sitio por donde pudiera crearse, así que no tendría sentido obligar a un cliente a saber eso de antemano.
+
+---
+
+### `PUT /api/settings`
+
+Actualiza los ajustes. No incluye `isDemo` — activar/desactivar el modo demo es cosa de la Fase 7, no de este endpoint.
+
+**Cuerpo**
+```json
+{ "paydayDay": 25, "paymentsPerYear": 14, "extraPayMonths": 2080, "reminderDaysBefore": 3, "reminderHour": 20 }
+```
+
+**Respuesta `200 OK`** — los ajustes actualizados.
+
+**Respuesta `400 Bad Request`** — cualquier regla del apartado 4.7 (`paymentsPerYear` distinto de 12/14, pagas extra con 14 pagas sin marcar exactamente 2 meses, `paydayDay`/`reminderDaysBefore`/`reminderHour` fuera de rango).
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -237,10 +274,10 @@ Borra un cobro — solo si pertenece al gasto `{id}` de la ruta.
 | `200 OK` | Éxito, con cuerpo de respuesta | `GET`, `PUT` y `POST /status` exitosos (todos devuelven el gasto actualizado, para que el cliente no necesite un `GET` aparte); también `POST /api/expenses/preview` (nunca `201`, porque no crea nada). |
 | `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. |
 | `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto o de un cobro). |
-| `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, o un valor de enum no definido. |
+| `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, o un valor de enum no definido. |
 | `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe. |
 | `500 Internal Server Error` | Excepción realmente sin manejar | No se espera en uso normal. |
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-16 (Fase 2, mini-fase E)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-16 (Fase 2, mini-fase F)</sub></p>

@@ -134,3 +134,30 @@ DELETE {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}
 
 ### It's really gone now -> 404
 GET {{baseUrl}}/api/expenses/{{createExpense.response.body.$.id}}
+
+### Get the app settings (creates the default row on first use, if none exists yet)
+GET {{baseUrl}}/api/settings
+
+### Update the app settings
+PUT {{baseUrl}}/api/settings
+Content-Type: application/json
+
+{
+  "paydayDay": 25,
+  "paymentsPerYear": 14,
+  "extraPayMonths": 2080,
+  "reminderDaysBefore": 3,
+  "reminderHour": 20
+}
+
+### 14 payments without exactly 2 extra-pay months -> 400
+PUT {{baseUrl}}/api/settings
+Content-Type: application/json
+
+{
+  "paydayDay": null,
+  "paymentsPerYear": 14,
+  "extraPayMonths": 32,
+  "reminderDaysBefore": 7,
+  "reminderHour": 9
+}

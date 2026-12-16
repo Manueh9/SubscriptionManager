@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Siete ficheros, todos `record` (ver [Concepts.md § DTOs](../Concepts/Concepts.es.md#-dtos-contra-entidades-dos-formas-de-los-mismos-datos) para qué es un DTO y por qué `record`). Mismo patrón de siempre: `*Request` para lo que entra, `*Response` para lo que sale, validación de forma (`[EnumDataType]`) solo donde el framework puede comprobarla sola — las reglas de negocio de verdad siguen viviendo en el dominio.
+Nueve ficheros, todos `record` (ver [Concepts.md § DTOs](../Concepts/Concepts.es.md#-dtos-contra-entidades-dos-formas-de-los-mismos-datos) para qué es un DTO y por qué `record`). Mismo patrón de siempre: `*Request` para lo que entra, `*Response` para lo que sale, validación de forma (`[EnumDataType]`) solo donde el framework puede comprobarla sola — las reglas de negocio de verdad siguen viviendo en el dominio.
 
 ---
 
@@ -66,3 +66,14 @@ El cuerpo de `POST /api/expenses/{id}/status` — un único campo, igual que el 
 public record RegisterChargeRequest(DateOnly Date, decimal Amount);
 ```
 El cuerpo de `POST /api/expenses/{id}/charges` — `Date` es `DateOnly`, no `DateTime`: un cobro ocurre un día concreto, sin hora, igual que las demás fechas de calendario de `RecurringExpense` (apartado 4.1). No valida que `Amount` sea positivo aquí — esa regla vive en `ChargeRecord.EnsureIsValid`, como con cualquier otra validación de negocio del proyecto.
+
+## `AppSettingsResponse.cs` / `AppSettingsUpdateRequest.cs`
+
+```csharp
+public record AppSettingsResponse(
+    int? PaydayDay, int PaymentsPerYear, int ExtraPayMonths, int ReminderDaysBefore, int ReminderHour, bool IsDemo);
+
+public record AppSettingsUpdateRequest(
+    int? PaydayDay, int PaymentsPerYear, int ExtraPayMonths, int ReminderDaysBefore, int ReminderHour);
+```
+Espejo de `AppSettings` (ver [Domain.es.md](./Domain.es.md)), sin ningún `Id` — a diferencia de todas las demás entidades del proyecto, solo existe una fila, así que exponer su id no aportaría nada a quien consuma la API. `AppSettingsUpdateRequest` le falta `IsDemo` a propósito, por el mismo motivo que a `AppSettings.UpdateSettings` le falta ese parámetro: activar o desactivar el modo demo no es un ajuste cualquiera, es una decisión de la Fase 7. Solo seis campos entre los dos, así que (a diferencia de `RecurringExpenseResponse`/`RecurringExpenseDetailResponse`) no hacía falta cambiar de forma posicional a `required`/`init` — con tan pocos campos, la forma posicional sigue siendo perfectamente legible.

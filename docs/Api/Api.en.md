@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 in progress)**: these endpoints already include spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...) and `POST /api/expenses/preview`. `GET /api/summary` and `GET /api/forecast` don't exist yet — those are Phase 2's mini-phases G and H.
+> **Status (Phase 2 in progress)**: these endpoints already include spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, and `GET`/`PUT /api/settings`. `GET /api/summary` and `GET /api/forecast` don't exist yet — those are Phase 2's mini-phases G and H.
 
 ---
 
@@ -12,7 +12,8 @@
 
 1. [General Notes](#general-notes)
 2. [Expenses](#-expenses)
-3. [Status Code Reference](#-status-code-reference)
+3. [Settings](#-settings)
+4. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -230,6 +231,42 @@ Deletes a charge — only if it belongs to the `{id}` expense in the route.
 
 ---
 
+## ⚙️ Settings
+
+The app's settings (`AppSettings`, spec 4.7) — a single row, with no `id` in the response since more than one would never make sense.
+
+### `GET /api/settings`
+
+**`200 OK` Response**
+```json
+{
+  "paydayDay": 25,
+  "paymentsPerYear": 14,
+  "extraPayMonths": 2080,
+  "reminderDaysBefore": 3,
+  "reminderHour": 20,
+  "isDemo": false
+}
+```
+If the row doesn't exist yet (e.g. a database created without going through Phase 1's migration, like the tests'), this endpoint creates it with spec 4.7's defaults instead of returning `404` — there's nowhere else it could be created, so there'd be no point making a client know that ahead of time.
+
+---
+
+### `PUT /api/settings`
+
+Updates the settings. Doesn't include `isDemo` — turning demo mode on/off is Phase 7's concern, not this endpoint's.
+
+**Body**
+```json
+{ "paydayDay": 25, "paymentsPerYear": 14, "extraPayMonths": 2080, "reminderDaysBefore": 3, "reminderHour": 20 }
+```
+
+**`200 OK` Response** — the updated settings.
+
+**`400 Bad Request` Response** — any spec 4.7 rule (`paymentsPerYear` other than 12/14, 14 payments without exactly 2 extra-pay months marked, `paydayDay`/`reminderDaysBefore`/`reminderHour` out of range).
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -237,10 +274,10 @@ Deletes a charge — only if it belongs to the `{id}` expense in the route.
 | `200 OK` | Success, with a response body | Successful `GET`, `PUT` and `POST /status` (all return the updated expense, so the client doesn't need a separate `GET`); also `POST /api/expenses/preview` (never `201`, since it creates nothing). |
 | `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
 | `204 No Content` | Success, no body | A successful `DELETE` (of the expense or a charge). |
-| `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, or an undefined enum value. |
+| `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, or an undefined enum value. |
 | `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist. |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-16 (Phase 2, mini-phase E)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-16 (Phase 2, mini-phase F)</sub></p>

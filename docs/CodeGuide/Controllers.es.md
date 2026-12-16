@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Un único controller por ahora. Desde la Fase 2, mini-fase E, cada respuesta incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos.
+Dos controllers. Desde la Fase 2, mini-fase E, cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7).
 
 ---
 
@@ -140,3 +140,40 @@ Aquí, y solo aquí, se redondean los importes a 2 decimales con `MidpointRoundi
 
 ### `ToResponse`, `ToDetailResponse`, `ToChargeResponse`, `ToPriceHistoryResponse` (privados)
 Cuatro métodos de mapeo. `ToResponse`/`ToDetailResponse` llaman a `Calculate(...)` una vez cada uno y rellenan el DTO correspondiente con un inicializador de objeto (`new RecurringExpenseResponse { Id = ..., Name = ..., ... }`) en vez de un constructor posicional — con ~45 campos entre los crudos y los calculados, emparejar por posición sería ilegible y una fuente real de errores ("qué `decimal`/`bool` va en qué hueco"); ver [Dtos.es.md](./Dtos.es.md) para por qué los propios DTOs cambiaron de forma posicional a propiedades `required`/`init`. Las dos listas de asignaciones (una por método) siguen duplicadas a propósito — es la misma decisión que ya existía entre `ToResponse`/`ToDetailResponse` antes de la Fase 2 (mantener la respuesta del detalle plana, no anidada dentro de la de la lista), simplemente con más campos ahora.
+
+---
+
+## `SettingsController.cs`
+
+```csharp
+[ApiController]
+[Route("api/settings")]
+public class SettingsController(SubscriptionManagerDbContext dbContext) : ControllerBase
+```
+El controller más pequeño del proyecto — solo dos acciones (`GET`/`PUT`), sin `TimeProvider`: nada de lo que gestiona `AppSettings` depende de "hoy".
+
+### `GetOrCreateSettingsAsync` (privado)
+```csharp
+private async Task<AppSettings> GetOrCreateSettingsAsync()
+{
+    var settings = await dbContext.AppSettings.FirstOrDefaultAsync();
+
+    if (settings is null)
+    {
+        settings = new AppSettings();
+        dbContext.AppSettings.Add(settings);
+        await dbContext.SaveChangesAsync();
+    }
+
+    return settings;
+}
+```
+`AppSettings` se diseñó como una fila única sembrada por la migración de la Fase 1 (apartado 4.7) — en una base de datos real, siempre debería existir ya. Pero `WebApiFactory` (los tests) crea su base de datos con `Database.EnsureCreated()`, no con `Database.Migrate()` (ver [Testing.es.md](../Testing/Testing.es.md)) — y `EnsureCreated()` construye el esquema directamente a partir del modelo de EF Core, sin pasar por ninguna migración ni por el `INSERT` que esta sembraba a mano. Sin este método, `GET /api/settings` devolvería una fila inexistente (`null`) en cualquier base de datos que no hubiera pasado por esa migración en concreto. En vez de resolverlo solo en el entorno de test (por ejemplo, sembrando la fila a mano dentro de `WebApiFactory`), se resuelve aquí, en el propio controller: si no existe la fila, se crea con los valores por defecto del dominio (`new AppSettings()`) y se guarda — así el endpoint funciona igual sea cual sea el camino por el que llegó a existir la base de datos, sin que a quien llama le haga falta saber nada de esto.
+
+`Get` y `Update` llaman a este mismo método — `Update` lo necesita además para asegurarse de que hay algo que actualizar antes de llamar a `UpdateSettings`.
+
+### `Update(AppSettingsUpdateRequest request)` — `PUT /api/settings`
+```csharp
+settings.UpdateSettings(request.PaydayDay, request.PaymentsPerYear, request.ExtraPayMonths, request.ReminderDaysBefore, request.ReminderHour);
+```
+Solo cinco de los seis campos de `AppSettings` — `IsDemo` no es parámetro ni de `UpdateSettings` (ver [Domain.es.md](./Domain.es.md)) ni de `AppSettingsUpdateRequest` (ver [Dtos.es.md](./Dtos.es.md)): activar o desactivar el modo demo es una decisión de la Fase 7, no un ajuste cualquiera que se pueda cambiar por aquí sin más.
