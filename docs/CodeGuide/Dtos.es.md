@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Nueve ficheros, todos `record` (ver [Concepts.md § DTOs](../Concepts/Concepts.es.md#-dtos-contra-entidades-dos-formas-de-los-mismos-datos) para qué es un DTO y por qué `record`). Mismo patrón de siempre: `*Request` para lo que entra, `*Response` para lo que sale, validación de forma (`[EnumDataType]`) solo donde el framework puede comprobarla sola — las reglas de negocio de verdad siguen viviendo en el dominio.
+Trece ficheros, todos `record` (ver [Concepts.md § DTOs](../Concepts/Concepts.es.md#-dtos-contra-entidades-dos-formas-de-los-mismos-datos) para qué es un DTO y por qué `record`). Mismo patrón de siempre: `*Request` para lo que entra, `*Response` para lo que sale, validación de forma (`[EnumDataType]`) solo donde el framework puede comprobarla sola — las reglas de negocio de verdad siguen viviendo en el dominio.
 
 ---
 
@@ -77,3 +77,16 @@ public record AppSettingsUpdateRequest(
     int? PaydayDay, int PaymentsPerYear, int ExtraPayMonths, int ReminderDaysBefore, int ReminderHour);
 ```
 Espejo de `AppSettings` (ver [Domain.es.md](./Domain.es.md)), sin ningún `Id` — a diferencia de todas las demás entidades del proyecto, solo existe una fila, así que exponer su id no aportaría nada a quien consuma la API. `AppSettingsUpdateRequest` le falta `IsDemo` a propósito, por el mismo motivo que a `AppSettings.UpdateSettings` le falta ese parámetro: activar o desactivar el modo demo no es un ajuste cualquiera, es una decisión de la Fase 7. Solo seis campos entre los dos, así que (a diferencia de `RecurringExpenseResponse`/`RecurringExpenseDetailResponse`) no hacía falta cambiar de forma posicional a `required`/`init` — con tan pocos campos, la forma posicional sigue siendo perfectamente legible.
+
+## `SummaryResponse.cs` / `Next30DaysResponse.cs` / `KindSummaryResponse.cs` / `KindExpenseResponse.cs`
+
+```csharp
+public record SummaryResponse(
+    decimal AnnualTotal, decimal MonthlyTotal,
+    int ActiveCount, int IncompleteCount, int TrialCount, int InactiveCount,
+    Next30DaysResponse Next30Days, decimal MonthlyToSetAside,
+    IReadOnlyList<KindSummaryResponse> ByKind, IReadOnlyList<UpcomingEvent> UpcomingEvents);
+```
+La forma de `GET /api/summary` (apartado 5.7), en cuatro ficheros en vez de uno solo — cada uno con un único `record`, como el resto de `DTO/` — porque `Next30Days`/`ByKind` son objetos anidados de verdad en el JSON de salida (a diferencia del resto de la API, deliberadamente plana): el ejemplo de la especificación muestra `next30Days: { total, count, until }` y `byKind: [{ kind, annual, monthly, expenses: [...] }]` como sub-objetos, no como campos sueltos al mismo nivel.
+
+`UpcomingEvents` reutiliza directamente `Calculation.UpcomingEvent` (igual que ya hace `RecurringExpenseResponse`, ver más arriba) — mismo motivo: ya es una forma de datos pura, sin nada de EF Core que esconder. `KindSummaryResponse`/`KindExpenseResponse`, en cambio, **no** reutilizan los `record` equivalentes de `Calculation/` (`KindSummary`/`KindExpenseSummary`) tal cual, porque esos llevan los importes **sin redondear** (la convención de siempre: `Calculation/` nunca redondea) — así que hacen falta sus propios DTOs, con los mismos campos, para que el controller pueda construir una copia con los importes ya redondeados a 2 decimales antes de servirlos.

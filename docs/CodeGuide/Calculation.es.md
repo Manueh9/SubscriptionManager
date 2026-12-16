@@ -4,7 +4,7 @@
 
 El motor de cálculo del apartado 5 de la especificación — "un servicio sin dependencias de base de datos y con tests unitarios". Por eso vive en su propia carpeta, al margen de `Domain/` (entidades) e `Infrastructure/` (persistencia): son funciones **puras**, que no tocan el `DbContext` ni esperan nada inyectado por DI — reciben los datos que necesitan como parámetros, incluido "qué día es hoy" (nunca `DateTime.UtcNow`/`TimeProvider` internamente, para que sean triviales de testear con cualquier fecha) y, cuando hace falta, los `ChargeRecord` ya cargados (quien llama a estos métodos es responsable de traerlos de la base de datos antes).
 
-De momento, los apartados 5.1 a 5.6 (fechas de cobro, importe estimado, coste anual/mensual, fecha límite de baja, eventos próximos, subida de precio y total pagado) — el resto del apartado 5 llega en mini-fases posteriores de la Fase 2.
+De momento, los apartados 5.1 a 5.7 (fechas de cobro, importe estimado, coste anual/mensual, fecha límite de baja, eventos próximos, subida de precio y total pagado, resumen) — el resto del apartado 5 (previsión, nómina, hucha detallada) llega en la mini-fase H.
 
 ---
 
@@ -367,3 +367,75 @@ private static IReadOnlyList<PricePoint> BuildSeries(IReadOnlyList<ChargeRecord>
 `totalPaid` es, literalmente, la suma de todos los `ChargeRecord` del gasto — sin exclusión alguna por `AmountMode` ni por estado. `priceHistorySeries` sigue la misma regla de respaldo que `priceChange`: si hay cobros reales, el gráfico se construye con ellos (fecha + importe, en orden cronológico); si no hay ninguno, se usa el `PriceHistory` en su lugar — un punto por cada cambio registrado, con su `NewPrice` y la fecha del cambio (`ChangedAt`), también en orden cronológico.
 
 Para poder testear la regla de los 12 meses con una fecha exacta (en vez del reloj real), `PriceHistory` ganó un segundo constructor `internal` con un parámetro `changedAt` explícito — ver [Domain.es.md](./Domain.es.md). Nadie fuera del ensamblado puede usarlo; en producción, `ChangedAt` sigue siendo siempre `DateTime.UtcNow`.
+
+---
+
+## `ExpensesSummary.cs` / `ExpensesSummaryCalculator.cs` (apartado 5.7)
+
+El resumen del panel principal, sobre **todos** los gastos a la vez — a diferencia del resto de `Calculation/`, que siempre opera sobre un único gasto. Como el resto de la carpeta, no redondea nada: eso es trabajo del controller (`ApiRounding`, ver [Controllers.es.md](./Controllers.es.md)).
+
+```csharp
+public static ExpensesSummary Calculate(IReadOnlyList<RecurringExpense> expenses, DateOnly today, ILookup<int, ChargeRecord> chargesByExpense)
+```
+Recibe la lista completa de gastos y un `ILookup<int, ChargeRecord>` (no un `Dictionary`) — el mismo tipo que ya construye `RecurringExpensesController.Get` con `.ToLookup(charge => charge.RecurringExpenseId)` (ver [Controllers.es.md](./Controllers.es.md)): indexar una clave que no existe en un `ILookup` da una secuencia vacía en vez de lanzar, así que `chargesByExpense[expense.Id]` siempre funciona, tenga o no cobros ese gasto en concreto.
+
+### Un único recorrido, varias cosas a la vez
+El método recorre la lista de gastos **una sola vez**, acumulando en el mismo bucle: los totales (`annualTotal`/`monthlyTotal`), los cuatro contadores, los datos de `next30Days`, la hucha, los grupos de `byKind` y los eventos de cada gasto — en vez de recorrer la lista 5 o 6 veces, una por cada cosa que hay que calcular. No es una optimización prematura: con los gastos de una app personal (decenas, no miles), daría igual en la práctica, pero escribirlo como un único bucle evita tener que decidir "¿qué gastos entran en este segundo recorrido?" cinco veces en vez de una.
+
+### Las cuatro categorías son mutuamente excluyentes
+```csharp
+if (expense.Status != ExpenseStatus.Active) { inactiveCount++; continue; }
+if (expense.IsIncomplete) { incompleteCount++; continue; }
+if (expense.TrialEndDate is { } trialEnd && trialEnd > today) { trialCount++; continue; }
+
+activeCount++;
+// ... solo aquí se suma a annualTotal/monthlyTotal/byKind/monthlyToSetAside ...
+```
+El orden de estas comprobaciones importa: un gasto `Paused` e incompleto a la vez cuenta como `inactiveCount`, no como `incompleteCount` — su estado es el motivo más fuerte por el que no cuenta. Cada `continue` después de incrementar un contador garantiza que un gasto nunca se cuenta dos veces; solo los que llegan hasta `activeCount++` (activos, completos, sin prueba en curso) alimentan los totales, la hucha y `byKind` — exactamente la población que describe la frase que abre el apartado 5.7 ("sobre los gastos activos y completos que no están en prueba").
+
+### La excepción deliberada: `next30Days` sí cuenta los gastos en prueba
+```csharp
+var isActiveAndComplete = expense.Status == ExpenseStatus.Active && !expense.IsIncomplete;
+
+if (isActiveAndComplete)
+{
+    foreach (var date in RecurringExpenseOccurrences.FutureOccurrences(expense, today).TakeWhile(date => date <= horizon))
+    {
+        next30DaysTotal += EstimatedChargeCalculator.Calculate(expense, date, charges).Amount;
+        next30DaysCount++;
+    }
+}
+```
+Esta comprobación es deliberadamente **más laxa** que la de los contadores de arriba — no excluye los gastos en prueba. El propio apartado 5.7 lo dice explícitamente ("sí incluye los cobros posteriores al fin de una prueba que caigan en la ventana"): un gasto que hoy todavía está en prueba, pero cuya prueba termina dentro de los próximos 30 días, puede tener un cobro real en esa ventana, y ese cobro sí debe aparecer en `next30Days.total`/`count` — aunque ese mismo gasto, a día de hoy, no cuente para `activeCount`/`annualTotal`. No hace falta ningún código especial para "saltarse" los cobros todavía dentro de la prueba: `RecurringExpenseOccurrences` ya los descarta por su cuenta (apartado 5.1, el filtro de `TrialEndDate`), así que lo único que queda dentro de la ventana es, precisamente, el primer cobro real tras la prueba, si cae a tiempo.
+
+`TakeWhile(date => date <= horizon)` corta la serie (potencialmente infinita, si el gasto no tiene `EndDate`) en cuanto se pasa de `hoy + 30` — sin esto, `FutureOccurrences` seguiría generando fechas para siempre.
+
+### La hucha
+```csharp
+if (cost.ChargesPerYear is > 0 and <= HuchaMaxChargesPerYear)
+{
+    monthlyToSetAside += cost.MonthlyEquivalent;
+}
+```
+"Los gastos con `chargesPerYear ≤ 6`" (apartado 5.7) — el `> 0` no está en la letra de la especificación, pero tampoco cambia el resultado: esta comprobación solo se ejecuta ya dentro del grupo de gastos que "cuentan" (después de los tres `continue` de arriba), así que `ChargesPerYear` nunca sería `0` aquí de todas formas salvo que la fórmula de `RecurringExpense.ChargesPerYear` lo diera así por algún caso límite (improbable, pero no vale la pena arriesgarse a sumar un gasto con cero cobros al año "porque la condición `≤ 6` lo permitía").
+
+### `byKind`: agrupar y ordenar dos veces
+```csharp
+var byKindSummaries = byKind
+    .Select(entry => new KindSummary(
+        entry.Key,
+        kindTotals[entry.Key].Annual,
+        kindTotals[entry.Key].Monthly,
+        entry.Value.OrderByDescending(expense => expense.Annual).ToList()))
+    .OrderByDescending(summary => summary.Annual)
+    .ToList();
+```
+Dos niveles de orden descendente, los dos por `Annual` — el de fuera ordena los **tipos** (`ExpenseKind`) por su gasto anual total; el de dentro (`entry.Value.OrderByDescending(...)`) ordena los **gastos** dentro de cada tipo, también por su propio `Annual`. El apartado 5.7 solo dice "ordenados de mayor a menor" una vez, pero el ejemplo que da (el gráfico de dos anillos) solo tiene sentido si las dos listas —tipos y gastos dentro de cada tipo— siguen el mismo criterio.
+
+### Los eventos: cada gasto aporta los suyos, el resumen los reordena todos juntos
+```csharp
+events.AddRange(UpcomingEventCalculator.Calculate(expense, today, charges));
+// ...
+var upcomingEvents = events.OrderBy(e => e.Date).ThenBy(e => e.ExpenseName).ToList();
+```
+`UpcomingEventCalculator` (apartado 5.5, mini-fase C) ya documentaba esto como pendiente: "combinar y reordenar entre todos los gastos es trabajo del resumen" — este es exactamente ese trabajo. Cada gasto aporta su propia lista (0 a 4 eventos, ya en orden dentro de sí misma), y el resumen las junta todas y las reordena **de verdad** por fecha y, a igualdad de fecha, por nombre del gasto — tal cual pide el apartado 5.5 ("ordenada por fecha y luego por nombre").

@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Dos controllers. Desde la Fase 2, mini-fase E, cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7).
+Tres controllers. Desde la Fase 2, mini-fase E, cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7). Desde la mini-fase G, `SummaryController` expone el resumen del panel principal (apartado 5.7), y el redondeo de importes a 2 decimales (antes repetido dentro de `RecurringExpensesController`) se extrajo a `ApiRounding.cs`, compartido por los dos controllers que devuelven importes calculados.
 
 ---
 
@@ -132,14 +132,30 @@ Las cinco llamadas al motor de cálculo (apartados 5.1 a 5.6), reunidas en un ú
 
 `InTrial` se calcula aquí mismo, con la misma comparación estricta (`>`, no `>=`) que ya usa `ExpenseCostCalculator` internamente para su propia exclusión (apartado 5.3) — no existe un método público en `Calculation/` para esto todavía porque es una única línea; no merece la pena un fichero propio solo por eso.
 
-### `Round2` (privado)
-```csharp
-private static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
-```
-Aquí, y solo aquí, se redondean los importes a 2 decimales con `MidpointRounding.AwayFromZero` — la regla general del proyecto ("calcula siempre sin redondear dentro de `Calculation/`, redondea solo al devolver importes por la API") se cumple exactamente en este punto, el último antes de que el valor salga hacia el DTO. Se aplica a `nextChargeAmount`, `chargesPerYear`, `annualCost`, `monthlyEquivalent`, `cycleProgress` y `totalPaid` — no a `priceChange.percent` (ya lo redondea `ExpensePriceInfoCalculator`, porque ahí el redondeo es parte de la fórmula del propio campo, no un paso de presentación) ni a `priceChange.from`/`to`/`priceHistorySeries` (importes reales ya guardados tal cual, nunca resultado de una suma o división que pueda arrastrar ruido).
-
 ### `ToResponse`, `ToDetailResponse`, `ToChargeResponse`, `ToPriceHistoryResponse` (privados)
-Cuatro métodos de mapeo. `ToResponse`/`ToDetailResponse` llaman a `Calculate(...)` una vez cada uno y rellenan el DTO correspondiente con un inicializador de objeto (`new RecurringExpenseResponse { Id = ..., Name = ..., ... }`) en vez de un constructor posicional — con ~45 campos entre los crudos y los calculados, emparejar por posición sería ilegible y una fuente real de errores ("qué `decimal`/`bool` va en qué hueco"); ver [Dtos.es.md](./Dtos.es.md) para por qué los propios DTOs cambiaron de forma posicional a propiedades `required`/`init`. Las dos listas de asignaciones (una por método) siguen duplicadas a propósito — es la misma decisión que ya existía entre `ToResponse`/`ToDetailResponse` antes de la Fase 2 (mantener la respuesta del detalle plana, no anidada dentro de la de la lista), simplemente con más campos ahora.
+Cuatro métodos de mapeo. `ToResponse`/`ToDetailResponse` llaman a `Calculate(...)` una vez cada uno y rellenan el DTO correspondiente con un inicializador de objeto (`new RecurringExpenseResponse { Id = ..., Name = ..., ... }`) en vez de un constructor posicional — con ~45 campos entre los crudos y los calculados, emparejar por posición sería ilegible y una fuente real de errores ("qué `decimal`/`bool` va en qué hueco"); ver [Dtos.es.md](./Dtos.es.md) para por qué los propios DTOs cambiaron de forma posicional a propiedades `required`/`init`. Las dos listas de asignaciones (una por método) siguen duplicadas a propósito — es la misma decisión que ya existía entre `ToResponse`/`ToDetailResponse` antes de la Fase 2 (mantener la respuesta del detalle plana, no anidada dentro de la de la lista), simplemente con más campos ahora. Cada importe pasa por `ApiRounding.Round2(...)` (ver más abajo) antes de entrar en el DTO; `UpcomingEvents = fields.Events.Select(ApiRounding.Round).ToList()` hace lo mismo con los importes que lleva cada evento dentro.
+
+---
+
+## `ApiRounding.cs`
+
+```csharp
+internal static class ApiRounding
+{
+    public static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
+    public static UpcomingEvent Round(UpcomingEvent upcomingEvent) => upcomingEvent with
+    {
+        CurrentChargeAmount = Round2(upcomingEvent.CurrentChargeAmount),
+        PriceAfterPromo = Round2(upcomingEvent.PriceAfterPromo),
+        FirstChargeAfterTrialAmount = Round2(upcomingEvent.FirstChargeAfterTrialAmount),
+        EarlyCancellationFee = Round2(upcomingEvent.EarlyCancellationFee),
+    };
+}
+```
+Extraído de `RecurringExpensesController` en la mini-fase G, en cuanto `SummaryController` necesitó exactamente el mismo redondeo — aquí, y solo aquí, se redondean los importes a 2 decimales con `MidpointRounding.AwayFromZero`. La regla general del proyecto ("calcula siempre sin redondear dentro de `Calculation/`, redondea solo al devolver importes por la API") se cumple exactamente en este punto, el último antes de que el valor salga hacia cualquier DTO.
+
+`Round(UpcomingEvent)` es la parte nueva, y arregla un hueco real que se había quedado sin cubrir desde la mini-fase E: `UpcomingEvent` se reutiliza tal cual como forma de la respuesta (ver [Dtos.es.md](./Dtos.es.md)), pero lleva varios importes propios (`CurrentChargeAmount`, `PriceAfterPromo`, `FirstChargeAfterTrialAmount`, `EarlyCancellationFee`) que antes de este método se devolvían **sin redondear** — fácil de pasar por alto, porque el registro entero se asignaba de un bloque (`UpcomingEvents = fields.Events`) en vez de desempaquetar sus campos uno a uno como sí se hacía con `ExpenseCost`/`ExpensePriceInfo`. Por ejemplo, un gasto `Approximate` con `AmountMin`/`AmountMax` de céntimos impares podía dar un `CurrentChargeAmount` de tres decimales (`(10.01 + 10.02) / 2 = 10.015`) dentro de un evento `PromoEnd`. `with` (una expresión de `record` que crea una copia con algunos campos distintos, sin mutar el original — ver `ASPNET-WEBAPI.md` si quieres repasarlo) construye la versión redondeada sin tener que reescribir los siete campos que no cambian.
 
 ---
 
@@ -177,3 +193,42 @@ private async Task<AppSettings> GetOrCreateSettingsAsync()
 settings.UpdateSettings(request.PaydayDay, request.PaymentsPerYear, request.ExtraPayMonths, request.ReminderDaysBefore, request.ReminderHour);
 ```
 Solo cinco de los seis campos de `AppSettings` — `IsDemo` no es parámetro ni de `UpdateSettings` (ver [Domain.es.md](./Domain.es.md)) ni de `AppSettingsUpdateRequest` (ver [Dtos.es.md](./Dtos.es.md)): activar o desactivar el modo demo es una decisión de la Fase 7, no un ajuste cualquiera que se pueda cambiar por aquí sin más.
+
+---
+
+## `SummaryController.cs`
+
+```csharp
+[ApiController]
+[Route("api/summary")]
+public class SummaryController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<SummaryResponse>> Get()
+    {
+        var expenses = await dbContext.RecurringExpenses.AsNoTracking().ToListAsync();
+        var expenseIds = expenses.Select(expense => expense.Id).ToList();
+
+        var chargesByExpense = (await dbContext.ChargeRecords.AsNoTracking()
+            .Where(charge => expenseIds.Contains(charge.RecurringExpenseId))
+            .ToListAsync())
+            .ToLookup(charge => charge.RecurringExpenseId);
+
+        var summary = ExpensesSummaryCalculator.Calculate(expenses, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime), chargesByExpense);
+
+        return Ok(ToResponse(summary));
+    }
+```
+Un único endpoint, sin filtro — el resumen es siempre "sobre todos los gastos", así que no hay ningún `status` que aceptar como en `GET /api/expenses`. La consulta es la misma forma de dos pasos que ya usa `RecurringExpensesController.Get` (todos los gastos, más sus cobros agrupados con `ToLookup`) — aquí sin el segundo `ToLookup` de `PriceHistory`, porque `ExpensesSummaryCalculator` no lo necesita: ni `ExpenseCostCalculator` ni `UpcomingEventCalculator` (los dos únicos cálculos por gasto que usa el resumen) piden el historial de precio, a diferencia de `ExpensePriceInfoCalculator` (que sí lo usaría para `priceChange`, pero eso no forma parte del resumen).
+
+### `ToResponse` (privados, dos sobrecargas)
+```csharp
+private static SummaryResponse ToResponse(ExpensesSummary summary) => new(
+    ApiRounding.Round2(summary.AnnualTotal),
+    // ...
+    summary.ByKind.Select(ToResponse).ToList(),
+    summary.UpcomingEvents.Select(ApiRounding.Round).ToList());
+
+private static KindSummaryResponse ToResponse(KindSummary kind) => new(...);
+```
+Dos métodos `ToResponse`, sobrecargados por tipo de parámetro (`ExpensesSummary` y `KindSummary`) — el primero delega en el segundo para construir cada elemento de `ByKind`, en vez de aplanar todo en un único método gigante. Cada campo numérico pasa por `ApiRounding.Round2(...)` aquí, nunca dentro de `ExpensesSummaryCalculator` — la misma regla de siempre: `Calculation/` no redondea, el controller sí, justo antes de que el valor salga hacia el DTO.

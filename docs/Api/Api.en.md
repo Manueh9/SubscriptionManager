@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 in progress)**: these endpoints already include spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, and `GET`/`PUT /api/settings`. `GET /api/summary` and `GET /api/forecast` don't exist yet — those are Phase 2's mini-phases G and H.
+> **Status (Phase 2 in progress)**: these endpoints already include spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, and `GET /api/summary`. `GET /api/forecast` doesn't exist yet — that's Phase 2's mini-phase H.
 
 ---
 
@@ -13,7 +13,8 @@
 1. [General Notes](#general-notes)
 2. [Expenses](#-expenses)
 3. [Settings](#-settings)
-4. [Status Code Reference](#-status-code-reference)
+4. [Summary](#-summary)
+5. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -267,6 +268,40 @@ Updates the settings. Doesn't include `isDemo` — turning demo mode on/off is P
 
 ---
 
+## 📊 Summary
+
+### `GET /api/summary`
+
+The dashboard summary (spec 5.7), across every expense at once.
+
+**`200 OK` Response**
+```json
+{
+  "annualTotal": 1234.56,
+  "monthlyTotal": 102.88,
+  "activeCount": 8,
+  "incompleteCount": 1,
+  "trialCount": 0,
+  "inactiveCount": 2,
+  "next30Days": { "total": 45.97, "count": 3, "until": "2026-07-15" },
+  "monthlyToSetAside": 38.50,
+  "byKind": [
+    {
+      "kind": "Insurance",
+      "annual": 500.00,
+      "monthly": 41.67,
+      "expenses": [ { "id": 11, "name": "Seguro de hogar", "annual": 500.00, "monthly": 41.67, "accentColor": "#50BEAA" } ]
+    }
+  ],
+  "upcomingEvents": [ { "expenseId": 11, "expenseName": "Seguro de hogar", "kind": "Insurance", "accentColor": "#50BEAA", "type": "CancellationDeadline", "date": "2026-12-15", "daysLeft": 25, "renewalDate": "2027-01-15", "noticeAmount": 1, "noticeUnit": "Month" } ]
+}
+```
+`annualTotal`/`monthlyTotal`/`activeCount`/`monthlyToSetAside`/`byKind` only count expenses that are active, complete, and not in trial (the sentence that opens spec 5.7). `incompleteCount`/`trialCount`/`inactiveCount` (paused + cancelled) are the other three categories, mutually exclusive with that one and with each other — each expense counts in exactly one of the four. `next30Days` is the spec's own explicit exception: if an expense is still in trial today but its trial ends within the 30-day window, the real charge that lands right after the trial still counts here, even though that same expense doesn't add to `annualTotal` or `activeCount`. `upcomingEvents` is spec 5.5's combined list — every expense's events (without the restriction above: it includes `PromoEnd`/`TrialEnd`/`CommitmentEnd` from any expense, counted or not), re-sorted by date and then by name.
+
+No parameters — the summary is always over every expense, there's nothing to filter.
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -280,4 +315,4 @@ Updates the settings. Doesn't include `isDemo` — turning demo mode on/off is P
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-16 (Phase 2, mini-phase F)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-16 (Phase 2, mini-phase G)</sub></p>

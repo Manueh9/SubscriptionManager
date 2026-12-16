@@ -161,3 +161,6 @@ Content-Type: application/json
   "reminderDaysBefore": 7,
   "reminderHour": 9
 }
+
+### The dashboard summary across every expense
+GET {{baseUrl}}/api/summary

@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 en curso)**: estos endpoints ya incluyen los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` y `GET`/`PUT /api/settings`. `GET /api/summary` y `GET /api/forecast` todavía no existen — son las mini-fases G y H de la Fase 2.
+> **Estado (Fase 2 en curso)**: estos endpoints ya incluyen los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings` y `GET /api/summary`. `GET /api/forecast` todavía no existe — es la mini-fase H de la Fase 2.
 
 ---
 
@@ -13,7 +13,8 @@
 1. [Notas generales](#notas-generales)
 2. [Expenses](#-expenses)
 3. [Settings](#-settings)
-4. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+4. [Summary](#-summary)
+5. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -267,6 +268,40 @@ Actualiza los ajustes. No incluye `isDemo` — activar/desactivar el modo demo e
 
 ---
 
+## 📊 Summary
+
+### `GET /api/summary`
+
+El resumen del panel principal (apartado 5.7), sobre todos los gastos a la vez.
+
+**Respuesta `200 OK`**
+```json
+{
+  "annualTotal": 1234.56,
+  "monthlyTotal": 102.88,
+  "activeCount": 8,
+  "incompleteCount": 1,
+  "trialCount": 0,
+  "inactiveCount": 2,
+  "next30Days": { "total": 45.97, "count": 3, "until": "2026-07-15" },
+  "monthlyToSetAside": 38.50,
+  "byKind": [
+    {
+      "kind": "Insurance",
+      "annual": 500.00,
+      "monthly": 41.67,
+      "expenses": [ { "id": 11, "name": "Seguro de hogar", "annual": 500.00, "monthly": 41.67, "accentColor": "#50BEAA" } ]
+    }
+  ],
+  "upcomingEvents": [ { "expenseId": 11, "expenseName": "Seguro de hogar", "kind": "Insurance", "accentColor": "#50BEAA", "type": "CancellationDeadline", "date": "2026-12-15", "daysLeft": 25, "renewalDate": "2027-01-15", "noticeAmount": 1, "noticeUnit": "Month" } ]
+}
+```
+`annualTotal`/`monthlyTotal`/`activeCount`/`monthlyToSetAside`/`byKind` solo cuentan los gastos activos, completos y que no están en prueba (la frase que abre el apartado 5.7). `incompleteCount`/`trialCount`/`inactiveCount` (pausados + dados de baja) son las otras tres categorías, mutuamente excluyentes con la anterior y entre sí — cada gasto cuenta en una sola de las cuatro. `next30Days` es la excepción explícita de la especificación: si un gasto todavía está en prueba hoy pero su prueba termina dentro de la ventana de 30 días, el cobro real que llega justo después de la prueba sí se cuenta aquí, aunque ese mismo gasto no sume a `annualTotal` ni a `activeCount`. `upcomingEvents` es la lista combinada del apartado 5.5 — los eventos de **todos** los gastos (sin la restricción de arriba: incluye `PromoEnd`/`TrialEnd`/`CommitmentEnd` de cualquier gasto, esté o no entre los que cuentan), reordenados por fecha y luego por nombre.
+
+Sin ningún parámetro — el resumen es siempre sobre todos los gastos, no hay nada que filtrar.
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -280,4 +315,4 @@ Actualiza los ajustes. No incluye `isDemo` — activar/desactivar el modo demo e
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-16 (Fase 2, mini-fase F)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-16 (Fase 2, mini-fase G)</sub></p>
