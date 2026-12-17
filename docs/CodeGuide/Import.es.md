@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada. Mini-fase D (resto del apartado 9.5): con una `ColumnMapping` ya decidida, convertir cada fila de datos en un `Movement` de verdad (o descartarla, contando `skippedRows`), y fundir en uno los movimientos idénticos que aparezcan repetidos entre varios ficheros de la misma sesión.
+El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada. Mini-fase D (resto del apartado 9.5): con una `ColumnMapping` ya decidida, convertir cada fila de datos en un `Movement` de verdad (o descartarla, contando `skippedRows`), y fundir en uno los movimientos idénticos que aparezcan repetidos entre varios ficheros de la misma sesión. Mini-fase E (apartado 9.6) — la pieza más grande de todas, dividida a su vez en 5 sub-pasos (E1 a E5): E1 normaliza el concepto bancario a solo lo que identifica el servicio, y agrupa los cargos que comparten ese concepto normalizado.
 
 ---
 
@@ -495,3 +495,50 @@ Las cuatro razones del apartado 9.5, en el mismo orden en que las lista la espec
 public static IReadOnlyList<Movement> Deduplicate(IEnumerable<Movement> movements)
 ```
 Esta función no la llama `Normalize` por su cuenta: cada fichero se normaliza por separado primero, y es quien orquesta la sesión completa (mini-fase G) quien junta los movimientos de todos los ficheros subidos y llama aquí una sola vez, al final — tal cual pide el apartado 9.5, que habla de "dos ficheros de la misma sesión" que se solapan, no de duplicados dentro de un único fichero. La clave de igualdad es `(fecha, importe, concepto normalizado)`, con el mismo `TextNormalization.Normalize` que usa el resto del importador — así "SUPERMERCADO" y "  supermercado  " cuentan como el mismo concepto a efectos de deduplicación, sin que haga falta la normalización mucho más agresiva del apartado 9.6 (que vendrá en la mini-fase E, y es para agrupar, no para esto).
+
+---
+
+## Mini-fase E — detección de cobros recurrentes (apartado 9.6), en 5 sub-pasos
+
+La pieza más grande del importador, trabajando siempre sobre los movimientos de **todos** los ficheros de la sesión ya normalizados (mini-fase D) y deduplicados. E1 (abajo) es el primer sub-paso; E2 a E5 vendrán después, cada uno sobre el anterior.
+
+### `TextNormalization.cs` — `StripAccents` y `CollapseWhitespace`, ahora públicos por separado
+
+```csharp
+public static string StripAccents(string text) // sin cambiar mayúsculas/minúsculas
+public static string CollapseWhitespace(string text)
+```
+Hasta la mini-fase D, `Normalize` (minúsculas) era la única normalización del importador. El apartado 9.6 pide algo parecido pero en **mayúsculas** ("mayúsculas y sin tildes") — así que, en vez de duplicar el código de quitar tildes dentro de `ConceptGrouping`, se extrajeron las dos mitades independientes de `Normalize` (quitar tildes; colapsar espacios) a métodos propios y reutilizables. `Normalize` en sí no cambia de comportamiento, solo pasó a estar escrita en términos de los otros dos.
+
+### `ConceptGrouping.cs` (apartado 9.6, paso 1 y la primera mitad del paso 2) — E1
+
+```csharp
+public sealed record ConceptGroup(string NormalizedConcept, IReadOnlyList<Movement> Charges);
+
+public static string Normalize(string concept)
+public static IReadOnlyList<ConceptGroup> Group(IEnumerable<Movement> movements)
+```
+
+**El orden de las cuatro limpiezas del paso 1 importa.** El apartado 9.6 las lista como viñetas independientes ("quitar secuencias de 4+ dígitos...", "quitar máscaras tipo XXXX1234", "quitar prefijos habituales"), pero aplicarlas en el orden equivocado deja basura suelta:
+
+```csharp
+var upper = TextNormalization.StripAccents(concept).ToUpperInvariant();
+var withoutDates = ShortDate.Replace(upper, string.Empty);          // "01/02" antes de...
+var withoutReferences = CardMaskOrLongDigits.Replace(withoutDates, string.Empty); // ...quitar dígitos sueltos
+```
+Si una fecha completa como "01/02/2026" se encontrara primero con la regla de "4 o más dígitos", solo se comería el año ("2026"), dejando "01/02/" con una barra colgando. Al revés — la fecha corta `dd/mm` primero, los dígitos de 4 o más después — "01/02" se quita entero como fecha, y lo que le sigue ("/2026") pierde su "2026" con la otra regla, dejando solo una barra suelta que sí se limpia después:
+
+```csharp
+private static readonly Regex DanglingPunctuation = new(@"(^|(?<=\s))[/\-.]+((?=\s)|$)", RegexOptions.Compiled);
+```
+Esta expresión regular es la red de seguridad para esa barra (o guion, o punto) que las dos limpiezas anteriores pueden dejar aislada — pero solo cuando está sola, al principio/final del texto o rodeada de espacios; un punto como el de "NETFLIX.COM" no toca ningún espacio ni ningún borde, así que no se ve afectado.
+
+**Las máscaras y los dígitos largos comparten una sola expresión regular**, no dos:
+```csharp
+private static readonly Regex CardMaskOrLongDigits = new(@"X{4,}\d*|\d{4,}", RegexOptions.Compiled);
+```
+Un número de tarjeta enmascarado como "4532XXXXXXXX1234" tiene, en realidad, dos partes que cada regla por separado ya sabría reconocer: "4532" son 4 dígitos sueltos, y "XXXXXXXX1234" es la máscara propiamente dicha (cuatro o más `X` seguidas, opcionalmente, de más dígitos). Una sola expresión con alternancia (`|`) encuentra las dos partes en una sola pasada, en vez de encadenar dos `Regex.Replace` distintos para lo que, en la práctica, siempre aparece junto.
+
+**Los prefijos se prueban del más largo al más corto**, calculado una vez (`PrefixesByDescendingLength`), no escritos a mano en ese orden — así "ADEUDO SEPA" nunca puede perder la carrera contra su propio prefijo "ADEUDO": si se probara primero el corto, se quitaría solo "ADEUDO" y "SEPA" se quedaría colgando como una palabra suelta en medio del concepto.
+
+**`Group`** filtra primero los cargos (`Amount < 0`, tal cual pide el apartado 9.6) y agrupa por el concepto ya normalizado — pero el importe de cada `Movement` dentro del grupo se queda **tal cual**, en negativo; "tomados en valor absoluto" describe cómo se van a usar sus magnitudes en los sub-pasos siguientes (mediana de días, comparación de importes...), no que el dato en sí cambie de signo aquí. Así `Movement` conserva en todo el importador el mismo significado que le dio la mini-fase D ("negativo para cargos"), sin un segundo tipo "cargo en positivo" redundante.
