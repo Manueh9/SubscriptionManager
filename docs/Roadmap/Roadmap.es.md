@@ -83,7 +83,7 @@
 En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalización, detección de cobros recurrentes, sesiones de importación (apartado 9, endpoints del 7.4) — la fase más grande hasta ahora, troceada en 8 mini-fases, cada una sobre la anterior:
 
 - [x] **A — Lectura a cuadrícula** (9.2): `.xlsx`/`.xls` (ExcelDataReader) y `.csv` (CsvHelper 33.1.0 — la 34.x reescribió su API) a una cuadrícula de celdas (`Import/SpreadsheetReader.cs`), detección de formato por contenido (no por extensión), codificación/separador del CSV, límites de 10 MB/50.000 filas. `AssemblyInit.cs` registra `CodePagesEncodingProvider` (necesario para Windows-1252) con un *module initializer*, no una línea en `Program.cs` — así funciona también en los tests puros, que nunca llegan a ejecutar `Main`. Ver [Import.es.md](../CodeGuide/Import.es.md).
-- [ ] **B — Parseo de fechas e importes** (9.5, el núcleo): funciones puras de parseo (formatos de fecha, número de serie de Excel, ambigüedad día/mes, formatos de importe, separador decimal por columna) — motor de cálculo sin E/S, como `Calculation/`.
+- [x] **B — Parseo de fechas e importes** (9.5, el núcleo): `Import/DateParsing.cs` y `AmountParsing.cs`, funciones puras (formatos de fecha, número de serie de Excel, ambigüedad día/mes por columna, formatos de importe, separador decimal por columna convertido en un sistema de votos) — motor de cálculo sin E/S, como `Calculation/`. El parseo de importes delega en `decimal.TryParse` con un `NumberStyles`/`NumberFormatInfo` a medida en vez de código propio para signo/paréntesis/miles.
 - [ ] **C — Cabecera y asignación de columnas** (9.3, 9.4): puntuación de cabecera, detección de columnas por contenido (fecha/importe/saldo/cargo-abono/signo/concepto), sinónimos, confianza, `ImportProfile` (firma de cabecera, ya existía desde la Fase 1).
 - [ ] **D — Normalización de filas a movimientos** (resto de 9.5): filas que se saltan, deduplicación entre ficheros de la misma sesión.
 - [ ] **E — Detección de cobros recurrentes** (9.6): normalizar concepto para agrupar, separar en series, fusión por catálogo (patrón más largo gana, `kindHints`, caso luz/gas), clasificación de intervalo y regularidad, confianza, el cajón "probablemente no son gastos fijos".
@@ -119,4 +119,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-17 (Fase 4, mini-fase A)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-17 (Fase 4, mini-fase B)</sub></p>

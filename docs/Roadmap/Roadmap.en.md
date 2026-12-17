@@ -83,7 +83,7 @@
 In progress. Excel/CSV reading, header and column detection, normalization, recurring-charge detection, import sessions (section 9, section 7.4's endpoints) — the biggest phase so far, split into 8 mini-phases, each building on the previous one:
 
 - [x] **A — Reading into a grid** (9.2): `.xlsx`/`.xls` (ExcelDataReader) and `.csv` (CsvHelper 33.1.0 — 34.x rewrote its API) into a cell grid (`Import/SpreadsheetReader.cs`), format detection by content (not extension), CSV encoding/separator, 10MB/50,000-row limits. `AssemblyInit.cs` registers `CodePagesEncodingProvider` (needed for Windows-1252) via a module initializer, not a line in `Program.cs` — so it also works in pure unit tests, which never run `Main`. See [Import.es.md](../CodeGuide/Import.es.md) (Spanish only).
-- [ ] **B — Date and amount parsing** (9.5's core): pure parsing functions (date formats, Excel serial numbers, day/month ambiguity, amount formats, per-column decimal separator) — an I/O-free calculation engine, like `Calculation/`.
+- [x] **B — Date and amount parsing** (9.5's core): `Import/DateParsing.cs` and `AmountParsing.cs`, pure functions (date formats, Excel serial numbers, per-column day/month ambiguity, amount formats, per-column decimal separator turned into a voting system) — an I/O-free calculation engine, like `Calculation/`. Amount parsing delegates to `decimal.TryParse` with a tailored `NumberStyles`/`NumberFormatInfo` instead of hand-rolled sign/parentheses/thousands logic.
 - [ ] **C — Header and column assignment** (9.3, 9.4): header scoring, content-based column detection (date/amount/balance/debit-credit/sign/concept), synonyms, confidence, `ImportProfile` (header signature, already existed since Phase 1).
 - [ ] **D — Normalizing rows into movements** (the rest of 9.5): skipped rows, deduplication across files in the same session.
 - [ ] **E — Recurring-charge detection** (9.6): normalizing the concept for grouping, splitting into series, catalog-based merging (longest pattern wins, `kindHints`, the electricity/gas case), interval and regularity classification, confidence, the "probably not fixed expenses" bucket.
@@ -119,4 +119,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-17 (Phase 4, mini-phase A)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-17 (Phase 4, mini-phase B)</sub></p>
