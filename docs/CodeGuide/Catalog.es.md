@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El catálogo de ~33 servicios españoles conocidos (apartado 10) — datos de referencia de solo lectura, nunca guardados en la base de datos. Cargado en memoria al arrancar (mini-fase A) y expuesto por `GET /api/catalog`/`GET /api/catalog/{id}` (mini-fase B, apartado 7.3, ver [Controllers.es.md](./Controllers.es.md)). Su uso para rellenar valores por defecto en `POST /api/expenses` (apartado 10.4) es la mini-fase C.
+El catálogo de ~33 servicios españoles conocidos (apartado 10) — datos de referencia de solo lectura, nunca guardados en la base de datos. Cargado en memoria al arrancar (mini-fase A) y expuesto por `GET /api/catalog`/`GET /api/catalog/{id}` (mini-fase B, apartado 7.3). Desde la mini-fase C, `RecurringExpensesController` también llama a `FindById` para rellenar los campos que falten en `POST /api/expenses` cuando llega `catalogId` (apartado 10.4) — ver [Controllers.es.md](./Controllers.es.md).
 
 ---
 

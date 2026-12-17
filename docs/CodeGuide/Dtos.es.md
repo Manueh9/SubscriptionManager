@@ -8,12 +8,18 @@ Veintiún ficheros, todos `record` (ver [Concepts.md § DTOs](../Concepts/Concep
 
 ## `RecurringExpenseCreateRequest.cs`
 
-Espejo del constructor de `RecurringExpense` (ver [Domain.es.md](./Domain.es.md)) — mismos 23 campos, mismo orden, mismos valores por defecto. No incluye `isDemo`: no es algo que se deba poder fijar por la API normal, solo lo usará el modo demo (Fase 7) por su cuenta.
+Espejo del constructor de `RecurringExpense` (ver [Domain.es.md](./Domain.es.md)) — mismos 23 campos, mismo orden. No incluye `isDemo`: no es algo que se deba poder fijar por la API normal, solo lo usará el modo demo (Fase 7) por su cuenta.
 
 ```csharp
 [EnumDataType(typeof(ExpenseKind), ErrorMessage = "El tipo de gasto indicado no es válido.")] ExpenseKind Kind
 ```
 Mismo patrón ya visto con `BillingCycle`/`SubscriptionStatus`: si llega un número que no corresponde a ningún valor de `ExpenseKind`, la petición se rechaza con `400` **antes** de que la acción del controller llegue a ejecutarse. Aquí hay cuatro enums distintos con esta misma protección (`Kind`, `IntervalUnit`, `AmountMode`, `NoticeUnit`) — uno por cada campo de la entidad que es un enum "de entrada".
+
+### `Name`/`Kind`/`IntervalCount`/`IntervalUnit`/`AmountMode`: anulables desde la Fase 3, mini-fase C
+
+Hasta la mini-fase C, `Kind` no tenía valor por defecto en absoluto (obligatorio en el JSON) e `IntervalCount`/`IntervalUnit`/`AmountMode` tenían uno fijo (`1`/`Month`/`Fixed`) — si la petición no los mandaba, el DTO ya les ponía ese valor **antes** de que el controller pudiera hacer nada, así que no había manera de distinguir "no venía" de "venía explícitamente con el mismo valor que el por defecto". `catalogId` (apartado 10.4) necesita justo esa distinción: si el catálogo dice que `ibi` es `Tax`/`Year`, y la petición no manda `kind` en absoluto, tiene que ganar el catálogo — pero si la petición sí manda `kind: "Subscription"` a propósito (aunque sea "el mismo valor que ya tenía el DTO por defecto" en los casos de `IntervalCount`/`IntervalUnit`/`AmountMode`), tiene que ganar la petición.
+
+La solución: estos cinco campos pasan a ser anulables (`string? Name`, `ExpenseKind? Kind`, `int? IntervalCount`, `IntervalUnit? IntervalUnit`, `AmountMode? AmountMode`, todos `= null` por defecto), y es el controller (`RecurringExpensesController.NewExpenseFrom`, ver [Controllers.es.md](./Controllers.es.md)) quien resuelve la cadena `petición ?? catálogo ?? el mismo valor literal de siempre` — así que, sin `catalogId`, el comportamiento es exactamente el que ya había. Efecto secundario, y una mejora real: antes, omitir `name` por completo disparaba la validación automática de `[ApiController]` para tipos de referencia no anulables, devolviendo el mensaje en **inglés** "The Name field is required" — con `Name` ya anulable, ese caso cae ahora en la validación del propio dominio (`RecurringExpense.EnsureIsValid`, que ya rechazaba un nombre en blanco), con su mensaje en español de siempre ("El nombre no puede estar vacío"). Las dos situaciones (nombre ausente del todo, nombre con solo espacios) dan ahora la misma forma de error, donde antes daban dos distintas.
 
 ## `RecurringExpenseUpdateRequest.cs`
 

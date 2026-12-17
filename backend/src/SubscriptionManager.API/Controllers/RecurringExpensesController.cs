@@ -4,6 +4,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SubscriptionManager.API.Calculation;
+using SubscriptionManager.API.Catalog;
 using SubscriptionManager.API.DTO;
 using SubscriptionManager.API.Domain.Entities;
 using SubscriptionManager.API.Domain.Enum;
@@ -18,7 +19,7 @@ namespace SubscriptionManager.API.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/expenses")]
-public class RecurringExpensesController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider) : ControllerBase
+public class RecurringExpensesController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider, CatalogService catalogService) : ControllerBase
 {
     private DateOnly Today => DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
 
@@ -121,7 +122,7 @@ public class RecurringExpensesController(SubscriptionManagerDbContext dbContext,
     [HttpPost]
     public async Task<ActionResult<RecurringExpenseResponse>> Create(RecurringExpenseCreateRequest request)
     {
-        var expense = NewExpenseFrom(request);
+        var expense = NewExpenseFrom(request, CatalogItemFor(request.CatalogId));
 
         dbContext.RecurringExpenses.Add(expense);
         await dbContext.SaveChangesAsync();
@@ -143,22 +144,30 @@ public class RecurringExpensesController(SubscriptionManagerDbContext dbContext,
     [HttpPost("preview")]
     public ActionResult<RecurringExpenseResponse> Preview(RecurringExpenseCreateRequest request)
     {
-        var expense = NewExpenseFrom(request);
+        var expense = NewExpenseFrom(request, CatalogItemFor(request.CatalogId));
 
         return Ok(ToResponse(expense, Today, [], []));
     }
 
-    private static RecurringExpense NewExpenseFrom(RecurringExpenseCreateRequest request) => new(
-        name: request.Name,
-        kind: request.Kind,
+    private CatalogItem? CatalogItemFor(string? catalogId) => catalogId is null ? null : catalogService.FindById(catalogId);
+
+    // Spec 10.4: when catalogId names a real item, whatever the request didn't send for
+    // these fields comes from the catalog instead — falling back to the exact same literal
+    // defaults as before (Subscription/1/Month/Fixed/null) once neither has an answer, so a
+    // request with no catalogId behaves exactly as it always did. An unrecognized catalogId
+    // (CatalogItemFor returns null) is treated the same as no catalogId at all — spec 10.4
+    // doesn't say to reject it, and the id is still stored on the expense either way.
+    private static RecurringExpense NewExpenseFrom(RecurringExpenseCreateRequest request, CatalogItem? catalogItem) => new(
+        name: request.Name ?? catalogItem?.Name ?? "",
+        kind: request.Kind ?? catalogItem?.Kind ?? ExpenseKind.Subscription,
         description: request.Description,
-        intervalCount: request.IntervalCount,
-        intervalUnit: request.IntervalUnit,
+        intervalCount: request.IntervalCount ?? catalogItem?.IntervalCount ?? 1,
+        intervalUnit: request.IntervalUnit ?? catalogItem?.IntervalUnit ?? IntervalUnit.Month,
         anchorDate: request.AnchorDate,
-        activeMonths: request.ActiveMonths,
+        activeMonths: request.ActiveMonths ?? catalogItem?.ActiveMonths,
         startDate: request.StartDate,
         endDate: request.EndDate,
-        amountMode: request.AmountMode,
+        amountMode: request.AmountMode ?? catalogItem?.AmountMode ?? AmountMode.Fixed,
         amount: request.Amount,
         amountMin: request.AmountMin,
         amountMax: request.AmountMax,
@@ -167,11 +176,11 @@ public class RecurringExpensesController(SubscriptionManagerDbContext dbContext,
         promoEndDate: request.PromoEndDate,
         priceAfterPromo: request.PriceAfterPromo,
         trialEndDate: request.TrialEndDate,
-        noticeAmount: request.NoticeAmount,
-        noticeUnit: request.NoticeUnit,
+        noticeAmount: request.NoticeAmount ?? catalogItem?.Notice?.Amount,
+        noticeUnit: request.NoticeUnit ?? catalogItem?.Notice?.Unit,
         remindBeforeDeadline: request.RemindBeforeDeadline,
-        accentColor: request.AccentColor,
-        icon: request.Icon,
+        accentColor: request.AccentColor ?? catalogItem?.AccentColor,
+        icon: request.Icon ?? catalogItem?.Icon,
         catalogId: request.CatalogId);
 
     #endregion

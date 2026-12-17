@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 completa, Fase 3 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Falta que `catalogId` rellene valores por defecto en `POST /api/expenses` (mini-fase C de la Fase 3).
+> **Estado (Fase 2 y Fase 3 completas)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`.
 
 ---
 
@@ -155,16 +155,23 @@ Recibe el mismo cuerpo que `POST /api/expenses` y devuelve los campos calculados
 
 ### `POST /api/expenses`
 
-Crea un gasto. Solo `name` y `kind` son obligatorios; todo lo demás tiene el valor por defecto del apartado 4.3 de la especificación si se omite. Si falta `anchorDate`, o el importe que le corresponde a `amountMode`, se crea igualmente pero con `isIncomplete: true`.
+Crea un gasto. `name`/`kind`/`intervalCount`/`intervalUnit`/`amountMode` tienen el valor por defecto del apartado 4.3 si se omiten (`name` solo puede quedar vacío de verdad si tampoco hay `catalogId` que lo rellene — ver abajo). Si falta `anchorDate`, o el importe que le corresponde a `amountMode`, se crea igualmente pero con `isIncomplete: true`.
 
 **Cuerpo mínimo**
 ```json
 { "name": "Netflix", "kind": "Subscription", "amount": 15.99 }
 ```
 
+**`catalogId`** (apartado 10.4): si viene y corresponde a un elemento real del catálogo (`GET /api/catalog/{id}`), cada uno de estos campos que la petición **no** incluya se rellena con el valor por defecto de ese elemento: `name`, `kind`, `intervalCount`, `intervalUnit`, `amountMode`, `activeMonths`, `noticeAmount`/`noticeUnit`, `accentColor`, `icon`. Un campo que sí venga en la petición nunca se pisa, aunque coincida por casualidad con lo que el catálogo habría puesto. Un `catalogId` que no existe en el catálogo se ignora en silencio (no rechaza la petición) — el valor se guarda igualmente en `catalogId`.
+
+```json
+{ "catalogId": "seguro-hogar", "amount": 286.00, "anchorDate": "2026-01-15" }
+```
+Con ese cuerpo, el gasto creado sale con `name: "Seguro de hogar"`, `kind: "Insurance"`, `intervalCount: 1`, `intervalUnit: "Year"`, `noticeAmount: 1`, `noticeUnit: "Month"`, `accentColor: "#50BEAA"` e `icon: "home"` — ninguno de ellos estaba en el cuerpo de la petición.
+
 **Respuesta `201 Created`** — el gasto creado, misma forma que `GET /api/expenses/{id}` sin `charges`/`priceHistory`. Cabecera `Location` apuntando a `GET /api/expenses/{id}`.
 
-**Respuesta `400 Bad Request`** — cualquier regla del apartado 4.3 (nombre vacío, `amountMax < amountMin`, `activeMonths` con unidad anual, preaviso sin su pareja, color/icono inválidos...), o un valor de enum no definido.
+**Respuesta `400 Bad Request`** — cualquier regla del apartado 4.3 (nombre vacío —ni en la petición ni en el catálogo—, `amountMax < amountMin`, `activeMonths` con unidad anual, preaviso sin su pareja, color/icono inválidos...), o un valor de enum no definido.
 
 ---
 
@@ -392,4 +399,4 @@ Busca por nombre y alias, sin distinguir mayúsculas ni tildes. Máximo 10 resul
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-17 (Fase 3, mini-fase B)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-17 (Fase 3 completa, mini-fase C)</sub></p>

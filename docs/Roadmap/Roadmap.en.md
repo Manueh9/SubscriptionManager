@@ -29,7 +29,7 @@
 | 0 | Base: license/CLA, SPDX headers, DB location, startup security, `TimeProvider`, Spanish messages | ✅ Done |
 | 1 | Data model & migration: `RecurringExpense`, `ChargeRecord`, new enums, end of `Category` | ✅ Done |
 | 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | ✅ Done |
-| 3 | Catalog of ~33 Spanish services | 🔄 In progress |
+| 3 | Catalog of ~33 Spanish services | ✅ Done |
 | 4 | Bank statement importer (Excel/CSV) | 🔲 Not started |
 | 5 | ICS calendar | 🔲 Not started |
 | 6 | Backup (own JSON format) and Wallos import | 🔲 Not started |
@@ -72,11 +72,11 @@
 
 ## 📚 Phase 3 — Catalog
 
-In progress. Embedded catalog of ~33 Spanish services (section 10), with bank-statement recognition patterns and defaults. The actual recognition algorithm against real bank concepts (`bankPatterns`/`kindHints`, section 9.6) is out of scope — that's the importer, Phase 4; here the catalog just stores them.
+**Done.** Embedded catalog of ~33 Spanish services (section 10), with bank-statement recognition patterns and defaults. The actual recognition algorithm against real bank concepts (`bankPatterns`/`kindHints`, section 9.6) is out of scope — that's the importer, Phase 4; here the catalog just stores them.
 
 - [x] **A — Embedded catalog**: `Catalog/catalog.es.json` (33 items + `kindHints`, sections 10.1-10.3), a C# model (`CatalogItem`/`CatalogKindHint`/`CatalogDocument`), `CatalogService` (`Singleton`) loads it once at startup. A real snag along the way: the `.es.` in the filename tripped MSBuild's culture-satellite convention (`WithCulture="false"` in the `.csproj` fixes it) — see [Catalog.es.md](../CodeGuide/Catalog.es.md) (Spanish only).
 - [x] **B — Endpoints**: `GET /api/catalog?q=` (search by name/alias, case/accent-insensitive, max 10) and `GET /api/catalog/{id}` (section 7.3), with `CatalogController` and `CatalogService.Search`/`FindById`. Returns `CatalogItem` directly, with no DTO of its own — nothing to round, nothing from EF Core to hide.
-- [ ] **C — `catalogId` on `POST /api/expenses`**: catalog defaults for whichever fields are missing (section 10.4).
+- [x] **C — `catalogId` on `POST /api/expenses`**: catalog defaults for whichever fields are missing (section 10.4). `Name`/`Kind`/`IntervalCount`/`IntervalUnit`/`AmountMode` become nullable on `RecurringExpenseCreateRequest`, to tell "wasn't sent" apart from "was sent with the same value as the default" — without a `catalogId`, behavior is unchanged. Along the way, a completely absent name (not just a blank one) now gets the domain's own Spanish error message instead of ASP.NET Core's automatic English one.
 
 ## 🏦 Phase 4 — Importer
 
@@ -110,4 +110,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-17 (Phase 3 in progress)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-17 (Phase 3 complete)</sub></p>

@@ -29,7 +29,7 @@
 | 0 | Base: licencia/CLA, cabeceras SPDX, ubicación de la BD, seguridad de arranque, `TimeProvider`, mensajes en español | ✅ Hecho |
 | 1 | Modelo y migración: `RecurringExpense`, `ChargeRecord`, enums nuevos, fin de `Category` | ✅ Hecho |
 | 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | ✅ Hecho |
-| 3 | Catálogo de ~33 servicios españoles | 🔄 En progreso |
+| 3 | Catálogo de ~33 servicios españoles | ✅ Hecho |
 | 4 | Importador de extractos bancarios (Excel/CSV) | 🔲 Sin empezar |
 | 5 | Calendario ICS | 🔲 Sin empezar |
 | 6 | Copia de seguridad (JSON propio) e importación desde Wallos | 🔲 Sin empezar |
@@ -72,11 +72,11 @@
 
 ## 📚 Fase 3 — Catálogo
 
-En progreso. Catálogo embebido de ~33 servicios españoles (apartado 10), con patrones de reconocimiento bancario y valores por defecto. El algoritmo de reconocimiento contra conceptos bancarios reales (`bankPatterns`/`kindHints`, apartado 9.6) queda fuera — es del importador, Fase 4; aquí el catálogo solo los guarda.
+**Completa.** Catálogo embebido de ~33 servicios españoles (apartado 10), con patrones de reconocimiento bancario y valores por defecto. El algoritmo de reconocimiento contra conceptos bancarios reales (`bankPatterns`/`kindHints`, apartado 9.6) queda fuera — es del importador, Fase 4; aquí el catálogo solo los guarda.
 
 - [x] **A — Catálogo embebido**: `Catalog/catalog.es.json` (33 elementos + `kindHints`, apartados 10.1-10.3), modelo en C# (`CatalogItem`/`CatalogKindHint`/`CatalogDocument`), `CatalogService` (`Singleton`) lo carga una vez al arrancar. Escollo real resuelto: `.es.` en el nombre del fichero lo hacía caer en la convención de culturas de MSBuild (`WithCulture="false"` en el `.csproj`) — ver [Catalog.es.md](../CodeGuide/Catalog.es.md).
 - [x] **B — Endpoints**: `GET /api/catalog?q=` (búsqueda por nombre/alias, sin mayúsculas/tildes, máx. 10) y `GET /api/catalog/{id}` (apartado 7.3), con `CatalogController` y `CatalogService.Search`/`FindById`. Devuelve `CatalogItem` directamente, sin DTO propio — no tiene importes que redondear ni nada de EF Core que esconder.
-- [ ] **C — `catalogId` en `POST /api/expenses`**: valores por defecto del catálogo para los campos que no vengan (apartado 10.4).
+- [x] **C — `catalogId` en `POST /api/expenses`**: valores por defecto del catálogo para los campos que no vengan (apartado 10.4). `Name`/`Kind`/`IntervalCount`/`IntervalUnit`/`AmountMode` pasan a ser anulables en `RecurringExpenseCreateRequest`, para poder distinguir "no venía" de "venía con el mismo valor que el por defecto" — sin `catalogId`, el comportamiento es idéntico al de antes. De paso, un nombre completamente ausente (no solo en blanco) pasa a dar el mensaje de error en español del dominio, en vez del mensaje automático en inglés de ASP.NET Core.
 
 ## 🏦 Fase 4 — Importador
 
@@ -110,4 +110,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-17 (Fase 3 en curso)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-17 (Fase 3 completa)</sub></p>

@@ -11,6 +11,17 @@ Content-Type: application/json
   "amount": 15.99
 }
 
+### Create from a catalog item — name, kind, interval, notice, color and icon all come
+### from "seguro-hogar" (spec 10.4); only amount and anchorDate are this request's own
+POST {{baseUrl}}/api/expenses
+Content-Type: application/json
+
+{
+  "catalogId": "seguro-hogar",
+  "amount": 286.00,
+  "anchorDate": "2026-01-15"
+}
+
 ### Preview the calculated fields for a complete expense — nothing is saved
 POST {{baseUrl}}/api/expenses/preview
 Content-Type: application/json

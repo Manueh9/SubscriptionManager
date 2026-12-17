@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 complete, Phase 3 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. Still missing: `catalogId` filling in defaults on `POST /api/expenses` (Phase 3's mini-phase C).
+> **Status (Phase 2 and Phase 3 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`.
 
 ---
 
@@ -155,16 +155,23 @@ Takes the same body as `POST /api/expenses` and returns the calculated fields **
 
 ### `POST /api/expenses`
 
-Creates an expense. Only `name` and `kind` are required; everything else defaults per spec 4.3 if omitted. If `anchorDate` is missing, or the amount field `amountMode` needs, it's still created, just with `isIncomplete: true`.
+Creates an expense. `name`/`kind`/`intervalCount`/`intervalUnit`/`amountMode` default per spec 4.3 if omitted (`name` can only end up genuinely empty if there's no `catalogId` to fill it in either — see below). If `anchorDate` is missing, or the amount field `amountMode` needs, it's still created, just with `isIncomplete: true`.
 
 **Minimal body**
 ```json
 { "name": "Netflix", "kind": "Subscription", "amount": 15.99 }
 ```
 
+**`catalogId`** (spec 10.4): if it's given and matches a real catalog item (`GET /api/catalog/{id}`), whichever of these fields the request doesn't include gets that item's default instead: `name`, `kind`, `intervalCount`, `intervalUnit`, `amountMode`, `activeMonths`, `noticeAmount`/`noticeUnit`, `accentColor`, `icon`. A field that *is* in the request is never overridden, even if it happens to match what the catalog would have set. An unrecognized `catalogId` is silently ignored (doesn't reject the request) — the value is still stored in `catalogId` either way.
+
+```json
+{ "catalogId": "seguro-hogar", "amount": 286.00, "anchorDate": "2026-01-15" }
+```
+With that body, the created expense comes back with `name: "Seguro de hogar"`, `kind: "Insurance"`, `intervalCount: 1`, `intervalUnit: "Year"`, `noticeAmount: 1`, `noticeUnit: "Month"`, `accentColor: "#50BEAA"` and `icon: "home"` — none of which were in the request body.
+
 **`201 Created` Response** — the created expense, same shape as `GET /api/expenses/{id}` minus `charges`/`priceHistory`. `Location` header pointing to `GET /api/expenses/{id}`.
 
-**`400 Bad Request` Response** — any spec 4.3 rule (empty name, `amountMax < amountMin`, `activeMonths` with a yearly unit, a notice period missing its pair, an invalid color/icon...), or an undefined enum value.
+**`400 Bad Request` Response** — any spec 4.3 rule (empty name — neither in the request nor from the catalog —, `amountMax < amountMin`, `activeMonths` with a yearly unit, a notice period missing its pair, an invalid color/icon...), or an undefined enum value.
 
 ---
 
@@ -392,4 +399,4 @@ Searches by name and alias, ignoring case and accents. Max 10 results. No `q` re
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-17 (Phase 3, mini-phase B)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-17 (Phase 3 complete, mini-phase C)</sub></p>

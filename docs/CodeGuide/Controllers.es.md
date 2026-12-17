@@ -63,11 +63,35 @@ Antes de la Fase 2, esta consulta proyectaba directamente a `ChargeRecordRespons
 
 ### `Create`/`Preview` — `POST /api/expenses` / `POST /api/expenses/preview`
 ```csharp
-private static RecurringExpense NewExpenseFrom(RecurringExpenseCreateRequest request) => new(...);
+private CatalogItem? CatalogItemFor(string? catalogId) => catalogId is null ? null : catalogService.FindById(catalogId);
+
+private static RecurringExpense NewExpenseFrom(RecurringExpenseCreateRequest request, CatalogItem? catalogItem) => new(
+    name: request.Name ?? catalogItem?.Name ?? "",
+    kind: request.Kind ?? catalogItem?.Kind ?? ExpenseKind.Subscription,
+    description: request.Description,
+    intervalCount: request.IntervalCount ?? catalogItem?.IntervalCount ?? 1,
+    intervalUnit: request.IntervalUnit ?? catalogItem?.IntervalUnit ?? IntervalUnit.Month,
+    // ... anchorDate/startDate/endDate/amount/amountMin/amountMax/commitmentEndDate/
+    // earlyCancellationFee/promoEndDate/priceAfterPromo/trialEndDate sin tocar: el
+    // catálogo no tiene opinión sobre ninguno de ellos (apartado 10.1: "sin precios") ...
+    amountMode: request.AmountMode ?? catalogItem?.AmountMode ?? AmountMode.Fixed,
+    // ...
+    noticeAmount: request.NoticeAmount ?? catalogItem?.Notice?.Amount,
+    noticeUnit: request.NoticeUnit ?? catalogItem?.Notice?.Unit,
+    // ...
+    accentColor: request.AccentColor ?? catalogItem?.AccentColor,
+    icon: request.Icon ?? catalogItem?.Icon,
+    catalogId: request.CatalogId);
 ```
 `Create` y `Preview` comparten exactamente la misma construcción del `RecurringExpense` (`NewExpenseFrom`, con **argumentos con nombre**, no posicionales — con 23 parámetros, emparejar por posición a ciegas sería frágil, ver [Domain.es.md](./Domain.es.md)) — la única diferencia entre los dos endpoints es que `Create` hace `Add` + `SaveChangesAsync` antes de responder, y `Preview` no hace ninguna de las dos cosas. `Preview` llama a `ToResponse(expense, Today, [], [])` con listas vacías de cobros/historial a propósito: un gasto que nunca se ha guardado no puede tener ninguno de los dos, así que `totalPaid` sale `0` y `priceChange` sale `null` en la vista previa, aunque el formulario ya tuviera cobros reales cargados en otra pantalla — ese dato no tiene sentido aquí todavía.
 
 `Preview` no es `async` (no tiene ningún `await` dentro) — construir el `RecurringExpense` y calcular sus campos es puro, sin tocar la base de datos.
+
+#### `catalogId` rellena huecos (apartado 10.4, Fase 3 mini-fase C)
+
+`CatalogItemFor` busca el elemento del catálogo una sola vez por petición, antes de llamar a `NewExpenseFrom` — así `NewExpenseFrom` sigue siendo un método `static` puro (no necesita `catalogService`, solo el resultado ya resuelto). Si `request.CatalogId` es `null`, ni se llama a `CatalogService.FindById` — devuelve `null` directamente. Si `CatalogId` no es `null` pero no coincide con ningún elemento real, `FindById` ya devuelve `null` por su cuenta (ver [Catalog.es.md](./Catalog.es.md)): no hay ninguna rama especial aquí para "catalogId desconocido", simplemente `catalogItem` sale `null` y todos los `??` siguientes caen al último valor de la cadena, exactamente como si no hubiera `catalogId` en absoluto. Decisión deliberada: la especificación no dice que haya que rechazar un `catalogId` que no existe, así que no se rechaza — se guarda tal cual en `CatalogId` igualmente.
+
+Cada campo sigue la misma cadena de tres eslabones, `request.Campo ?? catalogItem?.Campo ?? <valor por defecto de siempre>` — el último eslabón es, en cada caso, el literal que el DTO tenía como valor por defecto **antes** de esta mini-fase (`ExpenseKind.Subscription`, `1`, `IntervalUnit.Month`, `AmountMode.Fixed`, o simplemente `null` para los que ya eran anulables) — así que una petición sin `catalogId` se comporta exactamente igual que antes de que esto existiera. `AccentColor`/`Icon`, si ni la petición ni el catálogo los dan, se quedan en `null` — y es la propia `RecurringExpense` quien, con su `kind` ya resuelto, les pone el color/icono por defecto de ese tipo (ver [Domain.es.md](./Domain.es.md)); no hace falta repetir esa lógica aquí.
 
 ### `Update(int id, RecurringExpenseUpdateRequest request)` — `PUT /api/expenses/{id}`
 ```csharp

@@ -78,6 +78,81 @@ public class RecurringExpensesEndpointsTests : IClassFixture<WebApiFactory>
         Assert.Contains("AnchorDate", body.MissingFields);
     }
 
+    // Phase 3, mini-phase C: catalogId fills in whatever the request itself didn't send (spec 10.4).
+
+    [Fact]
+    public async Task Create_FillsDefaultsFromTheCatalog_WhenCatalogIdIsGiven()
+    {
+        // "seguro-hogar": Insurance, 1 Year, Fixed, 1-month notice, #50BEAA/home — and no
+        // explicit name/kind/interval/notice/color/icon in the request at all.
+        var request = new RecurringExpenseCreateRequest(CatalogId: "seguro-hogar", Amount: 286.00m, AnchorDate: new DateOnly(2026, 1, 15));
+
+        var response = await _client.PostAsJsonAsync("/api/expenses", request);
+        var body = await response.Content.ReadFromJsonAsync<RecurringExpenseResponse>(JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(body);
+        Assert.Equal("Seguro de hogar", body.Name);
+        Assert.Equal(ExpenseKind.Insurance, body.Kind);
+        Assert.Equal(1, body.IntervalCount);
+        Assert.Equal(IntervalUnit.Year, body.IntervalUnit);
+        Assert.Equal(AmountMode.Fixed, body.AmountMode);
+        Assert.Equal(1, body.NoticeAmount);
+        Assert.Equal(NoticeUnit.Month, body.NoticeUnit);
+        Assert.Equal("#50BEAA", body.AccentColor);
+        Assert.Equal("home", body.Icon);
+    }
+
+    [Fact]
+    public async Task Create_PrefersExplicitFields_OverCatalogDefaults()
+    {
+        // "netflix" defaults to Subscription/Month — explicitly asking for Utility/Year
+        // must win over whatever the catalog item would have filled in.
+        var request = new RecurringExpenseCreateRequest(
+            "Mi Netflix", ExpenseKind.Utility, CatalogId: "netflix", IntervalUnit: IntervalUnit.Year, Amount: 9.99m);
+
+        var response = await _client.PostAsJsonAsync("/api/expenses", request);
+        var body = await response.Content.ReadFromJsonAsync<RecurringExpenseResponse>(JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(body);
+        Assert.Equal("Mi Netflix", body.Name);
+        Assert.Equal(ExpenseKind.Utility, body.Kind);
+        Assert.Equal(IntervalUnit.Year, body.IntervalUnit);
+    }
+
+    [Fact]
+    public async Task Create_IgnoresAnUnknownCatalogId()
+    {
+        var request = NewRequest() with { CatalogId = "does-not-exist" };
+
+        var response = await _client.PostAsJsonAsync("/api/expenses", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_Returns400_WhenNameIsMissingEntirely_AndThereIsNoCatalogId()
+    {
+        var response = await _client.PostAsJsonAsync("/api/expenses", new RecurringExpenseCreateRequest(Amount: 9.99m));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Preview_AlsoFillsDefaultsFromTheCatalog()
+    {
+        var request = new RecurringExpenseCreateRequest(CatalogId: "seguro-hogar", Amount: 286.00m, AnchorDate: new DateOnly(2026, 1, 15));
+
+        var response = await _client.PostAsJsonAsync("/api/expenses/preview", request);
+        var body = await response.Content.ReadFromJsonAsync<RecurringExpenseResponse>(JsonOptions);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(body);
+        Assert.Equal("Seguro de hogar", body.Name);
+        Assert.Equal(ExpenseKind.Insurance, body.Kind);
+    }
+
     [Fact]
     public async Task GetById_ReturnsTheExpense_WithEmptyChargesAndPriceHistory()
     {
@@ -184,7 +259,7 @@ public class RecurringExpensesEndpointsTests : IClassFixture<WebApiFactory>
     {
         var request = NewRequest();
         var updateRequest = new RecurringExpenseUpdateRequest(
-            request.Name, request.Kind, request.Description, request.IntervalCount, request.IntervalUnit,
+            request.Name!, request.Kind!.Value, request.Description, request.IntervalCount ?? 1, request.IntervalUnit ?? IntervalUnit.Month,
             null, null, null, null, request.Amount, null, null, null, null, null, null, null, true, true,
             "#123456", "wifi", null);
 

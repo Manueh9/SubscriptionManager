@@ -6,17 +6,23 @@ using SubscriptionManager.API.Domain.Enum;
 
 namespace SubscriptionManager.API.DTO;
 
+// Name/Kind/IntervalCount/IntervalUnit/AmountMode are nullable — not because they're
+// optional in general, but so CatalogId (spec 10.4) can tell "the client didn't send this"
+// apart from "the client explicitly chose the same value the catalog would have defaulted
+// to". The controller falls back to catalogId's item, then to the same literal defaults
+// these had before (Subscription/1/Month/Fixed), so behavior without a catalogId is
+// unchanged — see RecurringExpensesController.NewExpenseFrom.
 public record RecurringExpenseCreateRequest(
-    string Name,
-    [EnumDataType(typeof(ExpenseKind), ErrorMessage = "El tipo de gasto indicado no es válido.")] ExpenseKind Kind,
+    string? Name = null,
+    [EnumDataType(typeof(ExpenseKind), ErrorMessage = "El tipo de gasto indicado no es válido.")] ExpenseKind? Kind = null,
     string Description = "",
-    int IntervalCount = 1,
-    [EnumDataType(typeof(IntervalUnit), ErrorMessage = "La unidad de intervalo indicada no es válida.")] IntervalUnit IntervalUnit = IntervalUnit.Month,
+    int? IntervalCount = null,
+    [EnumDataType(typeof(IntervalUnit), ErrorMessage = "La unidad de intervalo indicada no es válida.")] IntervalUnit? IntervalUnit = null,
     DateOnly? AnchorDate = null,
     int? ActiveMonths = null,
     DateOnly? StartDate = null,
     DateOnly? EndDate = null,
-    [EnumDataType(typeof(AmountMode), ErrorMessage = "El modo de importe indicado no es válido.")] AmountMode AmountMode = AmountMode.Fixed,
+    [EnumDataType(typeof(AmountMode), ErrorMessage = "El modo de importe indicado no es válido.")] AmountMode? AmountMode = null,
     decimal? Amount = null,
     decimal? AmountMin = null,
     decimal? AmountMax = null,
