@@ -14,14 +14,6 @@ public static class ColumnDetection
     private const double ContentThreshold = 0.9;
     private const decimal BalanceTolerance = 0.01m;
 
-    private static readonly (string A, string B)[] SignTokenPairs =
-    [
-        ("d", "h"),
-        ("debe", "haber"),
-        ("cargo", "abono"),
-        ("-", "+"),
-    ];
-
     public static ColumnMapping Detect(IReadOnlyList<IReadOnlyList<Cell>> dataRows, IReadOnlyList<Cell>? headerRow = null)
     {
         var columnCount = Math.Max(dataRows.Count == 0 ? 0 : dataRows.Max(row => row.Count), headerRow?.Count ?? 0);
@@ -398,7 +390,7 @@ public static class ColumnDetection
 
             var normalizedValues = nonEmpty.Select(cell => TextNormalization.Normalize(cell.Text)).ToHashSet();
 
-            if (SignTokenPairs.Any(pair => normalizedValues.SetEquals(new[] { pair.A, pair.B })))
+            if (SignTokens.IsKnownPair(normalizedValues))
             {
                 return column.Index;
             }

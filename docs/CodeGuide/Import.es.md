@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada.
+El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada. Mini-fase D (resto del apartado 9.5): con una `ColumnMapping` ya decidida, convertir cada fila de datos en un `Movement` de verdad (o descartarla, contando `skippedRows`), y fundir en uno los movimientos idénticos que aparezcan repetidos entre varios ficheros de la misma sesión.
 
 ---
 
@@ -416,3 +416,82 @@ public static ImportProfile? TryFind(string headerSignature, IEnumerable<ImportP
 public static ColumnMapping ToColumnMapping(ImportProfile profile)
 ```
 "Perfiles recordados" del apartado 9.4, pero **sin** tocar `DbContext` ni ningún repositorio — igual que el resto de `Import/`, esta clase recibe los perfiles candidatos como simples datos y decide con ellos, pura y testeable sin base de datos de por medio. La lectura real (buscar en la tabla `ImportProfiles` por la firma calculada) y la llamada a `profile.MarkUsed()` se conectan más adelante, en la mini-fase G, cuando exista la sesión de importación y los endpoints — aquí solo se resuelve la lógica de "dado este conjunto de perfiles y esta firma, ¿cuál aplica, y cómo se traduce a un `ColumnMapping`?". `ToColumnMapping` siempre marca `ImportConfidence.High`: el apartado 9.4 es explícito en que un perfil guardado se aplica directamente, sin volver a validar por contenido.
+
+---
+
+## `SignTokens.cs` — extraída de la mini-fase C para que `MovementNormalization` la reutilice
+
+```csharp
+public static bool IsKnownPair(IReadOnlySet<string> normalizedDistinctValues)
+public static int? SignOf(string text)
+```
+Los cuatro pares de token del apartado 9.4 ("D/H, Debe/Haber, Cargo/Abono o -/+") solo vivían dentro de `ColumnDetection.DetectSignColumn`, que necesita saber si una columna **es** la columna de signo. La mini-fase D necesita, además, saber qué **significa** cada valor concreto de esa columna ya elegida ("D" → negativo, "H" → positivo) — así que esos cuatro pares se sacaron a este fichero propio, con las dos preguntas por separado (`IsKnownPair` para la primera, `SignOf` para la segunda), y `ColumnDetection` pasó a llamar a `IsKnownPair` en vez de mantener su propia copia de la lista.
+
+---
+
+## `Movement.cs`
+
+```csharp
+public sealed record Movement(DateOnly Date, string Concept, decimal Amount);
+```
+La estructura interna del apartado 9.1, tal cual: "el importe es negativo para cargos y positivo para abonos". Es el tipo de salida de toda la mini-fase D — y, más adelante, la entrada de la detección de cobros recurrentes (apartado 9.6, mini-fase E).
+
+---
+
+## `MovementNormalization.cs` (resto del apartado 9.5)
+
+```csharp
+public sealed record NormalizationResult(IReadOnlyList<Movement> Movements, int SkippedRows);
+
+public static NormalizationResult Normalize(IReadOnlyList<IReadOnlyList<Cell>> dataRows, ColumnMapping mapping)
+```
+Recibe las filas de datos ya recortadas de la cabecera (`HeaderDetection.DataStartRow` en adelante) y la `ColumnMapping` que decidió la mini-fase C, y produce la lista final de `Movement` más el recuento de filas descartadas — sin volver a tocar ninguna lógica de detección de columnas, esa ya está hecha.
+
+### Por qué el orden día/mes no viaja dentro de `ColumnMapping`
+
+```csharp
+var dayMonthOrder = mapping.DateColumn is { } dateColumn
+    ? DateParsing.DetermineDayMonthOrder(TextCellsAt(dataRows, dateColumn))
+    : DayMonthOrder.DayFirst;
+```
+`ColumnMapping` guarda `DateFormat` (una de las seis cadenas que valida `ImportProfile`), no un `DayMonthOrder` — porque `ImportProfile` tampoco tiene ningún campo para eso: un perfil guardado siempre se reaplica asumiendo día-primero, la convención española por defecto, sin volver a mirar el contenido. Aquí, en cambio, sí hay cuadrícula de verdad delante, así que esta función recalcula el orden real de la columna de fecha con la misma función que ya usó `ColumnDetection` — barato, y evita que `ColumnMapping` tuviera que cargar con un dato que `ImportProfile` nunca podría guardar de todas formas.
+
+### `DetermineAmount` — las tres formas de importe del apartado 9.4, en una sola función
+
+```csharp
+if (mapping.AmountColumn is { } amountIndex)
+{
+    var amount = AmountParsing.TryParseAmount(CellAt(row, amountIndex), decimalSeparator);
+    if (amount is null) { return null; }
+    if (mapping.SignColumn is { } signIndex && SignTokens.SignOf(CellAt(row, signIndex).Text) is { } sign)
+    {
+        return Math.Abs(amount.Value) * sign;
+    }
+    return amount;
+}
+
+if (mapping.DebitColumn is { } debitIndex && mapping.CreditColumn is { } creditIndex)
+{
+    var debit = AmountParsing.TryParseAmount(CellAt(row, debitIndex), decimalSeparator);
+    var credit = AmountParsing.TryParseAmount(CellAt(row, creditIndex), decimalSeparator);
+    return debit is null && credit is null ? null : (credit ?? 0m) - (debit ?? 0m);
+}
+```
+Tres casos, uno por cada forma que puede tener el importe según la mini-fase C: una columna de importe sola (con su columna de signo opcional aplicada encima, tomando el valor absoluto antes de multiplicar — el apartado 9.4 ya garantiza que esta columna no tenía negativos propios cuando hay columna de signo, así que el signo real viene siempre de ahí); o cargo y abono, donde "importe = abono − cargo" (apartado 9.4) y una celda vacía en cualquiera de las dos cuenta como `0`, no como fallo — **excepto** si las dos están vacías a la vez, que es precisamente "sin importe" (apartado 9.5) y hace que se descarte la fila.
+
+### Las filas que se saltan — contadas, no descartadas en silencio
+
+```csharp
+if (row.All(cell => cell.IsEmpty)) { skippedRows++; continue; }               // vacía
+... date is null ...                                                          // sin fecha válida
+... amount is null ...                                                        // sin importe
+if (TotalsConceptPrefixes.Any(normalizedConcept.StartsWith)) { skippedRows++; continue; } // totales/saldo
+```
+Las cuatro razones del apartado 9.5, en el mismo orden en que las lista la especificación. Para "las de totales o saldo", el ejemplo que da la propia especificación ("filas cuyo concepto empieza por 'saldo', 'total' o 'saldo anterior'") se cubre con solo dos prefijos (`"saldo"`, `"total"`) — "saldo anterior" ya empieza por "saldo", así que listarlo aparte sería redundante.
+
+### `Deduplicate` — se aplica entre ficheros, no dentro de uno
+
+```csharp
+public static IReadOnlyList<Movement> Deduplicate(IEnumerable<Movement> movements)
+```
+Esta función no la llama `Normalize` por su cuenta: cada fichero se normaliza por separado primero, y es quien orquesta la sesión completa (mini-fase G) quien junta los movimientos de todos los ficheros subidos y llama aquí una sola vez, al final — tal cual pide el apartado 9.5, que habla de "dos ficheros de la misma sesión" que se solapan, no de duplicados dentro de un único fichero. La clave de igualdad es `(fecha, importe, concepto normalizado)`, con el mismo `TextNormalization.Normalize` que usa el resto del importador — así "SUPERMERCADO" y "  supermercado  " cuentan como el mismo concepto a efectos de deduplicación, sin que haga falta la normalización mucho más agresiva del apartado 9.6 (que vendrá en la mini-fase E, y es para agrupar, no para esto).
