@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada. Mini-fase D (resto del apartado 9.5): con una `ColumnMapping` ya decidida, convertir cada fila de datos en un `Movement` de verdad (o descartarla, contando `skippedRows`), y fundir en uno los movimientos idénticos que aparezcan repetidos entre varios ficheros de la misma sesión. Mini-fase E (apartado 9.6) — la pieza más grande de todas, dividida a su vez en 5 sub-pasos (E1 a E5): E1 normaliza el concepto bancario a solo lo que identifica el servicio, y agrupa los cargos que comparten ese concepto normalizado.
+El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada. Mini-fase D (resto del apartado 9.5): con una `ColumnMapping` ya decidida, convertir cada fila de datos en un `Movement` de verdad (o descartarla, contando `skippedRows`), y fundir en uno los movimientos idénticos que aparezcan repetidos entre varios ficheros de la misma sesión. Mini-fase E (apartado 9.6) — la pieza más grande de todas, dividida a su vez en 5 sub-pasos (E1 a E5): E1 normaliza el concepto bancario a solo lo que identifica el servicio, y agrupa los cargos que comparten ese concepto normalizado. E2 separa cada grupo en una o más series, cuando en realidad esconde más de un cobro real (dos líneas de móvil, luz y gas de la misma compañía...).
 
 ---
 
@@ -542,3 +542,31 @@ Un número de tarjeta enmascarado como "4532XXXXXXXX1234" tiene, en realidad, do
 **Los prefijos se prueban del más largo al más corto**, calculado una vez (`PrefixesByDescendingLength`), no escritos a mano en ese orden — así "ADEUDO SEPA" nunca puede perder la carrera contra su propio prefijo "ADEUDO": si se probara primero el corto, se quitaría solo "ADEUDO" y "SEPA" se quedaría colgando como una palabra suelta en medio del concepto.
 
 **`Group`** filtra primero los cargos (`Amount < 0`, tal cual pide el apartado 9.6) y agrupa por el concepto ya normalizado — pero el importe de cada `Movement` dentro del grupo se queda **tal cual**, en negativo; "tomados en valor absoluto" describe cómo se van a usar sus magnitudes en los sub-pasos siguientes (mediana de días, comparación de importes...), no que el dato en sí cambie de signo aquí. Así `Movement` conserva en todo el importador el mismo significado que le dio la mini-fase D ("negativo para cargos"), sin un segundo tipo "cargo en positivo" redundante.
+
+### `SeriesSplitting.cs` (apartado 9.6, segunda mitad del paso 2) — E2
+
+```csharp
+public sealed record ChargeSeries(IReadOnlyList<Movement> Charges);
+
+public static IReadOnlyList<ChargeSeries> Split(ConceptGroup group)
+```
+
+Un `ConceptGroup` puede esconder más de un cobro real: la luz y el gas de la misma compañía con el mismo concepto bancario, dos líneas de móvil, varias suscripciones de Apple agrupadas bajo "APPLE.COM/BILL". `Split` decide si hace falta repartir sus cargos en varias series y, si hace falta, los reparte por día del mes (±3 días) y por importe.
+
+**Por qué la señal para decidir si hace falta separar no puede ser "la mediana de días entre cargos consecutivos" de todo el grupo mezclado.** Es la primera idea razonable, y no funciona: dos líneas de móvil mensuales, una el día 5 y otra el día 20, producen un hueco de ~15 días cada vez que se alternan — exactamente el mismo orden de magnitud que un cargo semanal de verdad (~7 días) o quincenal (~14 días). Mirar solo la mediana de huecos no distingue "un servicio semanal" de "dos servicios mensuales intercalados": las dos cosas "parecen" frecuentes por igual.
+
+```csharp
+var chargesPerMonth = charges.GroupBy(charge => (charge.Date.Year, charge.Date.Month)).Select(month => month.Count()).ToList();
+if (Median(chargesPerMonth...) >= FrequentChargesPerMonthThreshold) { return false; }
+return chargesPerMonth.Any(count => count > 1);
+```
+La señal que sí distingue los dos casos es **cuántos cargos caen en un mes natural típico**, no cuántos días hay entre ellos: dos servicios mensuales intercalados dejan 2 cargos por mes (uno de cada), mientras que uno semanal de verdad deja 4 o 5. Por debajo de `FrequentChargesPerMonthThreshold` (4), se considera que el ritmo es "mensual o más lento" — el único régimen en el que separar por día del mes tiene sentido, y el único que cubren los ejemplos del apartado 9.6 — y entonces sí hace falta separar en series si además algún mes natural tiene más de un cargo. **Limitación aceptada y documentada:** un servicio quincenal real y único (~2 cargos/mes) no se distingue, con esta señal, de dos servicios mensuales intercalados (también ~2/mes); el código lo señala explícitamente en vez de fingir que está resuelto.
+
+**El reparto en sí es voraz** (`greedy`, un cargo cada vez, en orden de fecha), no un *clustering* global:
+```csharp
+var dayMatches = series.Where(candidate => IsDayOfMonthMatch(candidate, charge)).ToList();
+var eligible = dayMatches.Where(candidate => PassesAmountGate(candidate, charge)).ToList();
+if (eligible.Count == 0) { series.Add([charge]); continue; }
+eligible.OrderBy(candidate => Math.Abs(Mean(candidate) - Math.Abs(charge.Amount))).First().Add(charge);
+```
+Cada cargo nuevo busca, entre las series que ya existen, las que coinciden en día del mes (comparando contra el día medio de cada serie, que se recalcula solo con `series.Average`, sin necesitar guardarlo aparte); si ninguna coincide, abre una serie nueva. Si varias coinciden en día, el importe desempata — y aquí está el matiz del apartado 9.4: **"fijo" no es una propiedad que una serie tenga o no desde el principio**, es algo que se demuestra con al menos 2 cargos consistentes. Con 0 o 1 cargo todavía no hay pruebas de nada, así que la puerta del ±1 % (`PassesAmountGate`) se deja pasar sin más; en cuanto una serie tiene 2+ cargos **todos** dentro del ±1 % entre sí, se trata como "fija de momento" y un cargo nuevo que se salga de ese margen queda descartado de esa serie (aunque el día coincidiera) — así "varias suscripciones de Apple" con importes que cambian cada vez nunca se fragmentan en series nuevas solo porque el importe varía, pero dos líneas de móvil con importes estables y el mismo día de siempre tampoco se confunden entre sí ni con una tercera serie de importe distinto.

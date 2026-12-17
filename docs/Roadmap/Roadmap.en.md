@@ -88,7 +88,7 @@ In progress. Excel/CSV reading, header and column detection, normalization, recu
 - [x] **D — Normalizing rows into movements** (the rest of 9.5): `Import/MovementNormalization.cs` turns each row (already carrying its `ColumnMapping`) into a `Movement`, computing the amount per the three possible shapes (a single signed column, credit-minus-debit, or a separate sign column via the new `Import/SignTokens.cs`, extracted out of `ColumnDetection`), and counting empty/no-valid-date/no-amount/totals-or-balance rows into `skippedRows`. `Deduplicate` merges identical movements (same date, amount and normalized concept) across a session's files — called once, at the end, not inside each file's own normalization.
 - [ ] **E — Recurring-charge detection** (9.6) — the biggest piece, split into 5 sub-steps:
   - [x] E1 — Normalize the concept for grouping (uppercase, accents stripped, references/masks/dates removed, one common prefix stripped) and group charges by that identical normalized concept: `Import/ConceptGrouping.cs`. `Import/TextNormalization.cs` gained `StripAccents`/`CollapseWhitespace` as their own methods, reused here in uppercase instead of `Normalize`'s lowercase.
-  - [ ] E2 — Split each group into series (day-of-month ±3, fixed amount ±1%/variable to the closest mean).
+  - [x] E2 — Split each group into series (day-of-month ±3, fixed amount ±1%/variable to the closest mean): `Import/SeriesSplitting.cs`. Charge density per calendar month (not the gap between charges) decides whether splitting is needed — it tells a weekly service apart from two interleaved monthly ones, which gaps alone would confuse.
   - [ ] E3 — Classify each series: interval from the median of days, regularity, amount mode, `High`/`Medium`/"probably not fixed expenses" bucket confidence.
   - [ ] E4 — Catalog: `bankPattern` (longest pattern wins), `kindHints`, the electricity/gas case, merging groups that match the same catalog element and together form a regular series.
   - [ ] E5 — Special cases (a single annual charge, 2 charges with no fitting interval, transfers) and assembling each final proposal (`detectionId`, name/kind/color/icon, amount, `anchorDate`, confidence, `movements`, `catalogId`).
@@ -124,4 +124,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-17 (Phase 4, mini-phase E1)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-17 (Phase 4, mini-phase E2)</sub></p>

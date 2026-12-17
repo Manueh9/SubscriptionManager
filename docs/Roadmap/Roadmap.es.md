@@ -88,7 +88,7 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
 - [x] **D — Normalización de filas a movimientos** (resto de 9.5): `Import/MovementNormalization.cs` convierte cada fila (ya con su `ColumnMapping`) en un `Movement`, calculando el importe según las tres formas posibles (columna única con signo, cargo−abono, o columna de signo aparte vía el nuevo `Import/SignTokens.cs`, extraído de `ColumnDetection`), y contando en `skippedRows` las filas vacías, sin fecha válida, sin importe o de totales/saldo. `Deduplicate` funde los movimientos idénticos (misma fecha, importe y concepto normalizado) entre los ficheros de una misma sesión — se llama una sola vez, al final, no dentro de la normalización de cada fichero.
 - [ ] **E — Detección de cobros recurrentes** (9.6) — la pieza más grande, dividida en 5 sub-pasos:
   - [x] E1 — Normalizar el concepto para agrupar (mayúsculas sin tildes, fuera referencias/máscaras/fechas y un prefijo habitual) y agrupar los cargos por ese concepto normalizado idéntico: `Import/ConceptGrouping.cs`. `Import/TextNormalization.cs` ganó `StripAccents`/`CollapseWhitespace` como métodos propios, reutilizados aquí en mayúsculas en vez de las minúsculas de `Normalize`.
-  - [ ] E2 — Separar cada grupo en series (día del mes ±3, importe fijo ±1 %/variable a la media más cercana).
+  - [x] E2 — Separar cada grupo en series (día del mes ±3, importe fijo ±1 %/variable a la media más cercana): `Import/SeriesSplitting.cs`. La densidad de cargos por mes natural (no el hueco entre cargos) decide si hace falta separar — distingue un servicio semanal de dos mensuales intercalados, que por huecos se confundirían.
   - [ ] E3 — Clasificar cada serie: intervalo por mediana de días, regularidad, modo de importe, confianza `High`/`Medium`/cajón "probablemente no son gastos fijos".
   - [ ] E4 — Catálogo: `bankPattern` (patrón más largo gana), `kindHints`, caso luz/gas, fusión de grupos que coincidan con el mismo elemento y formen una serie regular juntos.
   - [ ] E5 — Casos especiales (cargo único anual, 2 cargos sin intervalo, transferencias) y ensamblar cada propuesta final (`detectionId`, nombre/tipo/color/icono, importe, `anchorDate`, confianza, `movements`, `catalogId`).
@@ -124,4 +124,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-17 (Fase 4, mini-fase E1)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-17 (Fase 4, mini-fase E2)</sub></p>
