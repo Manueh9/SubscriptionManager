@@ -84,7 +84,7 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
 
 - [x] **A — Lectura a cuadrícula** (9.2): `.xlsx`/`.xls` (ExcelDataReader) y `.csv` (CsvHelper 33.1.0 — la 34.x reescribió su API) a una cuadrícula de celdas (`Import/SpreadsheetReader.cs`), detección de formato por contenido (no por extensión), codificación/separador del CSV, límites de 10 MB/50.000 filas. `AssemblyInit.cs` registra `CodePagesEncodingProvider` (necesario para Windows-1252) con un *module initializer*, no una línea en `Program.cs` — así funciona también en los tests puros, que nunca llegan a ejecutar `Main`. Ver [Import.es.md](../CodeGuide/Import.es.md).
 - [x] **B — Parseo de fechas e importes** (9.5, el núcleo): `Import/DateParsing.cs` y `AmountParsing.cs`, funciones puras (formatos de fecha, número de serie de Excel, ambigüedad día/mes por columna, formatos de importe, separador decimal por columna convertido en un sistema de votos) — motor de cálculo sin E/S, como `Calculation/`. El parseo de importes delega en `decimal.TryParse` con un `NumberStyles`/`NumberFormatInfo` a medida en vez de código propio para signo/paréntesis/miles.
-- [ ] **C — Cabecera y asignación de columnas** (9.3, 9.4): puntuación de cabecera, detección de columnas por contenido (fecha/importe/saldo/cargo-abono/signo/concepto), sinónimos, confianza, `ImportProfile` (firma de cabecera, ya existía desde la Fase 1).
+- [x] **C — Cabecera y asignación de columnas** (9.3, 9.4): `Import/HeaderDetection.cs` puntúa las primeras 30 filas (mayoría de texto, sinónimos, columnas estables debajo) y elige la cabecera, o informa "sin cabecera"; `Import/ColumnDetection.cs` asigna fecha/importe/saldo/cargo-abono/signo/concepto por contenido (saldo distinguido de importe por la relación `saldo[i] ≈ saldo[i-1]+importe[i]` en los dos sentidos de fila), con los sinónimos de `Import/ColumnSynonyms.cs` solo como desempate, y la confianza `High`/`Low` exacta del apartado 9.4. `Import/HeaderSignature.cs` calcula la firma SHA-256 que exige `ImportProfile` (ya existía desde la Fase 1); `Import/SavedImportProfiles.cs` es el puente puro hacia perfiles ya guardados — sin `DbContext`, esa conexión real queda para la mini-fase G.
 - [ ] **D — Normalización de filas a movimientos** (resto de 9.5): filas que se saltan, deduplicación entre ficheros de la misma sesión.
 - [ ] **E — Detección de cobros recurrentes** (9.6): normalizar concepto para agrupar, separar en series, fusión por catálogo (patrón más largo gana, `kindHints`, caso luz/gas), clasificación de intervalo y regularidad, confianza, el cajón "probablemente no son gastos fijos".
 - [ ] **F — Anuales sugeridos** (9.7).
@@ -119,4 +119,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-17 (Fase 4, mini-fase B)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-17 (Fase 4, mini-fase C)</sub></p>

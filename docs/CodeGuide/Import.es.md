@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál (eso es la mini-fase C); solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calculará por columna.
+El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada.
 
 ---
 
@@ -225,3 +225,194 @@ else if (lastDot >= 0 && DigitsImmediatelyAfter(text, lastDot) is 1 or 2) { dotV
 Las tres reglas del apartado 9.5, convertidas en un sistema de votos por valor, en vez de intentar decidir con el primer valor que se encuentre: cada valor de la columna aporta un voto a `,` o a `.` (o ninguno, si no da ninguna pista), y al final gana el separador con más votos — `commaVotes >= dotVotes ? ',' : '.'` (empate a cero, o empate real, se resuelve a favor de la coma, la convención española por defecto de la app).
 
 La regla 3 ("un `.` seguido de exactamente 3 dígitos cuenta como separador de miles, no decimal, si ya hay otro valor con `,` decimal") no necesita código propio — simplemente, un valor así **nunca vota** por `.` como decimal (`DigitsImmediatelyAfter` da `3`, no `1` ni `2`, así que ninguna de las dos ramas de los `else if` se cumple). Si en la columna hay otro valor que sí vota por `,`, la coma gana por tener más votos que el cero que tiene el punto; si no hay ningún otro voto en toda la columna, se cae en el "sin pruebas, por defecto `,`" — que es, en la práctica, el mismo resultado que pedía la regla, solo que llegado por el camino de "no hay pruebas" en vez de por una comprobación explícita de "¿hay algún valor con `,` decimal en esta columna?".
+
+---
+
+## `TextNormalization.cs`
+
+```csharp
+public static string Normalize(string text)
+```
+El apartado 9.4 pide la misma normalización en tres sitios distintos — los sinónimos, la puntuación de cabecera y la firma de `ImportProfile` —: "minúsculas, sin tildes, recortados" (y, para la firma, además "espacios internos simples"). En vez de repetirla tres veces, esta única función minúsculiza, quita los diacríticos descomponiendo el texto a su forma `FormD` (cada letra con tilde se parte en la letra base más una marca de acento separada, `UnicodeCategory.NonSpacingMark`) y filtrando esas marcas, recompone a `FormC`, y colapsa cualquier espacio interno a uno solo. `ColumnSynonyms`, `HeaderSignature` y `HeaderDetection` llaman todos a esta misma función — así "Fecha Operación", "FECHA OPERACION" y "  fecha   operación  " son, a todos los efectos de esta mini-fase, el mismo texto.
+
+---
+
+## `ColumnSynonyms.cs`
+
+```csharp
+public enum ImportField { Date, Concept, Amount, Debit, Credit, Balance, Sign }
+```
+Las listas de sinónimos del apartado 9.4, ya normalizadas, una por campo. **Solo sirven para desempatar** entre columnas que el contenido ya considera igual de válidas — nunca para decidir una columna por sí solas; `ColumnDetection` las consulta solo cuando ya tiene dos o más candidatas por contenido y necesita elegir una.
+
+```csharp
+public static bool IsKnownSynonym(string text)
+public static bool Matches(ImportField field, string text)
+public static bool MatchesOperationDateHint(string text)
+```
+`IsKnownSynonym` (¿coincide con el sinónimo de *algún* campo?) es la señal que usa `HeaderDetection` para puntuar una fila candidata a cabecera, sin que le importe todavía a qué campo concreto pertenece cada celda. `Matches` sí pregunta por un campo concreto — lo usa `ColumnDetection` para el desempate de cargo/abono. `MatchesOperationDateHint` es el caso especial del apartado 9.4: "si hay dos columnas de fecha, se prefiere la que coincide con un sinónimo de 'operación'" — comprueba solo si el texto normalizado *contiene* "operacio" (de "operación"/"operacio"), no si es igual a un sinónimo completo, porque la pista debe reconocer tanto "Fecha Operación" como "F. Operación" como "Data Operacio".
+
+---
+
+## `ContentHeuristics.cs`
+
+```csharp
+internal static bool LooksLikeDate(Cell cell)
+internal static bool LooksLikeNumber(Cell cell)
+internal static bool LooksLikeText(Cell cell)
+```
+Una celda de CSV nunca viene tipada (`Cell.cs`: "una celda de CSV no lleva `Number`/`Date`, todo es texto plano") — así que "¿esta celda es una fecha/un número/una etiqueta de texto?" no se puede responder mirando si `Number`/`Date` están rellenos, hay que intentar parsearla de verdad. `LooksLikeDate`/`LooksLikeNumber` prueban **las dos** variantes de ambigüedad (`DayFirst`/`MonthFirst`, separador `,`/`.`) porque, en este punto, todavía no se sabe cuál es la real para esa columna — eso es justo lo que decide `ColumnDetection` más adelante; aquí solo hace falta una respuesta aproximada de "esto podría ser una fecha/un número", no el valor exacto. `LooksLikeText` es "ni lo uno ni lo otro, y no está vacía" — la usan tanto `HeaderDetection` (mayoría de texto en una fila candidata) como `ColumnDetection` (columna de concepto). Es `internal`, no `public`: es un detalle de implementación compartido entre esos dos ficheros, no una API propia del importador.
+
+---
+
+## `HeaderSignature.cs`
+
+```csharp
+public static string Compute(IReadOnlyList<Cell> headerRow)
+{
+    var joined = string.Join('|', headerRow.Select(cell => TextNormalization.Normalize(cell.Text)));
+    var hash = SHA256.HashData(Encoding.UTF8.GetBytes(joined));
+    return Convert.ToHexStringLower(hash);
+}
+```
+"Perfiles recordados" del apartado 9.4: normaliza cada celda de la cabecera, las une con `|`, y aplica SHA-256. El resultado (64 caracteres hexadecimales) es exactamente lo que `ImportProfile.HeaderSignature` valida con su propia expresión regular (`^[0-9a-f]{64}$`, ver `Domain/Entities/ImportProfile.cs`) — el texto normalizado en sí **nunca se guarda**, solo su hash, así que dos cabeceras distintas que por pura casualidad colisionaran en el hash serían indistinguibles para el importador (en la práctica, irrelevante con SHA-256).
+
+---
+
+## `HeaderDetection.cs` (apartado 9.3)
+
+```csharp
+public sealed record HeaderDetectionResult(int? HeaderRowIndex, int DataStartRow);
+
+public static HeaderDetectionResult Detect(IReadOnlyList<IReadOnlyList<Cell>> rows)
+```
+Recorre como mucho las primeras 30 filas, puntúa cada una como posible cabecera, y se queda con la de mayor puntuación — o, si ninguna puntúa nada, informa "sin cabecera" (`HeaderRowIndex: null`, `DataStartRow: 0`) para que el resto del importador trabaje desde la fila 0 con detección por contenido, tal cual pide el apartado 9.3.
+
+### La puntuación — por qué la mayoría de texto **no** es solo un sumando más
+
+```csharp
+var textCellCount = nonEmptyCells.Count(ContentHeuristics.LooksLikeText);
+if (textCellCount * 2 <= nonEmptyCells.Count) { return 0; } // la fila ni entra en la carrera
+
+var score = 10;
+score += nonEmptyCells.Count(cell => ColumnSynonyms.IsKnownSynonym(cell.Text)) * 5;
+if (HasStableColumnsBelow(rows, rowIndex)) { score += 10; }
+```
+El apartado 9.3 describe tres señales ("la mayoría de celdas son texto, coincide con sinónimos..., y las filas de debajo tienen fechas y números en columnas estables"), pero combinarlas como tres sumandos independientes tiene un fallo: **cualquier fila de datos también tiene columnas estables debajo de ella** (toda la tabla es estable, por definición, si de verdad es un extracto bancario bien formado) — así que una fila de datos cualquiera acabaría puntuando solo por la señal de estabilidad, sin necesitar parecer una cabecera en absoluto. Por eso la mayoría-de-texto es una **puerta** (si no se cumple, la fila puntúa 0 y queda descartada de raíz), no un sumando más junto a los otros dos.
+
+### `HasStableColumnsBelow` — la ventana de 10 filas, y el umbral del 90 %
+
+```csharp
+var belowRows = rows.Skip(headerRowIndex + 1).Take(StabilityWindow).ToList(); // StabilityWindow = 10
+```
+El apartado 9.3 no dice cuántas filas mirar "debajo" de la candidata — mirar las 50.000 filas que como mucho puede tener el fichero (apartado 9.2) sería ir muy lejos para una señal que solo necesita confirmar un patrón, así que esta implementación se queda con una ventana de 10, suficiente para distinguir con confianza una columna de fechas o de importes real de una fila de cabecera que por casualidad tuviera algún número suelto. El umbral (90 %, `StabilityThreshold`) es el mismo que usará después `ColumnDetection` para la detección real de columnas — reutilizarlo aquí, en una señal que solo sirve para puntuar una fila candidata, mantiene coherente qué cuenta como "columna estable" en todo el importador.
+
+---
+
+## `ColumnMapping.cs`
+
+```csharp
+public enum ImportConfidence { High, Low }
+
+public sealed record ColumnMapping(
+    int? DateColumn, int? ConceptColumn, int? AmountColumn, int? DebitColumn, int? CreditColumn, int? SignColumn,
+    string? DateFormat, char? DecimalSeparator, ImportConfidence Confidence)
+{
+    public bool NeedsConfirmation => Confidence == ImportConfidence.Low;
+}
+```
+El resultado de `ColumnDetection` (y, más adelante, de aplicar un `ImportProfile` guardado). `AmountColumn` y el par `DebitColumn`/`CreditColumn` son mutuamente excluyentes — igual que exige el constructor de `ImportProfile` — porque un extracto tiene o una columna de importe con signo, o dos columnas separadas de cargo y abono, nunca las dos cosas a la vez. `NeedsConfirmation` no es un dato más que haya que llevar aparte: es, literalmente, `Confidence == Low` — el apartado 9.4 dice que la confianza baja *implica* `needsConfirmation: true`, así que expresarlo como una propiedad calculada evita que las dos pudieran, por error, quedar en desacuerdo.
+
+---
+
+## `ColumnDetection.cs` (apartado 9.4) — la pieza más grande de la mini-fase C
+
+```csharp
+public static ColumnMapping Detect(IReadOnlyList<IReadOnlyList<Cell>> dataRows, IReadOnlyList<Cell>? headerRow = null)
+```
+El orden de detección importa, porque cada papel se descarta de la lista de candidatos de los siguientes: primero la fecha, después el saldo (frente al importe), después el importe (o, si no hay uno solo, cargo y abono), después el signo, y por último el concepto — con las columnas ya usadas por los pasos anteriores.
+
+### Por qué la columna de fecha se excluye explícitamente antes de buscar columnas numéricas
+
+```csharp
+var numericCandidateColumns = columns.Where(column => column.Index != dateColumn).ToList();
+```
+`AmountParsing.TryParseAmountText` quita cualquier carácter que no sea un dígito, un separador, un signo o un paréntesis — pensado para despojar símbolos de moneda ("€", "EUR"). Pero una fecha como "01/02/2026" también tiene esa forma vista "al revés": al quitarle las barras queda "01022026", que `decimal.TryParse` acepta sin problema como un número entero válido. Sin excluir la columna de fecha de raíz, esta "número" fantasma podía colarse como candidata a importe o a saldo. Como la fecha ya se ha decidido en el primer paso, excluirla del resto de la detección numérica es más seguro que confiar en que esos números fantasma nunca cuadren por casualidad con las pruebas de importe o de saldo.
+
+### Fecha — 90 % de celdas no vacías, desempate por "operación", y por qué más de un candidato siempre es `Low`
+
+```csharp
+if (candidates.Count > 1 && headerRow is not null)
+{
+    var withHint = candidates.Where(c => ColumnSynonyms.MatchesOperationDateHint(headerRow[c.Index].Text)).ToList();
+    if (withHint.Count > 0) { chosen = withHint[0]; }
+}
+return (chosen.Index, candidates.Count > 1, format); // ambigua si hubo más de un candidato, incluso con pista
+```
+El apartado 9.4 dice que la confianza es `Low` "si se ha elegido entre candidatos parecidos" — y eso incluye el caso en que la pista de "operación" sí resolvió el empate: **hizo falta elegir**, así que cuenta como ambiguo igualmente, aunque la elección en sí fuera correcta sin lugar a dudas.
+
+### Saldo frente a importe — la relación `saldo[i] ≈ saldo[i−1] + importe[i]`, en los dos sentidos
+
+```csharp
+var rowIndexes = Enumerable.Range(0, balanceColumn.Cells.Count).ToList();
+if (reversed) { rowIndexes.Reverse(); }
+...
+if (Math.Abs(previousBalance.Value + amount.Value - balance.Value) <= BalanceTolerance) { matches++; }
+```
+Un extracto puede venir con las filas más antiguas primero o las más recientes primero — el apartado 9.4 pide probar "los dos sentidos de orden de las filas" precisamente por eso. `reversed` no cambia el contenido de las celdas, solo el **orden en que se visitan** al acumular `previousBalance`; si el fichero viene del más reciente al más antiguo, solo el sentido invertido encontrará la relación. La columna que cumple la relación (con el 90 % de las comparaciones posibles, el mismo umbral que el resto del apartado) se marca como saldo y queda excluida de las candidatas a importe; la "otra" columna de la relación cuenta como importe **aunque, por sí sola, no tuviera decimales ni signos mezclados** — la propia relación ya demuestra que es la columna correcta.
+
+### Importe — por qué "mezclando signos" no es una condición obligatoria
+
+```csharp
+// "con decimales y mezclando signos" describe el extracto típico, donde el signo va en el
+// propio número — pero el apartado 9.4 también cubre el caso sin signos negativos, con una
+// columna D/H aparte (DetectSignColumn), así que los signos mezclados no pueden ser obligatorios.
+if (numericRatioOk && (isBalanceProven || hasDecimals)) { candidates.Add(column.Index); }
+```
+Una lectura literal de "con decimales y mezclando signos" como condición obligatoria rompería el propio caso que el apartado 9.4 describe justo a continuación: una columna de importe sin ningún valor negativo, con el signo en una columna aparte (`D`/`H`, `Debe`/`Haber`...). Si se exigieran signos mezclados siempre, esa columna nunca podría calificar como importe, y la columna de signo nunca llegaría a comprobarse. Por eso solo hacen falta el 90 % numérico y la presencia de decimales (para descartar una columna de referencias o de números de tarjeta, que son enteros).
+
+```csharp
+var numericRatioOk = values.Count >= Math.Ceiling(column.Cells.Count * ContentThreshold); // sobre TODAS las filas, no solo las no vacías
+```
+Esta cuenta es a propósito sobre el total de filas, no sobre las celdas no vacías de la propia columna: una columna de cargo (o de abono) solo está rellena en, más o menos, la mitad de las filas — si el 90 % se midiera solo sobre sus propias celdas no vacías, daría casi siempre el 100 % y la columna de cargo se colaría como si fuera, ella sola, una columna de importe completa, antes de que `DetectDebitCreditColumns` llegara siquiera a probarse. Medirlo sobre el total de filas exige que una columna de importe de verdad tenga un valor en (casi) todos los movimientos, que es justo lo que la distingue de la mitad de un par cargo/abono.
+
+### Cargo y abono — "exactamente una llena", y quién es cargo y quién es abono
+
+```csharp
+return eitherFilledRows > 0 && exactlyOneFilledRows >= Math.Ceiling(eitherFilledRows * ContentThreshold);
+```
+"En al menos el 90 % de las filas, hay exactamente una llena" (apartado 9.4) — se mide sobre las filas donde *alguna* de las dos columnas tiene algo, no sobre el total de filas del fichero (una fila totalmente vacía, de separación entre meses por ejemplo, no debería contar en contra). Sin pista de cabecera, la izquierda se trata como cargo por defecto; con pista, si el sinónimo de "abono" aparece en la cabecera de la columna de la izquierda y el de "cargo" en la de la derecha, se intercambian — el apartado 9.4 no fija qué columna va primero en el fichero, así que el orden real en el banco decide, no una convención de este código.
+
+### Columna de signo — exige que la columna entera sea, sin excepción, uno de los pares de token
+
+```csharp
+if (SignTokenPairs.Any(pair => normalizedValues.SetEquals(new[] { pair.A, pair.B }))) { return column.Index; }
+```
+`SetEquals` compara el conjunto de valores **distintos** de la columna con el par exacto (`d`/`h`, `debe`/`haber`, `cargo`/`abono`, `-`/`+`) — no basta con que la mayoría de los valores sean esos dos, tienen que ser **únicamente** esos dos, sin un tercer valor suelto. El apartado 9.4 solo activa esta búsqueda "si el importe no tiene negativos" — si ya hay algún negativo en la columna de importe, el signo ya está donde tiene que estar y no hace falta (ni tiene sentido) buscar una columna de signo aparte.
+
+### Concepto — más valores distintos, y luego más longitud media
+
+```csharp
+var best = candidates.OrderByDescending(c => c.DistinctCount).ThenByDescending(c => c.AverageLength).First();
+```
+El apartado 9.4 pide "la columna de texto con más valores distintos y mayor longitud media" — como criterio único, no como dos pruebas independientes, aquí se interpreta como "ordena primero por valores distintos, y usa la longitud media solo para desempatar", porque en la práctica una columna de categorías cortas y repetidas (p. ej. "Gastos"/"Ingresos") nunca debería ganarle a la columna de concepto real solo por tener frases algo más largas de media.
+
+### La confianza — exactamente la regla del apartado 9.4, sin añadir ni quitar casos
+
+```csharp
+var unambiguousCore =
+    dateColumn is not null && !dateAmbiguous
+    && conceptColumn is not null && !conceptAmbiguous
+    && ((hasAmount && !amountAmbiguous) || (hasDebitAndCredit && !debitCreditAmbiguous));
+var confidence = unambiguousCore ? ImportConfidence.High : ImportConfidence.Low;
+```
+"`High`: fecha, concepto e importe (o cargo y abono) asignados sin ambigüedad y validados por contenido. `Low`: en cualquier otro caso." — cada mini-detección anterior ya devuelve su propio "¿hizo falta elegir entre candidatos parecidos?" (`dateAmbiguous`, `amountAmbiguous`...); esta última línea solo los combina, sin repetir ninguna de las comprobaciones de contenido que ya hizo cada detector.
+
+---
+
+## `SavedImportProfiles.cs` — el puente, puro, hacia `ImportProfile`
+
+```csharp
+public static ImportProfile? TryFind(string headerSignature, IEnumerable<ImportProfile> profiles)
+public static ColumnMapping ToColumnMapping(ImportProfile profile)
+```
+"Perfiles recordados" del apartado 9.4, pero **sin** tocar `DbContext` ni ningún repositorio — igual que el resto de `Import/`, esta clase recibe los perfiles candidatos como simples datos y decide con ellos, pura y testeable sin base de datos de por medio. La lectura real (buscar en la tabla `ImportProfiles` por la firma calculada) y la llamada a `profile.MarkUsed()` se conectan más adelante, en la mini-fase G, cuando exista la sesión de importación y los endpoints — aquí solo se resuelve la lógica de "dado este conjunto de perfiles y esta firma, ¿cuál aplica, y cómo se traduce a un `ColumnMapping`?". `ToColumnMapping` siempre marca `ImportConfidence.High`: el apartado 9.4 es explícito en que un perfil guardado se aplica directamente, sin volver a validar por contenido.
