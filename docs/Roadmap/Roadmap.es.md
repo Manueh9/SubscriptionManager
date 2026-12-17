@@ -75,7 +75,7 @@
 En progreso. Catálogo embebido de ~33 servicios españoles (apartado 10), con patrones de reconocimiento bancario y valores por defecto. El algoritmo de reconocimiento contra conceptos bancarios reales (`bankPatterns`/`kindHints`, apartado 9.6) queda fuera — es del importador, Fase 4; aquí el catálogo solo los guarda.
 
 - [x] **A — Catálogo embebido**: `Catalog/catalog.es.json` (33 elementos + `kindHints`, apartados 10.1-10.3), modelo en C# (`CatalogItem`/`CatalogKindHint`/`CatalogDocument`), `CatalogService` (`Singleton`) lo carga una vez al arrancar. Escollo real resuelto: `.es.` en el nombre del fichero lo hacía caer en la convención de culturas de MSBuild (`WithCulture="false"` en el `.csproj`) — ver [Catalog.es.md](../CodeGuide/Catalog.es.md).
-- [ ] **B — Endpoints**: `GET /api/catalog?q=` (búsqueda por nombre/alias, sin mayúsculas/tildes, máx. 10) y `GET /api/catalog/{id}` (apartado 7.3).
+- [x] **B — Endpoints**: `GET /api/catalog?q=` (búsqueda por nombre/alias, sin mayúsculas/tildes, máx. 10) y `GET /api/catalog/{id}` (apartado 7.3), con `CatalogController` y `CatalogService.Search`/`FindById`. Devuelve `CatalogItem` directamente, sin DTO propio — no tiene importes que redondear ni nada de EF Core que esconder.
 - [ ] **C — `catalogId` en `POST /api/expenses`**: valores por defecto del catálogo para los campos que no vengan (apartado 10.4).
 
 ## 🏦 Fase 4 — Importador

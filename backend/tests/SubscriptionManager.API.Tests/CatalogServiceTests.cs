@@ -126,4 +126,78 @@ public class CatalogServiceTests
 
         return data;
     }
+
+    // Spec 7.3: GET /api/catalog?q=...
+
+    [Fact]
+    public void Search_ReturnsEveryItem_WhenTheQueryIsNullOrBlank()
+    {
+        var service = new CatalogService();
+
+        Assert.Equal(_document.Items.Count, service.Search(null).Count);
+        Assert.Equal(_document.Items.Count, service.Search("   ").Count);
+    }
+
+    [Fact]
+    public void Search_MatchesTheName_IgnoringCase()
+    {
+        var service = new CatalogService();
+
+        var results = service.Search("netflix");
+
+        Assert.Contains(results, item => item.Id == "netflix");
+    }
+
+    [Fact]
+    public void Search_MatchesTheName_IgnoringAccents()
+    {
+        var service = new CatalogService();
+
+        // "Impuesto de circulación" -> query without the accent still has to match.
+        var results = service.Search("circulacion");
+
+        Assert.Contains(results, item => item.Id == "circulacion");
+    }
+
+    [Fact]
+    public void Search_MatchesAnAlias()
+    {
+        var service = NewSyntheticService(NewItem("hbo-max", "HBO Max", aliases: ["Max"]), NewItem("netflix", "Netflix"));
+
+        var results = service.Search("max");
+
+        Assert.Contains(results, item => item.Id == "hbo-max");
+    }
+
+    [Fact]
+    public void Search_CapsAtTenResults()
+    {
+        var items = Enumerable.Range(1, 15).Select(n => NewItem($"item-{n}", $"Servicio {n}")).ToArray();
+        var service = NewSyntheticService(items);
+
+        Assert.Equal(10, service.Search("servicio").Count);
+    }
+
+    [Fact]
+    public void FindById_IsCaseInsensitive()
+    {
+        var service = new CatalogService();
+
+        Assert.NotNull(service.FindById("NETFLIX"));
+    }
+
+    [Fact]
+    public void FindById_ReturnsNull_WhenNoItemHasThatId()
+    {
+        var service = new CatalogService();
+
+        Assert.Null(service.FindById("does-not-exist"));
+    }
+
+    private static CatalogService NewSyntheticService(params CatalogItem[] items) =>
+        new(new CatalogDocument(1, items, []));
+
+    private static CatalogItem NewItem(string id, string name, IReadOnlyList<string>? aliases = null) => new(
+        id, name, aliases ?? [], ExpenseKind.Subscription, 1, IntervalUnit.Month, AmountMode.Fixed,
+        ActiveMonths: null, Notice: null, SuggestIfMissing: false, AccentColor: "#000000", Icon: "play", BankPatterns: []);
 }

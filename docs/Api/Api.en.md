@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, `GET /api/summary`, and `GET /api/forecast`.
+> **Status (Phase 2 complete, Phase 3 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. Still missing: `catalogId` filling in defaults on `POST /api/expenses` (Phase 3's mini-phase C).
 
 ---
 
@@ -15,7 +15,8 @@
 3. [Settings](#-settings)
 4. [Summary](#-summary)
 5. [Forecast](#-forecast)
-6. [Status Code Reference](#-status-code-reference)
+6. [Catalog](#-catalog)
+7. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -338,6 +339,46 @@ The charge forecast, payday and savings bucket (spec 5.8, 5.9). `days` between 1
 
 ---
 
+## 📚 Catalog
+
+The embedded catalog of ~33 known Spanish services (spec section 10) — read-only data, none of these endpoints write anything.
+
+### `GET /api/catalog?q=iber`
+
+Searches by name and alias, ignoring case and accents. Max 10 results. No `q` returns everything (all 33).
+
+**`200 OK` Response**
+```json
+[
+  {
+    "id": "netflix",
+    "name": "Netflix",
+    "aliases": [],
+    "kind": "Subscription",
+    "intervalCount": 1,
+    "intervalUnit": "Month",
+    "amountMode": "Fixed",
+    "activeMonths": null,
+    "notice": null,
+    "suggestIfMissing": false,
+    "accentColor": "#E12D37",
+    "icon": "play",
+    "bankPatterns": ["NETFLIX"],
+    "verified": true
+  }
+]
+```
+
+---
+
+### `GET /api/catalog/{id}`
+
+**`200 OK` Response** — the item, same shape as one from the list above.
+
+**`404 Not Found` Response** — no item exists with that `id`.
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -346,9 +387,9 @@ The charge forecast, payday and savings bucket (spec 5.8, 5.9). `days` between 1
 | `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
 | `204 No Content` | Success, no body | A successful `DELETE` (of the expense or a charge). |
 | `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, a `days` outside 1-365 on `GET /api/forecast`, or an undefined enum value. |
-| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist. |
+| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; or `GET /api/catalog/{id}` with a catalog `id` that doesn't exist. |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-16 (Phase 2 complete, mini-phase H)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-17 (Phase 3, mini-phase B)</sub></p>

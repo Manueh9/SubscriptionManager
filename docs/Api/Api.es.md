@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 completa)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, `GET /api/summary` y `GET /api/forecast`.
+> **Estado (Fase 2 completa, Fase 3 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Falta que `catalogId` rellene valores por defecto en `POST /api/expenses` (mini-fase C de la Fase 3).
 
 ---
 
@@ -15,7 +15,8 @@
 3. [Settings](#-settings)
 4. [Summary](#-summary)
 5. [Forecast](#-forecast)
-6. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+6. [Catalog](#-catalog)
+7. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -338,6 +339,46 @@ La previsión de cobros, nómina y hucha (apartados 5.8 y 5.9). `days` entre 1 y
 
 ---
 
+## 📚 Catalog
+
+El catálogo embebido de ~33 servicios españoles conocidos (apartado 10) — datos de solo lectura, ninguno de estos endpoints escribe nada.
+
+### `GET /api/catalog?q=iber`
+
+Busca por nombre y alias, sin distinguir mayúsculas ni tildes. Máximo 10 resultados. Sin `q`, devuelve todo (los 33).
+
+**Respuesta `200 OK`**
+```json
+[
+  {
+    "id": "netflix",
+    "name": "Netflix",
+    "aliases": [],
+    "kind": "Subscription",
+    "intervalCount": 1,
+    "intervalUnit": "Month",
+    "amountMode": "Fixed",
+    "activeMonths": null,
+    "notice": null,
+    "suggestIfMissing": false,
+    "accentColor": "#E12D37",
+    "icon": "play",
+    "bankPatterns": ["NETFLIX"],
+    "verified": true
+  }
+]
+```
+
+---
+
+### `GET /api/catalog/{id}`
+
+**Respuesta `200 OK`** — el elemento, misma forma que uno de la lista de arriba.
+
+**Respuesta `404 Not Found`** — no existe ningún elemento con ese `id`.
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -346,9 +387,9 @@ La previsión de cobros, nómina y hucha (apartados 5.8 y 5.9). `days` entre 1 y
 | `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. |
 | `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto o de un cobro). |
 | `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, un `days` fuera de 1-365 en `GET /api/forecast`, o un valor de enum no definido. |
-| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe. |
+| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; o `GET /api/catalog/{id}` con un `id` de catálogo que no existe. |
 | `500 Internal Server Error` | Excepción realmente sin manejar | No se espera en uso normal. |
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-16 (Fase 2 completa, mini-fase H)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-17 (Fase 3, mini-fase B)</sub></p>

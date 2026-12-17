@@ -173,3 +173,15 @@ GET {{baseUrl}}/api/forecast?days=30
 
 ### Out of range -> 400
 GET {{baseUrl}}/api/forecast?days=0
+
+### The whole service catalog
+GET {{baseUrl}}/api/catalog
+
+### Search the catalog by name/alias (case/accent-insensitive)
+GET {{baseUrl}}/api/catalog?q=netflix
+
+### A single catalog item
+GET {{baseUrl}}/api/catalog/netflix
+
+### An id that doesn't exist -> 404
+GET {{baseUrl}}/api/catalog/does-not-exist

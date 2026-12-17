@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Cuatro controllers — con `ForecastController` (mini-fase H), la Fase 2 queda completa. Desde la mini-fase E, cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7). Desde la mini-fase G, `SummaryController` expone el resumen del panel principal (apartado 5.7), y el redondeo de importes a 2 decimales (antes repetido dentro de `RecurringExpensesController`) se extrajo a `ApiRounding.cs`, compartido por los controllers que devuelven importes calculados. Desde la mini-fase H, `ForecastController` expone la previsión, la nómina y la hucha (apartados 5.8, 5.9).
+Cinco controllers. Desde la mini-fase E (Fase 2), cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7). Desde la mini-fase G, `SummaryController` expone el resumen del panel principal (apartado 5.7), y el redondeo de importes a 2 decimales (antes repetido dentro de `RecurringExpensesController`) se extrajo a `ApiRounding.cs`, compartido por los controllers que devuelven importes calculados. Desde la mini-fase H, `ForecastController` expone la previsión, la nómina y la hucha (apartados 5.8, 5.9) — con eso se cerró la Fase 2 entera. Desde la Fase 3 mini-fase B, `CatalogController` expone el catálogo de servicios (apartado 7.3).
 
 ---
 
@@ -261,3 +261,28 @@ La lectura de `AppSettings` es deliberadamente distinta de la de `SettingsContro
 
 ### `ToResponse` (privado)
 Construye el `ForecastResponse` campo a campo, igual que `SummaryController` — cada importe (`charges[].amount`, `months[].total`, `beforeNextPayday.total`, `betweenPaydays.total`, `hucha.monthlyAmount`, cada `hucha.items[].nextAmount`/`monthlyShare`/`shouldHaveSaved`) pasa por `ApiRounding.Round2(...)`. `Paydays`/`BeforeNextPayday`/`BetweenPaydays` se mapean con `?.`/el patrón `is { } valor ? ... : null`, para que sigan siendo `null` en la respuesta exactamente cuando lo son en el `Forecast` que devuelve el motor de cálculo (es decir, cuando `AppSettings.PaydayDay` es `null`).
+
+---
+
+## `CatalogController.cs`
+
+```csharp
+[ApiController]
+[Route("api/catalog")]
+public class CatalogController(CatalogService catalogService) : ControllerBase
+{
+    [HttpGet]
+    public ActionResult<IEnumerable<CatalogItem>> Get([FromQuery] string? q) => Ok(catalogService.Search(q));
+
+    [HttpGet("{id}")]
+    public ActionResult<CatalogItem> GetById(string id)
+    {
+        var item = catalogService.FindById(id);
+
+        return item is null ? NotFound() : Ok(item);
+    }
+}
+```
+El primer controller sin `DbContext` — el catálogo no vive en la base de datos, así que solo necesita `CatalogService` (ver [Catalog.es.md](./Catalog.es.md)), inyectado como cualquier otro servicio. Devuelve `CatalogItem`/`IEnumerable<CatalogItem>` directamente, sin ningún DTO propio: a diferencia de `RecurringExpenseResponse` y compañía, `CatalogItem` no tiene ningún importe que redondear ni ninguna propiedad de navegación de EF Core que esconder — ya es, de por sí, exactamente la forma que debe tener la respuesta JSON.
+
+Toda la lógica de verdad (buscar, filtrar por nombre/alias, el límite de 10, encontrar por id) vive en `CatalogService.Search`/`FindById`, no aquí — el controller solo traduce la petición HTTP a esa llamada y el resultado a un código de estado (`NotFound()` si `GetById` no encuentra nada). Mismo reparto de responsabilidades que ya usan los demás controllers con sus propios motores de cálculo.

@@ -75,7 +75,7 @@
 In progress. Embedded catalog of ~33 Spanish services (section 10), with bank-statement recognition patterns and defaults. The actual recognition algorithm against real bank concepts (`bankPatterns`/`kindHints`, section 9.6) is out of scope — that's the importer, Phase 4; here the catalog just stores them.
 
 - [x] **A — Embedded catalog**: `Catalog/catalog.es.json` (33 items + `kindHints`, sections 10.1-10.3), a C# model (`CatalogItem`/`CatalogKindHint`/`CatalogDocument`), `CatalogService` (`Singleton`) loads it once at startup. A real snag along the way: the `.es.` in the filename tripped MSBuild's culture-satellite convention (`WithCulture="false"` in the `.csproj` fixes it) — see [Catalog.es.md](../CodeGuide/Catalog.es.md) (Spanish only).
-- [ ] **B — Endpoints**: `GET /api/catalog?q=` (search by name/alias, case/accent-insensitive, max 10) and `GET /api/catalog/{id}` (section 7.3).
+- [x] **B — Endpoints**: `GET /api/catalog?q=` (search by name/alias, case/accent-insensitive, max 10) and `GET /api/catalog/{id}` (section 7.3), with `CatalogController` and `CatalogService.Search`/`FindById`. Returns `CatalogItem` directly, with no DTO of its own — nothing to round, nothing from EF Core to hide.
 - [ ] **C — `catalogId` on `POST /api/expenses`**: catalog defaults for whichever fields are missing (section 10.4).
 
 ## 🏦 Phase 4 — Importer
