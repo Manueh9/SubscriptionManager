@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 en curso)**: estos endpoints ya incluyen los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings` y `GET /api/summary`. `GET /api/forecast` todavía no existe — es la mini-fase H de la Fase 2.
+> **Estado (Fase 2 completa)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, `GET /api/summary` y `GET /api/forecast`.
 
 ---
 
@@ -14,7 +14,8 @@
 2. [Expenses](#-expenses)
 3. [Settings](#-settings)
 4. [Summary](#-summary)
-5. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+5. [Forecast](#-forecast)
+6. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -302,6 +303,41 @@ Sin ningún parámetro — el resumen es siempre sobre todos los gastos, no hay 
 
 ---
 
+## 📅 Forecast
+
+### `GET /api/forecast?days=90`
+
+La previsión de cobros, nómina y hucha (apartados 5.8 y 5.9). `days` entre 1 y 365, por defecto 90 — la ventana es `[hoy, hoy + days]`, inclusive.
+
+**Respuesta `200 OK`**
+```json
+{
+  "charges": [
+    { "date": "2026-06-20", "expenseId": 3, "name": "Netflix", "kind": "Subscription", "amount": 15.99, "isEstimate": false, "accentColor": "#8C9BB4" }
+  ],
+  "months": [
+    { "year": 2026, "month": 6, "from": "2026-06-15", "to": "2026-06-30", "isPartial": true, "total": 45.97, "count": 3, "isMostExpensive": false },
+    { "year": 2026, "month": 7, "from": "2026-07-01", "to": "2026-09-13", "isPartial": true, "total": 310.20, "count": 9, "isMostExpensive": true }
+  ],
+  "paydays": [ { "date": "2026-06-25", "isExtraPay": false } ],
+  "beforeNextPayday": { "until": "2026-06-25", "total": 15.99, "count": 1 },
+  "betweenPaydays": { "from": "2026-06-25", "to": "2026-07-25", "total": 64.80, "count": 2, "includesExtraPay": false },
+  "hucha": {
+    "monthlyAmount": 38.50,
+    "items": [ { "expenseId": 11, "name": "Seguro de hogar", "nextDate": "2027-01-15", "nextAmount": 286.00, "monthlyShare": 23.83, "shouldHaveSaved": 110.25 } ]
+  }
+}
+```
+`months` tiene un bloque por cada mes natural que toca la ventana (aunque no tenga ningún cobro), con `from`/`to` recortados a los bordes de la ventana cuando el mes queda cortado (`isPartial: true`). `isMostExpensive` marca exactamente un mes, el de mayor `total` — el primero, si hay empate.
+
+`paydays`/`beforeNextPayday`/`betweenPaydays` van los tres `null` a la vez cuando `GET /api/settings` tiene `paydayDay: null` — sin nómina configurada, no hay nada que calcular aquí. Cuando sí existen, `beforeNextPayday`/`betweenPaydays` no están limitados por `days`: la próxima nómina (y la siguiente) son un hecho real de calendario, así que se calculan igual aunque caigan más allá de la ventana pedida.
+
+`hucha` siempre está presente — sobre los gastos activos, completos, sin prueba en curso y con `chargesPerYear ≤ 6` (igual que `monthlyToSetAside` en el resumen, apartado 5.7). Un gasto sin ningún cobro futuro (p. ej. ya pasó su `endDate`) no aparece en `items`.
+
+**Respuesta `400 Bad Request`** — `days` no está entre 1 y 365.
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -309,10 +345,10 @@ Sin ningún parámetro — el resumen es siempre sobre todos los gastos, no hay 
 | `200 OK` | Éxito, con cuerpo de respuesta | `GET`, `PUT` y `POST /status` exitosos (todos devuelven el gasto actualizado, para que el cliente no necesite un `GET` aparte); también `POST /api/expenses/preview` (nunca `201`, porque no crea nada). |
 | `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. |
 | `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto o de un cobro). |
-| `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, o un valor de enum no definido. |
+| `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, un `days` fuera de 1-365 en `GET /api/forecast`, o un valor de enum no definido. |
 | `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe. |
 | `500 Internal Server Error` | Excepción realmente sin manejar | No se espera en uso normal. |
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-16 (Fase 2, mini-fase G)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-16 (Fase 2 completa, mini-fase H)</sub></p>

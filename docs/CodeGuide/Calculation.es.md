@@ -4,7 +4,7 @@
 
 El motor de cálculo del apartado 5 de la especificación — "un servicio sin dependencias de base de datos y con tests unitarios". Por eso vive en su propia carpeta, al margen de `Domain/` (entidades) e `Infrastructure/` (persistencia): son funciones **puras**, que no tocan el `DbContext` ni esperan nada inyectado por DI — reciben los datos que necesitan como parámetros, incluido "qué día es hoy" (nunca `DateTime.UtcNow`/`TimeProvider` internamente, para que sean triviales de testear con cualquier fecha) y, cuando hace falta, los `ChargeRecord` ya cargados (quien llama a estos métodos es responsable de traerlos de la base de datos antes).
 
-De momento, los apartados 5.1 a 5.7 (fechas de cobro, importe estimado, coste anual/mensual, fecha límite de baja, eventos próximos, subida de precio y total pagado, resumen) — el resto del apartado 5 (previsión, nómina, hucha detallada) llega en la mini-fase H.
+Cubre el apartado 5 completo (5.1 a 5.9): fechas de cobro, importe estimado, coste anual/mensual, fecha límite de baja, eventos próximos, subida de precio y total pagado, resumen del panel, y la previsión con nómina y hucha. Con esto se cierra el motor de cálculo de la Fase 2 — lo que queda de esa fase es solo exponerlo por la API (ya hecho en todas las mini-fases E a H).
 
 ---
 
@@ -181,7 +181,18 @@ Comparación **estricta** (`>`, no `>=`) — el apartado 5.3 lo dice así: "`Tri
 
 ## `RecurringExpenseOccurrences.cs` (el resto del apartado 5.1)
 
-La mini-fase A solo necesitó el filtro de meses activos (el anillo de la tarjeta). Pero el apartado 5.1 describe, además, la serie **completa** de cobros futuros — la que de verdad representa "cuándo se cobra este gasto de verdad" — descartando los que caen en un mes desactivado, los anteriores a `StartDate`, los posteriores a `EndDate`, y los anteriores a `TrialEndDate` (uno que cae **justo** en `TrialEndDate` sí se cobra). Esa serie completa es la que necesitan 5.4 y 5.5 (y, más adelante, 5.6 y 5.8) — así que toca construirla ahora, en lugar de cuando mini-fase A la dejó aparcada.
+La mini-fase A solo necesitó el filtro de meses activos (el anillo de la tarjeta). Pero el apartado 5.1 describe, además, la serie **completa** de cobros — la que de verdad representa "cuándo se cobra este gasto de verdad" — descartando los que caen en un mes desactivado, los anteriores a `StartDate`, los posteriores a `EndDate`, y los anteriores a `TrialEndDate` (uno que cae **justo** en `TrialEndDate` sí se cobra). Esa serie completa es la que necesitan 5.4, 5.5, 5.6, 5.8 y 5.9 — así que tocó construirla en la mini-fase C, en lugar de cuando mini-fase A la dejó aparcada.
+
+```csharp
+private static bool IsWithinEveryFilter(RecurringExpense expense, DateOnly date) =>
+    (expense.ActiveMonths is not { } activeMonths || (activeMonths & (1 << (date.Month - 1))) != 0)
+    && (expense.StartDate is not { } startDate || date >= startDate)
+    && (expense.EndDate is not { } endDate || date <= endDate)
+    && (expense.TrialEndDate is not { } trialEnd || date >= trialEnd);
+```
+Los cuatro filtros del apartado 5.1, en un único método privado — extraído en la mini-fase H en cuanto `PreviousOccurrence` (más abajo) necesitó exactamente la misma comprobación que `FutureOccurrences` ya hacía inline. Antes de la mini-fase H, esto vivía repetido dentro de `FutureOccurrences`; ahora las dos funciones lo comparten.
+
+### `FutureOccurrences`: hacia delante
 
 ```csharp
 public static IEnumerable<DateOnly> FutureOccurrences(RecurringExpense expense, DateOnly from)
@@ -202,19 +213,47 @@ public static IEnumerable<DateOnly> FutureOccurrences(RecurringExpense expense, 
 
         if (expense.EndDate is { } endDate && date > endDate) { yield break; }
 
-        var monthActive = expense.ActiveMonths is not { } activeMonths || (activeMonths & (1 << (date.Month - 1))) != 0;
-        var afterStart = expense.StartDate is not { } startDate || date >= startDate;
-        var afterTrial = expense.TrialEndDate is not { } trialEnd || date >= trialEnd;
-
-        if (monthActive && afterStart && afterTrial) { yield return date; }
+        if (IsWithinEveryFilter(expense, date)) { yield return date; }
 
         k++;
     }
 }
 ```
-`yield return`/`yield break` (un `IEnumerable<T>` que el compilador convierte en una máquina de estados, generando cada valor solo cuando quien llama realmente lo pide) en vez de devolver una `List<DateOnly>` ya construida, porque esta serie **no tiene un final natural** cuando el gasto no tiene `EndDate` — sería un gasto que se cobra para siempre. Quien llama decide cuántos quiere con `Take`/`TakeWhile`/`First` (`CancellationDeadlineCalculator` y `UpcomingEventCalculator`, más abajo, hacen justo eso).
+`yield return`/`yield break` (un `IEnumerable<T>` que el compilador convierte en una máquina de estados, generando cada valor solo cuando quien llama realmente lo pide) en vez de devolver una `List<DateOnly>` ya construida, porque esta serie **no tiene un final natural** cuando el gasto no tiene `EndDate` — sería un gasto que se cobra para siempre. Quien llama decide cuántos quiere con `Take`/`TakeWhile`/`First` (`CancellationDeadlineCalculator`, `UpcomingEventCalculator` y `ForecastCalculator`, más abajo, hacen justo eso).
 
-`date > endDate` corta la serie por completo (`yield break`, no un simple "sáltate este") porque los cobros solo crecen según `k` crece — en cuanto uno se pasa de `EndDate`, todos los siguientes también se pasarían, así que no hay nada más que generar nunca. `StartDate`/`TrialEndDate`, en cambio, son filtros normales (se saltan el candidato y se sigue probando el siguiente `k`), porque antes de alcanzarlos puede haber candidatos que de verdad no cuentan, pero la serie sigue teniendo sentido después.
+`date > endDate` corta la serie por completo (`yield break`, no un simple "sáltate este") porque los cobros solo crecen según `k` crece — en cuanto uno se pasa de `EndDate`, todos los siguientes también se pasarían, así que no hay nada más que generar nunca. El resto de filtros, dentro de `IsWithinEveryFilter`, son normales (se salta el candidato y se sigue probando el siguiente `k`), porque antes de alcanzarlos puede haber candidatos que de verdad no cuentan, pero la serie sigue teniendo sentido después.
+
+### `PreviousOccurrence`: hacia atrás (apartado 5.9)
+
+```csharp
+public static DateOnly? PreviousOccurrence(RecurringExpense expense, DateOnly today)
+{
+    if (expense.Status != ExpenseStatus.Active || expense.IsIncomplete || expense.AnchorDate is null) { return null; }
+
+    var anchor = expense.AnchorDate.Value;
+    var unit = expense.IntervalUnit;
+    var count = expense.IntervalCount;
+    var k = OccurrenceMath.CeilingK(anchor, unit, count, today);
+
+    if (OccurrenceMath.OccurrenceAt(anchor, unit, count, k) != today) { k--; }
+
+    while (true)
+    {
+        var date = OccurrenceMath.OccurrenceAt(anchor, unit, count, k);
+
+        if (expense.StartDate is { } startDate && date < startDate) { return null; }
+
+        if (IsWithinEveryFilter(expense, date)) { return date; }
+
+        k--;
+    }
+}
+```
+El apartado 5.9 necesita "el último cobro de la serie ≤ hoy" para la hucha (`shouldHaveSaved`) — `FutureOccurrences` no sirve para esto porque solo camina hacia delante. `PreviousOccurrence` recorre la misma serie, con los mismos cuatro filtros, pero en sentido contrario.
+
+`CeilingK(today)` da el menor `k` cuya ocurrencia es `≥ hoy` — si esa ocurrencia cae justo **en** hoy, ya es un candidato válido para "previo" (la comparación del apartado 5.9 es `≤ hoy`, inclusiva); si no, el punto de partida real para caminar hacia atrás es un paso antes (`k--`). A partir de ahí, `date < startDate` corta la búsqueda del todo (`return null`, igual que `FutureOccurrences` hace con `EndDate` pero al revés): según se camina hacia atrás, las ocurrencias solo decrecen, así que en cuanto una cae antes de `StartDate`, todas las anteriores también caerían antes — no hay ningún cobro previo que encontrar, nunca (típicamente, un gasto cuyo `StartDate` todavía no ha llegado).
+
+Devuelve `null` también si el gasto está `Paused`/`Cancelled`/incompleto (sin `AnchorDate`) — igual que `FutureOccurrences`, por el mismo motivo: no hay ninguna serie de cobros que recorrer.
 
 ---
 
@@ -439,3 +478,110 @@ events.AddRange(UpcomingEventCalculator.Calculate(expense, today, charges));
 var upcomingEvents = events.OrderBy(e => e.Date).ThenBy(e => e.ExpenseName).ToList();
 ```
 `UpcomingEventCalculator` (apartado 5.5, mini-fase C) ya documentaba esto como pendiente: "combinar y reordenar entre todos los gastos es trabajo del resumen" — este es exactamente ese trabajo. Cada gasto aporta su propia lista (0 a 4 eventos, ya en orden dentro de sí misma), y el resumen las junta todas y las reordena **de verdad** por fecha y, a igualdad de fecha, por nombre del gasto — tal cual pide el apartado 5.5 ("ordenada por fecha y luego por nombre").
+
+---
+
+## `Forecast.cs` / `ForecastCalculator.cs` (apartados 5.8 y 5.9)
+
+El último trozo del motor de cálculo — la previsión de cobros, la nómina y la hucha. Como `ExpensesSummaryCalculator`, opera sobre **todos** los gastos a la vez, y no redondea nada.
+
+```csharp
+public static Forecast Calculate(
+    IReadOnlyList<RecurringExpense> expenses, DateOnly today, int days, ILookup<int, ChargeRecord> chargesByExpense, AppSettings settings)
+```
+Cuatro parámetros de entrada, uno más que el resto de calculadores de esta carpeta: `days` (la ventana, apartado 7.2: entre 1 y 365, por defecto 90 — la validación del rango vive en el controller, no aquí) y `settings` (para `PaydayDay`/`PaymentsPerYear`/`ExtraPayMonths`, apartado 4.7 — la nómina no existe sin ellos).
+
+### `charges`: una función compartida, para tres ventanas distintas
+
+```csharp
+private static List<ForecastCharge> GenerateCharges(
+    IReadOnlyList<RecurringExpense> expenses, ILookup<int, ChargeRecord> chargesByExpense, DateOnly from, DateOnly to)
+{
+    var charges = new List<ForecastCharge>();
+
+    foreach (var expense in expenses)
+    {
+        var expenseCharges = chargesByExpense[expense.Id].ToList();
+
+        foreach (var date in RecurringExpenseOccurrences.FutureOccurrences(expense, from).TakeWhile(date => date <= to))
+        {
+            var estimate = EstimatedChargeCalculator.Calculate(expense, date, expenseCharges);
+            charges.Add(new ForecastCharge(date, expense.Id, expense.Name, expense.Kind, estimate.Amount, estimate.IsEstimate, expense.AccentColor));
+        }
+    }
+
+    return charges.OrderBy(charge => charge.Date).ThenBy(charge => charge.Name).ToList();
+}
+```
+`GenerateCharges` no se llama solo una vez: la ventana principal (`charges`/`months`, `[hoy, hoy+days]`) la usa con sus propios límites, pero `beforeNextPayday`/`betweenPaydays` (más abajo) la vuelven a llamar con **sus propios** límites — la próxima nómina y la siguiente son hechos reales de calendario, no están acotados por `days`. Si alguien pide una previsión de 5 días pero la próxima nómina cae dentro de 20, `beforeNextPayday` necesita cobros hasta esos 20 días, no solo hasta los 5 que pidió `days` — reutilizar la misma lista ya recortada a `[hoy, hoy+days]` habría dado un resultado incompleto en ese caso. El coste de recalcular (otra pasada por todos los gastos) no importa a la escala de esta app.
+
+### `months`: un bloque por cada mes que toca la ventana, recortado a sus bordes
+
+```csharp
+private static List<ForecastMonth> BuildMonths(DateOnly today, DateOnly horizon, IReadOnlyList<ForecastCharge> charges)
+{
+    var months = new List<ForecastMonth>();
+    var monthStart = new DateOnly(today.Year, today.Month, 1);
+
+    while (monthStart <= horizon)
+    {
+        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        var from = monthStart < today ? today : monthStart;
+        var to = monthEnd > horizon ? horizon : monthEnd;
+        var isPartial = from != monthStart || to != monthEnd;
+        // ...
+        monthStart = monthStart.AddMonths(1);
+    }
+    // ...
+}
+```
+`monthStart`/`monthEnd` son los límites **naturales** del mes (día 1 al último); `from`/`to` son esos mismos límites recortados a la ventana de la previsión — `isPartial` es, literalmente, "¿tuve que recortar alguno de los dos bordes?". El primer y el último mes de la ventana casi siempre son parciales (salvo que `hoy` sea día 1 de mes, o que `hoy + days` caiga justo en el último día de uno); los de en medio, nunca.
+
+```csharp
+if (months.Count > 0)
+{
+    var highestTotal = months.Max(month => month.Total);
+    var winnerIndex = months.FindIndex(month => month.Total == highestTotal);
+    months[winnerIndex] = months[winnerIndex] with { IsMostExpensive = true };
+}
+```
+"`isMostExpensive`: `true` en el mes de mayor total, solo uno; si hay empate, el primero" (apartado 5.8) — `FindIndex` ya recorre la lista en orden cronológico y para en la **primera** coincidencia, así que el desempate "el primero" sale gratis con solo buscar el máximo y quedarse con el primer índice que lo alcanza. `with` construye una copia del `record` con `IsMostExpensive` a `true`, sin tocar los demás campos — todos los meses nacen con `IsMostExpensive: false` y, al final, exactamente uno se sustituye por su copia marcada.
+
+### La nómina: `PaydayDay` recortado al mes, y la "próxima" sin mirar la ventana
+
+```csharp
+DateOnly PaydayInMonth(int year, int month) => new(year, month, Math.Min(paydayDay, DateTime.DaysInMonth(year, month)));
+```
+"Si es mayor que los días del mes, se usa el último día" (apartado 4.7) — `Math.Min` con `DateTime.DaysInMonth` es, literalmente, esa frase.
+
+```csharp
+var nextPaydayMonth = new DateOnly(today.Year, today.Month, 1);
+DateOnly nextPayday;
+
+while (true)
+{
+    var candidate = PaydayInMonth(nextPaydayMonth.Year, nextPaydayMonth.Month);
+    if (candidate > today) { nextPayday = candidate; break; }
+    nextPaydayMonth = nextPaydayMonth.AddMonths(1);
+}
+```
+"La próxima nómina es la primera fecha de nómina **posterior** a hoy: si hoy es día de nómina, cuenta la del mes siguiente" (apartado 5.8) — la comparación es `candidate > today`, estricta, que es exactamente esa regla: si la nómina de este mes cae hoy mismo, no cuenta como "próxima", y el bucle sigue al mes siguiente.
+
+### La hucha: el formulario del apartado 5.9, con dos huecos que la especificación no cubre
+
+```csharp
+var nextCharge = RecurringExpenseOccurrences.FutureOccurrences(expense, today.AddDays(1)).FirstOrDefault();
+if (nextCharge == default) { continue; }
+
+var previousCharge = RecurringExpenseOccurrences.PreviousOccurrence(expense, today);
+var nextAmount = EstimatedChargeCalculator.Calculate(expense, nextCharge, charges).Amount;
+
+var shouldHaveSaved = previousCharge is { } previous
+    ? nextAmount * (today.DayNumber - previous.DayNumber) / (decimal)(nextCharge.DayNumber - previous.DayNumber)
+    : 0m;
+```
+`FutureOccurrences(expense, today.AddDays(1))` en vez de `FutureOccurrences(expense, today)` es cómo se consigue el "`> hoy`" estricto que pide el apartado 5.9 para `nextCharge` (`FutureOccurrences` es `≥` por construcción — empezar a buscar desde mañana es la forma más simple de convertir ese `≥` en un `>` respecto a hoy). `PreviousOccurrence`, en cambio, ya es `≤` por sí mismo (ver más arriba), que es justo lo que pide `previousCharge`.
+
+Dos decisiones que la letra del apartado 5.9 no cubre, ninguna de las dos "inventa" una regla de negocio nueva tanto como evita un resultado sin sentido:
+- **Sin `nextCharge`** (p. ej. `EndDate` ya pasado): el gasto se descarta de la hucha por completo (`continue`) — no hay ningún "próximo cobro" que mostrar, así que el elemento entero no tendría ningún valor que ofrecer.
+- **Sin `previousCharge`** (p. ej. `StartDate` todavía en el futuro): `shouldHaveSaved` se queda en `0` — no hay nada acumulado todavía, así que no hay nada que "deberías haber apartado".

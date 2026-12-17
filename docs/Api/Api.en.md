@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 in progress)**: these endpoints already include spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, and `GET /api/summary`. `GET /api/forecast` doesn't exist yet — that's Phase 2's mini-phase H.
+> **Status (Phase 2 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview`, `GET`/`PUT /api/settings`, `GET /api/summary`, and `GET /api/forecast`.
 
 ---
 
@@ -14,7 +14,8 @@
 2. [Expenses](#-expenses)
 3. [Settings](#-settings)
 4. [Summary](#-summary)
-5. [Status Code Reference](#-status-code-reference)
+5. [Forecast](#-forecast)
+6. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -302,6 +303,41 @@ No parameters — the summary is always over every expense, there's nothing to f
 
 ---
 
+## 📅 Forecast
+
+### `GET /api/forecast?days=90`
+
+The charge forecast, payday and savings bucket (spec 5.8, 5.9). `days` between 1 and 365, defaulting to 90 — the window is `[today, today + days]`, inclusive.
+
+**`200 OK` Response**
+```json
+{
+  "charges": [
+    { "date": "2026-06-20", "expenseId": 3, "name": "Netflix", "kind": "Subscription", "amount": 15.99, "isEstimate": false, "accentColor": "#8C9BB4" }
+  ],
+  "months": [
+    { "year": 2026, "month": 6, "from": "2026-06-15", "to": "2026-06-30", "isPartial": true, "total": 45.97, "count": 3, "isMostExpensive": false },
+    { "year": 2026, "month": 7, "from": "2026-07-01", "to": "2026-09-13", "isPartial": true, "total": 310.20, "count": 9, "isMostExpensive": true }
+  ],
+  "paydays": [ { "date": "2026-06-25", "isExtraPay": false } ],
+  "beforeNextPayday": { "until": "2026-06-25", "total": 15.99, "count": 1 },
+  "betweenPaydays": { "from": "2026-06-25", "to": "2026-07-25", "total": 64.80, "count": 2, "includesExtraPay": false },
+  "hucha": {
+    "monthlyAmount": 38.50,
+    "items": [ { "expenseId": 11, "name": "Seguro de hogar", "nextDate": "2027-01-15", "nextAmount": 286.00, "monthlyShare": 23.83, "shouldHaveSaved": 110.25 } ]
+  }
+}
+```
+`months` has one block per calendar month touching the window (even with no charges), with `from`/`to` clipped to the window's edges when the month is cut off (`isPartial: true`). `isMostExpensive` marks exactly one month, the highest `total` — the first one, on a tie.
+
+`paydays`/`beforeNextPayday`/`betweenPaydays` go `null` all together when `GET /api/settings` has `paydayDay: null` — with no payroll configured, there's nothing to compute here. When they do exist, `beforeNextPayday`/`betweenPaydays` aren't bounded by `days`: the next payday (and the one after it) are a real calendar fact, so they're computed even if they fall beyond the requested window.
+
+`hucha` is always present — over expenses that are active, complete, not currently in trial, and with `chargesPerYear ≤ 6` (same population as `monthlyToSetAside` in the summary, spec 5.7). An expense with no upcoming charge (e.g. its `endDate` already passed) doesn't show up in `items`.
+
+**`400 Bad Request` Response** — `days` isn't between 1 and 365.
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -309,10 +345,10 @@ No parameters — the summary is always over every expense, there's nothing to f
 | `200 OK` | Success, with a response body | Successful `GET`, `PUT` and `POST /status` (all return the updated expense, so the client doesn't need a separate `GET`); also `POST /api/expenses/preview` (never `201`, since it creates nothing). |
 | `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
 | `204 No Content` | Success, no body | A successful `DELETE` (of the expense or a charge). |
-| `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, or an undefined enum value. |
+| `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, a `days` outside 1-365 on `GET /api/forecast`, or an undefined enum value. |
 | `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist. |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-16 (Phase 2, mini-phase G)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-16 (Phase 2 complete, mini-phase H)</sub></p>

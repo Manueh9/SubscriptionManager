@@ -108,4 +108,67 @@ public class RecurringExpenseOccurrencesTests
 
         Assert.Equal(new DateOnly(2026, 3, 1), first);
     }
+
+    [Fact]
+    public void PreviousOccurrence_ReturnsNull_WhenPaused()
+    {
+        var expense = NewExpense();
+        expense.ChangeStatus(ExpenseStatus.Paused);
+
+        Assert.Null(RecurringExpenseOccurrences.PreviousOccurrence(expense, new DateOnly(2026, 11, 20)));
+    }
+
+    [Fact]
+    public void PreviousOccurrence_ReturnsTheLastOccurrenceOnOrBeforeToday()
+    {
+        var expense = NewExpense(anchorDate: new DateOnly(2026, 1, 15));
+
+        var previous = RecurringExpenseOccurrences.PreviousOccurrence(expense, new DateOnly(2026, 3, 1));
+
+        Assert.Equal(new DateOnly(2026, 2, 15), previous);
+    }
+
+    [Fact]
+    public void PreviousOccurrence_IsInclusive_WhenTodayIsItselfAnOccurrence()
+    {
+        var expense = NewExpense(anchorDate: new DateOnly(2026, 1, 15));
+
+        var previous = RecurringExpenseOccurrences.PreviousOccurrence(expense, new DateOnly(2026, 2, 15));
+
+        Assert.Equal(new DateOnly(2026, 2, 15), previous);
+    }
+
+    [Fact]
+    public void PreviousOccurrence_ReturnsNull_WhenStartDateIsStillInTheFuture()
+    {
+        var expense = NewExpense(anchorDate: new DateOnly(2026, 1, 1), startDate: new DateOnly(2026, 6, 1));
+
+        var previous = RecurringExpenseOccurrences.PreviousOccurrence(expense, new DateOnly(2026, 3, 1));
+
+        Assert.Null(previous);
+    }
+
+    [Fact]
+    public void PreviousOccurrence_RespectsEndDate_EvenWhenWalkingBackward()
+    {
+        // Anchored monthly from 2026-01-01, but EndDate cuts it off at 2026-03-01 — the raw
+        // arithmetic occurrence for 2026-06-01 must not count as "the last charge" on
+        // 2026-07-01, since the expense stopped charging well before that.
+        var expense = NewExpense(anchorDate: new DateOnly(2026, 1, 1), endDate: new DateOnly(2026, 3, 1));
+
+        var previous = RecurringExpenseOccurrences.PreviousOccurrence(expense, new DateOnly(2026, 7, 1));
+
+        Assert.Equal(new DateOnly(2026, 3, 1), previous);
+    }
+
+    [Fact]
+    public void PreviousOccurrence_SkipsMonthsNotInActiveMonths()
+    {
+        const int juneAndNovember = (1 << 5) | (1 << 10);
+        var expense = NewExpense(anchorDate: new DateOnly(2026, 1, 1), activeMonths: juneAndNovember);
+
+        var previous = RecurringExpenseOccurrences.PreviousOccurrence(expense, new DateOnly(2026, 12, 1));
+
+        Assert.Equal(new DateOnly(2026, 11, 1), previous);
+    }
 }

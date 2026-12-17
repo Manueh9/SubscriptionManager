@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Trece ficheros, todos `record` (ver [Concepts.md § DTOs](../Concepts/Concepts.es.md#-dtos-contra-entidades-dos-formas-de-los-mismos-datos) para qué es un DTO y por qué `record`). Mismo patrón de siempre: `*Request` para lo que entra, `*Response` para lo que sale, validación de forma (`[EnumDataType]`) solo donde el framework puede comprobarla sola — las reglas de negocio de verdad siguen viviendo en el dominio.
+Veintiún ficheros, todos `record` (ver [Concepts.md § DTOs](../Concepts/Concepts.es.md#-dtos-contra-entidades-dos-formas-de-los-mismos-datos) para qué es un DTO y por qué `record`). Mismo patrón de siempre: `*Request` para lo que entra, `*Response` para lo que sale, validación de forma (`[EnumDataType]`) solo donde el framework puede comprobarla sola — las reglas de negocio de verdad siguen viviendo en el dominio.
 
 ---
 
@@ -90,3 +90,15 @@ public record SummaryResponse(
 La forma de `GET /api/summary` (apartado 5.7), en cuatro ficheros en vez de uno solo — cada uno con un único `record`, como el resto de `DTO/` — porque `Next30Days`/`ByKind` son objetos anidados de verdad en el JSON de salida (a diferencia del resto de la API, deliberadamente plana): el ejemplo de la especificación muestra `next30Days: { total, count, until }` y `byKind: [{ kind, annual, monthly, expenses: [...] }]` como sub-objetos, no como campos sueltos al mismo nivel.
 
 `UpcomingEvents` reutiliza directamente `Calculation.UpcomingEvent` (igual que ya hace `RecurringExpenseResponse`, ver más arriba) — mismo motivo: ya es una forma de datos pura, sin nada de EF Core que esconder. `KindSummaryResponse`/`KindExpenseResponse`, en cambio, **no** reutilizan los `record` equivalentes de `Calculation/` (`KindSummary`/`KindExpenseSummary`) tal cual, porque esos llevan los importes **sin redondear** (la convención de siempre: `Calculation/` nunca redondea) — así que hacen falta sus propios DTOs, con los mismos campos, para que el controller pueda construir una copia con los importes ya redondeados a 2 decimales antes de servirlos.
+
+## `ForecastResponse.cs` / `ForecastChargeResponse.cs` / `ForecastMonthResponse.cs` / `PaydayResponse.cs` / `BeforeNextPaydayResponse.cs` / `BetweenPaydaysResponse.cs` / `HuchaResponse.cs` / `HuchaItemResponse.cs`
+
+```csharp
+public record ForecastResponse(
+    IReadOnlyList<ForecastChargeResponse> Charges, IReadOnlyList<ForecastMonthResponse> Months,
+    IReadOnlyList<PaydayResponse>? Paydays, BeforeNextPaydayResponse? BeforeNextPayday, BetweenPaydaysResponse? BetweenPaydays,
+    HuchaResponse Hucha);
+```
+La forma de `GET /api/forecast` (apartados 5.8 y 5.9) — ocho ficheros, uno por `record`, por el mismo motivo que los DTOs del resumen: cada sub-objeto del JSON (`months[]`, `beforeNextPayday`, `betweenPaydays`, `hucha`, `hucha.items[]`) es su propio tipo. `Paydays`/`BeforeNextPayday`/`BetweenPaydays` son los tres anulables **a la vez** — van `null` juntos cuando `AppSettings.PaydayDay` es `null` (apartado 5.8: "Nómina (solo si `PaydayDay` no es null)").
+
+Ninguno de los ocho reutiliza su equivalente de `Calculation/` (`ForecastCharge`, `ForecastMonth`, `Payday`, `BeforeNextPayday`, `BetweenPaydays`, `Hucha`, `HuchaItem`) — todos llevan algún importe sin redondear, así que todos necesitan su copia en `DTO/` con el mismo nombre, para que el controller pueda construirla con los importes ya redondeados. `PaydayResponse` es la única excepción que **sí** podría haber reutilizado su `record` de `Calculation/` tal cual (no lleva ningún importe) — no lo hace, simplemente por coherencia con el resto del grupo: todo lo que entra en `ForecastResponse` pasa por su propio DTO.

@@ -164,3 +164,12 @@ Content-Type: application/json
 
 ### The dashboard summary across every expense
 GET {{baseUrl}}/api/summary
+
+### The 90-day forecast (default window), payday and savings bucket
+GET {{baseUrl}}/api/forecast
+
+### A shorter forecast window
+GET {{baseUrl}}/api/forecast?days=30
+
+### Out of range -> 400
+GET {{baseUrl}}/api/forecast?days=0

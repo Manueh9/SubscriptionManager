@@ -28,7 +28,7 @@
 |---|---|---|
 | 0 | Base: license/CLA, SPDX headers, DB location, startup security, `TimeProvider`, Spanish messages | ✅ Done |
 | 1 | Data model & migration: `RecurringExpense`, `ChargeRecord`, new enums, end of `Category` | ✅ Done |
-| 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | 🔄 In progress |
+| 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | ✅ Done |
 | 3 | Catalog of ~33 Spanish services | 🔲 Not started |
 | 4 | Bank statement importer (Excel/CSV) | 🔲 Not started |
 | 5 | ICS calendar | 🔲 Not started |
@@ -59,7 +59,7 @@
 
 ## 🧮 Phase 2 — Calendar & Calculation Engine
 
-In progress. Covers points 5-8 (spec section 5), split into mini-phases — each depends on the previous one:
+**Done.** Covers points 5-8 (spec section 5), split into mini-phases — each depended on the previous one:
 
 - [x] **A — Charge dates** (spec 5.1): `Calculation/ChargeCycleCalculator.cs`, a pure calculation service (no EF Core, no DI — "today" is a plain parameter). Computes `nextChargeDate`/`previousChargeDate`/`daysUntilNextCharge`/`cycleDays`/`cycleProgress` for the card's ring, always from `AnchorDate` (never accumulating over the previous charge, so a month-end/Feb 29 clip never carries over). Only applies the `ActiveMonths` filter (not `StartDate`/`EndDate`/`TrialEndDate`, exactly as spec 5.1 asks for this specific pair). See [Calculation.es.md](../CodeGuide/Calculation.es.md).
 - [x] **B — Estimated amount + annual/monthly cost** (5.2, 5.3): `Calculation/EstimatedChargeCalculator.cs` and `ExpenseCostCalculator.cs`. Reuses the `chargesPerYear` formula that already existed (now `internal`) inside `RecurringExpense.cs`, instead of duplicating it.
@@ -68,7 +68,7 @@ In progress. Covers points 5-8 (spec section 5), split into mini-phases — each
 - [x] **E — Wire it all into the expenses API**: spec 7.1's calculated fields on `GET /api/expenses`/`GET /api/expenses/{id}`, and `POST /api/expenses/preview`. `RecurringExpensesController` gains a `TimeProvider` (predicted since Phase 0). `RecurringExpenseResponse`/`RecurringExpenseDetailResponse` switch from positional to `required`/`init` properties, given the field count. Along the way, a real gap was found and fixed: the API was serializing enums as numbers (`"status": 0`) instead of text (`"status": "Active"`, which the spec and the docs already assumed) — added a global `JsonStringEnumConverter` in `Program.cs`.
 - [x] **F — Settings**: `GET`/`PUT /api/settings` (`SettingsController`), spec 4.7. `GET` creates the row with its defaults if it doesn't exist yet (a test database, created via `EnsureCreated()`, never goes through the `INSERT` Phase 1's migration seeds it with).
 - [x] **G — Summary** (5.7): `GET /api/summary` (`SummaryController`), with `Calculation/ExpensesSummaryCalculator.cs`. Along the way, amount rounding moved out of `RecurringExpensesController` into `Controllers/ApiRounding.cs` (shared by both controllers), fixing a real gap from mini-phase E: amounts inside `UpcomingEvent` were coming back unrounded.
-- [ ] **H — Forecast, payday and savings bucket** (5.8, 5.9): `GET /api/forecast?days=90`.
+- [x] **H — Forecast, payday and savings bucket** (5.8, 5.9): `GET /api/forecast?days=90` (`ForecastController`), with `Calculation/ForecastCalculator.cs`. `RecurringExpenseOccurrences` gains `PreviousOccurrence` (the last charge on or before a date, walking the same series backward) — needed for `shouldHaveSaved`; the four-filter check (active months, `StartDate`, `EndDate`, `TrialEndDate`) was extracted into a method shared by both directions.
 
 ## 📚 Phase 3 — Catalog
 
@@ -106,4 +106,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-11-21</sub></p>
+<p align="center"><sub>Last updated: 2026-12-16 (Phase 2 complete)</sub></p>

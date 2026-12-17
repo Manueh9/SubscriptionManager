@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Tres controllers. Desde la Fase 2, mini-fase E, cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7). Desde la mini-fase G, `SummaryController` expone el resumen del panel principal (apartado 5.7), y el redondeo de importes a 2 decimales (antes repetido dentro de `RecurringExpensesController`) se extrajo a `ApiRounding.cs`, compartido por los dos controllers que devuelven importes calculados.
+Cuatro controllers — con `ForecastController` (mini-fase H), la Fase 2 queda completa. Desde la mini-fase E, cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7). Desde la mini-fase G, `SummaryController` expone el resumen del panel principal (apartado 5.7), y el redondeo de importes a 2 decimales (antes repetido dentro de `RecurringExpensesController`) se extrajo a `ApiRounding.cs`, compartido por los controllers que devuelven importes calculados. Desde la mini-fase H, `ForecastController` expone la previsión, la nómina y la hucha (apartados 5.8, 5.9).
 
 ---
 
@@ -232,3 +232,32 @@ private static SummaryResponse ToResponse(ExpensesSummary summary) => new(
 private static KindSummaryResponse ToResponse(KindSummary kind) => new(...);
 ```
 Dos métodos `ToResponse`, sobrecargados por tipo de parámetro (`ExpensesSummary` y `KindSummary`) — el primero delega en el segundo para construir cada elemento de `ByKind`, en vez de aplanar todo en un único método gigante. Cada campo numérico pasa por `ApiRounding.Round2(...)` aquí, nunca dentro de `ExpensesSummaryCalculator` — la misma regla de siempre: `Calculation/` no redondea, el controller sí, justo antes de que el valor salga hacia el DTO.
+
+---
+
+## `ForecastController.cs`
+
+```csharp
+[ApiController]
+[Route("api/forecast")]
+public class ForecastController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<ForecastResponse>> Get([FromQuery] int days = 90)
+    {
+        if (days is < 1 or > 365)
+        {
+            return BadRequest("El número de días debe estar entre 1 y 365.");
+        }
+        // ...
+        var settings = await dbContext.AppSettings.AsNoTracking().FirstOrDefaultAsync() ?? new AppSettings();
+        // ...
+    }
+}
+```
+El último controller de la Fase 2. `days` se valida aquí, no en `ForecastCalculator` (apartado 7.2: "entre 1 y 365, por defecto 90") — el mismo patrón que ya usa `Get` de `RecurringExpensesController` con el `status` no reconocido: la validación de forma vive en el controller, antes de llamar al motor de cálculo.
+
+La lectura de `AppSettings` es deliberadamente distinta de la de `SettingsController.GetOrCreateSettingsAsync` (ver más arriba): aquí, si la fila no existe, se usa un `new AppSettings()` **en memoria**, nunca guardado — un `GET` no tiene por qué crear nada en la base de datos. `SettingsController` sí necesita que la fila exista de verdad, porque un `PUT` posterior necesita algo que actualizar; `ForecastController` solo necesita los valores por defecto para calcular, y esos ya los conoce el propio constructor de `AppSettings` sin que haga falta persistir nada.
+
+### `ToResponse` (privado)
+Construye el `ForecastResponse` campo a campo, igual que `SummaryController` — cada importe (`charges[].amount`, `months[].total`, `beforeNextPayday.total`, `betweenPaydays.total`, `hucha.monthlyAmount`, cada `hucha.items[].nextAmount`/`monthlyShare`/`shouldHaveSaved`) pasa por `ApiRounding.Round2(...)`. `Paydays`/`BeforeNextPayday`/`BetweenPaydays` se mapean con `?.`/el patrón `is { } valor ? ... : null`, para que sigan siendo `null` en la respuesta exactamente cuando lo son en el `Forecast` que devuelve el motor de cálculo (es decir, cuando `AppSettings.PaydayDay` es `null`).

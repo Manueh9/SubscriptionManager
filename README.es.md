@@ -21,8 +21,8 @@
 
 **Versión actual: `0.1.0`** — ver el [Registro de Cambios](CHANGELOG.es.md) para ver exactamente qué incluye. La `1.0.0` queda reservada para la primera versión usable por el usuario.
 
-- ✅ **API backend** — CRUD de `Categories` y `Subscriptions`, cambios de precio con histórico (`PriceHistories`), cambios de estado de suscripción, una vista de próximas renovaciones, y un resumen de gasto mensual/anual. Ver la [Referencia de la API](docs/Api/Api.es.md) para la lista completa de endpoints.
-- 🚧 **Frontend** — todavía sin empezar. Ver la [Hoja de Ruta](docs/Roadmap/Roadmap.es.md) para lo que está planeado, en orden, y el [diseño del dashboard](docs/Design/Dashboard.es.md) ya elegido.
+- ✅ **API backend** — CRUD de gastos periódicos (`RecurringExpense`, con cobros manuales y ajustes), con todos los campos calculados del motor de calendario: fechas de cobro, importe estimado, coste anual/mensual, fecha límite de baja, eventos próximos, subida de precio, resumen del panel, y previsión con nómina y hucha. Ver la [Referencia de la API](docs/Api/Api.es.md) para la lista completa de endpoints.
+- 🚧 **Catálogo, importador, calendario ICS, copia de seguridad/Wallos, modo demo y frontend** — todavía sin empezar. Ver la [Hoja de Ruta](docs/Roadmap/Roadmap.es.md) para lo que está planeado, en orden, y el [diseño del dashboard](docs/Design/Dashboard.es.md) ya elegido (pendiente de adaptar al nuevo modelo).
 
 ## ▶️ Cómo Empezar
 

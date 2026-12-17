@@ -28,7 +28,7 @@
 |---|---|---|
 | 0 | Base: licencia/CLA, cabeceras SPDX, ubicación de la BD, seguridad de arranque, `TimeProvider`, mensajes en español | ✅ Hecho |
 | 1 | Modelo y migración: `RecurringExpense`, `ChargeRecord`, enums nuevos, fin de `Category` | ✅ Hecho |
-| 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | 🔄 En progreso |
+| 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | ✅ Hecho |
 | 3 | Catálogo de ~33 servicios españoles | 🔲 Sin empezar |
 | 4 | Importador de extractos bancarios (Excel/CSV) | 🔲 Sin empezar |
 | 5 | Calendario ICS | 🔲 Sin empezar |
@@ -59,7 +59,7 @@
 
 ## 🧮 Fase 2 — Motor de calendario y cálculos
 
-En progreso. Cubre los puntos 5 a 8 (apartado 5 de la especificación), troceado en mini-fases — cada una depende de la anterior:
+**Completa.** Cubre los puntos 5 a 8 (apartado 5 de la especificación), troceado en mini-fases — cada una dependía de la anterior:
 
 - [x] **A — Fechas de cobro** (apartado 5.1): `Calculation/ChargeCycleCalculator.cs`, un servicio de cálculo puro (sin EF Core, sin DI — recibe "hoy" como parámetro). Calcula `nextChargeDate`/`previousChargeDate`/`daysUntilNextCharge`/`cycleDays`/`cycleProgress` para el anillo de la tarjeta, siempre desde `AnchorDate` (nunca acumulando sobre el cobro anterior, para no arrastrar el recorte de fin de mes/29 de febrero). Aplica solo el filtro de `ActiveMonths` (no `StartDate`/`EndDate`/`TrialEndDate`, tal cual pide el apartado 5.1 para este par en concreto). Ver [Calculation.es.md](../CodeGuide/Calculation.es.md).
 - [x] **B — Importe estimado + coste anual/mensual** (5.2, 5.3): `Calculation/EstimatedChargeCalculator.cs` y `ExpenseCostCalculator.cs`. Reutiliza la fórmula de `chargesPerYear` que ya existía (ahora `internal`) dentro de `RecurringExpense.cs`, en vez de duplicarla.
@@ -68,7 +68,7 @@ En progreso. Cubre los puntos 5 a 8 (apartado 5 de la especificación), troceado
 - [x] **E — Conectar todo a la API de gastos**: los campos calculados del apartado 7.1 en `GET /api/expenses`/`GET /api/expenses/{id}`, y `POST /api/expenses/preview`. `RecurringExpensesController` gana un `TimeProvider` (predicho desde la Fase 0). `RecurringExpenseResponse`/`RecurringExpenseDetailResponse` pasan de forma posicional a propiedades `required`/`init`, dado el número de campos. De paso, se detectó y corrigió un hueco real: la API serializaba los enums como números (`"status": 0`) en vez de como texto (`"status": "Active"`, lo que la especificación y la documentación ya asumían) — se añadió un `JsonStringEnumConverter` global en `Program.cs`.
 - [x] **F — Ajustes**: `GET`/`PUT /api/settings` (`SettingsController`), apartado 4.7. `GET` crea la fila con los valores por defecto si todavía no existe (una base de datos de test, creada con `EnsureCreated()`, nunca pasa por el `INSERT` que la siembra la migración de la Fase 1).
 - [x] **G — Resumen** (5.7): `GET /api/summary` (`SummaryController`), con `Calculation/ExpensesSummaryCalculator.cs`. De paso, se extrajo el redondeo de importes de `RecurringExpensesController` a `Controllers/ApiRounding.cs` (compartido por los dos controllers) y se arregló un hueco real de la mini-fase E: los importes dentro de `UpcomingEvent` se devolvían sin redondear.
-- [ ] **H — Previsión, nómina y hucha** (5.8, 5.9): `GET /api/forecast?days=90`.
+- [x] **H — Previsión, nómina y hucha** (5.8, 5.9): `GET /api/forecast?days=90` (`ForecastController`), con `Calculation/ForecastCalculator.cs`. `RecurringExpenseOccurrences` gana `PreviousOccurrence` (el último cobro ≤ una fecha, caminando la misma serie hacia atrás) — necesario para `shouldHaveSaved`; el filtro de los cuatro criterios (meses activos, `StartDate`, `EndDate`, `TrialEndDate`) se extrajo a un método compartido entre las dos direcciones.
 
 ## 📚 Fase 3 — Catálogo
 
@@ -106,4 +106,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-11-21</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-16 (Fase 2 completa)</sub></p>

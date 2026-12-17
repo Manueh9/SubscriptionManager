@@ -21,8 +21,8 @@
 
 **Current version: `0.1.0`** — see the [Changelog](CHANGELOG.md) for exactly what that includes. `1.0.0` is reserved for the first version usable by the user.
 
-- ✅ **Backend API** — `Categories` and `Subscriptions` CRUD, price changes with history (`PriceHistories`), subscription status changes, an upcoming-renewals view, and a monthly/yearly expense summary. See the [API Reference](docs/Api/Api.en.md) for the full endpoint list.
-- 🚧 **Frontend** — not started yet. See the [Roadmap](docs/Roadmap/Roadmap.en.md) for what's planned, in order, and the chosen [dashboard design](docs/Design/Dashboard.es.md).
+- ✅ **Backend API** — recurring-expense CRUD (`RecurringExpense`, with manual charges and settings), with every calculated field from the calendar engine: charge dates, estimated amount, annual/monthly cost, cancellation deadline, upcoming events, price change, the dashboard summary, and the forecast with payday and savings bucket. See the [API Reference](docs/Api/Api.en.md) for the full endpoint list.
+- 🚧 **Catalog, importer, ICS calendar, backup/Wallos, demo mode and frontend** — not started yet. See the [Roadmap](docs/Roadmap/Roadmap.en.md) for what's planned, in order, and the chosen [dashboard design](docs/Design/Dashboard.es.md) (still pending adaptation to the new model).
 
 ## ▶️ Getting Started
 
