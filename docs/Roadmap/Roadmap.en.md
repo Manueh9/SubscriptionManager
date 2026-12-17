@@ -29,7 +29,7 @@
 | 0 | Base: license/CLA, SPDX headers, DB location, startup security, `TimeProvider`, Spanish messages | ✅ Done |
 | 1 | Data model & migration: `RecurringExpense`, `ChargeRecord`, new enums, end of `Category` | ✅ Done |
 | 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | ✅ Done |
-| 3 | Catalog of ~33 Spanish services | 🔲 Not started |
+| 3 | Catalog of ~33 Spanish services | 🔄 In progress |
 | 4 | Bank statement importer (Excel/CSV) | 🔲 Not started |
 | 5 | ICS calendar | 🔲 Not started |
 | 6 | Backup (own JSON format) and Wallos import | 🔲 Not started |
@@ -72,7 +72,11 @@
 
 ## 📚 Phase 3 — Catalog
 
-Not started. Embedded catalog of ~33 Spanish services (section 10), with bank-statement recognition patterns and defaults.
+In progress. Embedded catalog of ~33 Spanish services (section 10), with bank-statement recognition patterns and defaults. The actual recognition algorithm against real bank concepts (`bankPatterns`/`kindHints`, section 9.6) is out of scope — that's the importer, Phase 4; here the catalog just stores them.
+
+- [x] **A — Embedded catalog**: `Catalog/catalog.es.json` (33 items + `kindHints`, sections 10.1-10.3), a C# model (`CatalogItem`/`CatalogKindHint`/`CatalogDocument`), `CatalogService` (`Singleton`) loads it once at startup. A real snag along the way: the `.es.` in the filename tripped MSBuild's culture-satellite convention (`WithCulture="false"` in the `.csproj` fixes it) — see [Catalog.es.md](../CodeGuide/Catalog.es.md) (Spanish only).
+- [ ] **B — Endpoints**: `GET /api/catalog?q=` (search by name/alias, case/accent-insensitive, max 10) and `GET /api/catalog/{id}` (section 7.3).
+- [ ] **C — `catalogId` on `POST /api/expenses`**: catalog defaults for whichever fields are missing (section 10.4).
 
 ## 🏦 Phase 4 — Importer
 
@@ -106,4 +110,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-16 (Phase 2 complete)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-17 (Phase 3 in progress)</sub></p>

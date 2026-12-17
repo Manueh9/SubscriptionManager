@@ -3,6 +3,7 @@
 
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using SubscriptionManager.API.Catalog;
 using SubscriptionManager.API.Infrastructure;
 using SubscriptionManager.API.Infrastructure.Persistence;
 
@@ -29,6 +30,7 @@ builder.Services.AddExceptionHandler<DbUpdateExceptionHandler>();
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = SpanishProblemDetails.Customize);
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<CatalogService>(); // loads catalog.es.json once (spec 10.1), kept in memory for the app's lifetime
 
 var connectionString = DatabaseConnectionStringProvider.Resolve(
     builder.Configuration.GetConnectionString("DefaultConnection"));

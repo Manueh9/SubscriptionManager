@@ -20,4 +20,16 @@
     <InternalsVisibleTo Include="SubscriptionManager.API.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Spec 10.1: the catalog ships compiled into the assembly itself, not as a loose file
+         next to the executable — Content Remove avoids it also being copied to the output
+         directory as a second, redundant copy. WithCulture=false is required: MSBuild's
+         embedded-resource naming otherwise reads the ".es." in the filename as a culture
+         qualifier (the same convention satellite .resx resources use) and silently diverts
+         the whole file into an "es" satellite assembly instead of embedding it in the main
+         one, under a logical name that's also missing the "es" segment. -->
+    <Content Remove="Catalog/catalog.es.json" />
+    <EmbeddedResource Include="Catalog/catalog.es.json" WithCulture="false" />
+  </ItemGroup>
+
 </Project>
