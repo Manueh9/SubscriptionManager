@@ -89,7 +89,7 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
 - [ ] **E — Detección de cobros recurrentes** (9.6) — la pieza más grande, dividida en 5 sub-pasos:
   - [x] E1 — Normalizar el concepto para agrupar (mayúsculas sin tildes, fuera referencias/máscaras/fechas y un prefijo habitual) y agrupar los cargos por ese concepto normalizado idéntico: `Import/ConceptGrouping.cs`. `Import/TextNormalization.cs` ganó `StripAccents`/`CollapseWhitespace` como métodos propios, reutilizados aquí en mayúsculas en vez de las minúsculas de `Normalize`.
   - [x] E2 — Separar cada grupo en series (día del mes ±3, importe fijo ±1 %/variable a la media más cercana): `Import/SeriesSplitting.cs`. La densidad de cargos por mes natural (no el hueco entre cargos) decide si hace falta separar — distingue un servicio semanal de dos mensuales intercalados, que por huecos se confundirían.
-  - [ ] E3 — Clasificar cada serie: intervalo por mediana de días, regularidad, modo de importe, confianza `High`/`Medium`/cajón "probablemente no son gastos fijos".
+  - [x] E3 — Clasificar cada serie: intervalo por mediana de días, regularidad, modo de importe, confianza `High`/`Medium`/cajón "probablemente no son gastos fijos": `Import/SeriesClassification.cs`. Todavía sin catálogo — las dos subidas de confianza que dependen de él (`High` con 2+ cargos, `Medium` con 1 solo cargo) se añaden en E4.
   - [ ] E4 — Catálogo: `bankPattern` (patrón más largo gana), `kindHints`, caso luz/gas, fusión de grupos que coincidan con el mismo elemento y formen una serie regular juntos.
   - [ ] E5 — Casos especiales (cargo único anual, 2 cargos sin intervalo, transferencias) y ensamblar cada propuesta final (`detectionId`, nombre/tipo/color/icono, importe, `anchorDate`, confianza, `movements`, `catalogId`).
 - [ ] **F — Anuales sugeridos** (9.7).
@@ -124,4 +124,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-17 (Fase 4, mini-fase E2)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-18 (Fase 4, mini-fase E3)</sub></p>

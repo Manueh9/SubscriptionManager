@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada. Mini-fase D (resto del apartado 9.5): con una `ColumnMapping` ya decidida, convertir cada fila de datos en un `Movement` de verdad (o descartarla, contando `skippedRows`), y fundir en uno los movimientos idénticos que aparezcan repetidos entre varios ficheros de la misma sesión. Mini-fase E (apartado 9.6) — la pieza más grande de todas, dividida a su vez en 5 sub-pasos (E1 a E5): E1 normaliza el concepto bancario a solo lo que identifica el servicio, y agrupa los cargos que comparten ese concepto normalizado. E2 separa cada grupo en una o más series, cuando en realidad esconde más de un cobro real (dos líneas de móvil, luz y gas de la misma compañía...).
+El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada. Mini-fase D (resto del apartado 9.5): con una `ColumnMapping` ya decidida, convertir cada fila de datos en un `Movement` de verdad (o descartarla, contando `skippedRows`), y fundir en uno los movimientos idénticos que aparezcan repetidos entre varios ficheros de la misma sesión. Mini-fase E (apartado 9.6) — la pieza más grande de todas, dividida a su vez en 5 sub-pasos (E1 a E5): E1 normaliza el concepto bancario a solo lo que identifica el servicio, y agrupa los cargos que comparten ese concepto normalizado. E2 separa cada grupo en una o más series, cuando en realidad esconde más de un cobro real (dos líneas de móvil, luz y gas de la misma compañía...). E3 clasifica cada serie de 2 o más cargos — intervalo, regularidad, importe fijo/variable/irregular y confianza — todavía sin catálogo (eso es E4).
 
 ---
 
@@ -570,3 +570,36 @@ if (eligible.Count == 0) { series.Add([charge]); continue; }
 eligible.OrderBy(candidate => Math.Abs(Mean(candidate) - Math.Abs(charge.Amount))).First().Add(charge);
 ```
 Cada cargo nuevo busca, entre las series que ya existen, las que coinciden en día del mes (comparando contra el día medio de cada serie, que se recalcula solo con `series.Average`, sin necesitar guardarlo aparte); si ninguna coincide, abre una serie nueva. Si varias coinciden en día, el importe desempata — y aquí está el matiz del apartado 9.4: **"fijo" no es una propiedad que una serie tenga o no desde el principio**, es algo que se demuestra con al menos 2 cargos consistentes. Con 0 o 1 cargo todavía no hay pruebas de nada, así que la puerta del ±1 % (`PassesAmountGate`) se deja pasar sin más; en cuanto una serie tiene 2+ cargos **todos** dentro del ±1 % entre sí, se trata como "fija de momento" y un cargo nuevo que se salga de ese margen queda descartado de esa serie (aunque el día coincidiera) — así "varias suscripciones de Apple" con importes que cambian cada vez nunca se fragmentan en series nuevas solo porque el importe varía, pero dos líneas de móvil con importes estables y el mismo día de siempre tampoco se confunden entre sí ni con una tercera serie de importe distinto.
+
+### `SeriesClassification.cs` (apartado 9.6, paso 3) — E3, todavía sin catálogo
+
+```csharp
+public sealed record IntervalAssignment(int Count, IntervalUnit Unit);
+public enum AmountClassification { Fixed, Variable, Irregular }
+public enum RecurrenceConfidence { High, Medium, NotLikelyFixed }
+public sealed record SeriesClassification(IntervalAssignment? Interval, bool IsRegular, AmountClassification Amount, RecurrenceConfidence Confidence);
+
+public static SeriesClassification Classify(ChargeSeries series)
+```
+
+Clasifica una serie de 2 o más cargos por su contenido — intervalo, regularidad e importe — y calcula la confianza **solo con esos datos**. El apartado 9.6 añade dos subidas de confianza adicionales que dependen del catálogo ("también coincidencia con catálogo, 2+ cargos y regular" para `High`; "coincidencia con catálogo con 1 solo cargo" para `Medium`) — `SeriesClassifier` no tiene ningún `CatalogService` a mano todavía, así que esas dos reglas se aplican **encima** de este resultado en la mini-fase E4, no aquí. `RecurrenceConfidence` no tiene ningún valor `Low`: el modelo del apartado 9.6 es `High`/`Medium`/el cajón "probablemente no son gastos fijos" (`NotLikelyFixed`), no una escala continua.
+
+**`AmountClassification` no es el `AmountMode` del dominio.** `Domain.Enum.AmountMode` solo tiene `Fixed`/`Variable`/`Approximate` — no existe ningún valor para "esto no se parece a nada fijo ni variable", porque esa situación nunca llega a convertirse en un `RecurringExpense` de verdad. Pero *dentro* de la clasificación sí hace falta poder representarla (es, literalmente, la tercera posibilidad del apartado 9.6: "si no, irregular"), así que `AmountClassification` vive en `Import/` como su propio tipo, no reutilizando el del dominio.
+
+**La tolerancia de regularidad depende de la unidad del intervalo, no de un porcentaje universal:**
+```csharp
+private static bool IsRegular(IReadOnlyList<int> gaps, double median, IntervalAssignment? interval) =>
+    interval is { Unit: IntervalUnit.Month }
+        ? gaps.All(gap => Math.Abs(gap - median) <= 5)
+        : gaps.All(gap => Math.Abs(gap - median) <= median * 0.20);
+```
+"Todos los intervalos están a ±20 % de `m`. En los mensuales, a ±5 días" (apartado 9.6) — el ±20 % es la regla general (semanas, años, o cuando no hay intervalo asignado), pero para **cualquier** intervalo cuya unidad sea "mes" (1, 2, 3 o 6 meses) se usa en su lugar un margen fijo de 5 días, más estricto que el 20 % en la mayoría de los casos (20 % de 30 días son 6 días; de 90 días, 18) — tiene sentido: una factura mensual que varía de fecha por fines de semana o festivos se mueve un par de días, no un 20 % del mes entero.
+
+**La confianza `Medium` por "irregularidad leve" usa un ±35 % llano, sin la excepción de los ±5 días de los mensuales:**
+```csharp
+private static bool HasOnlyMildIrregularity(IReadOnlyList<int> gaps, double median) =>
+    gaps.All(gap => Math.Abs(gap - median) <= median * 0.35);
+```
+El apartado 9.6 solo repite el porcentaje (35 %) para este caso, sin mencionar ningún margen fijo en días — así que, a diferencia de `IsRegular`, aquí no hay ninguna rama especial para "mensuales"; se interpreta como una regla deliberadamente más simple y más laxa, pensada solo como red de seguridad para que una serie casi regular no caiga directamente en el cajón de "probablemente no son gastos fijos".
+
+**Dos cargos nunca llegan a confianza `High` por contenido**, aunque sean perfectamente regulares: la regla de `High` del apartado 9.6 exige "3 o más cargos" explícitamente; con solo 2, lo máximo posible sin catálogo es `Medium` (la subida a `High` con 2 cargos solo existe, en el apartado 9.6, a través de la coincidencia con catálogo — "también coincidencia con catálogo, 2 o más cargos y regular" — que todavía no se evalúa aquí).
