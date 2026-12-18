@@ -90,7 +90,7 @@ In progress. Excel/CSV reading, header and column detection, normalization, recu
   - [x] E1 — Normalize the concept for grouping (uppercase, accents stripped, references/masks/dates removed, one common prefix stripped) and group charges by that identical normalized concept: `Import/ConceptGrouping.cs`. `Import/TextNormalization.cs` gained `StripAccents`/`CollapseWhitespace` as their own methods, reused here in uppercase instead of `Normalize`'s lowercase.
   - [x] E2 — Split each group into series (day-of-month ±3, fixed amount ±1%/variable to the closest mean): `Import/SeriesSplitting.cs`. Charge density per calendar month (not the gap between charges) decides whether splitting is needed — it tells a weekly service apart from two interleaved monthly ones, which gaps alone would confuse.
   - [x] E3 — Classify each series: interval from the median of days, regularity, amount mode, `High`/`Medium`/"probably not fixed expenses" bucket confidence: `Import/SeriesClassification.cs`. Still without a catalog — the two catalog-dependent confidence bumps (`High` with 2+ charges, `Medium` with a single charge) are added in E4.
-  - [ ] E4 — Catalog: `bankPattern` (longest pattern wins), `kindHints`, the electricity/gas case, merging groups that match the same catalog element and together form a regular series.
+  - [x] E4 — Catalog: `bankPattern` (longest pattern wins), `kindHints`, the electricity/gas case, merging groups that match the same catalog element and together form a regular series: `Import/CatalogMatching.cs` (matching + the confidence bump to `High`) and `Import/SeriesMerging.cs` (merging). Merging isn't decided with a direct regularity check, but by feeding the combined charges back through `SeriesSplitting` — two genuinely different services (e.g. two Apple subscriptions on different days) can look "regular" once combined, but `SeriesSplitting` splits them right back apart.
   - [ ] E5 — Special cases (a single annual charge, 2 charges with no fitting interval, transfers) and assembling each final proposal (`detectionId`, name/kind/color/icon, amount, `anchorDate`, confidence, `movements`, `catalogId`).
 - [ ] **F — Suggested annual expenses** (9.7).
 - [ ] **G — Sessions and analysis endpoints** (9.9, 7.4): `IMemoryCache` with a 30-minute expiration, `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT /api/imports/{id}/files/{fileId}/mapping`, `GET /api/imports/{id}/detections`.
@@ -124,4 +124,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-18 (Phase 4, mini-phase E3)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-18 (Phase 4, mini-phase E4)</sub></p>
