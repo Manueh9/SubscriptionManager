@@ -24,8 +24,13 @@ public enum RecurrenceConfidence
     NotLikelyFixed
 }
 
-/// <summary>The full result of classifying one <see cref="ChargeSeries"/> (spec 9.6 step 3).</summary>
-public sealed record SeriesClassification(IntervalAssignment? Interval, bool IsRegular, AmountClassification Amount, RecurrenceConfidence Confidence);
+/// <summary>
+/// The full result of classifying one <see cref="ChargeSeries"/> (spec 9.6 step 3).
+/// <see cref="MedianGapDays"/> is the raw median used to assign <see cref="Interval"/> —
+/// mini-fase E5 falls back to it (as a plain day count) when no named bucket matched, so a
+/// "probablemente no son gastos fijos" entry still gets a descriptive interval to show.
+/// </summary>
+public sealed record SeriesClassification(IntervalAssignment? Interval, bool IsRegular, AmountClassification Amount, RecurrenceConfidence Confidence, double MedianGapDays);
 
 /// <summary>
 /// Spec 9.6, step 3 — mini-fase E3: classifying a series' interval, regularity, amount
@@ -57,7 +62,7 @@ public static class SeriesClassifier
 
         var confidence = DetermineConfidence(charges.Count, isRegular, interval, amount, gaps, median);
 
-        return new SeriesClassification(interval, isRegular, amount, confidence);
+        return new SeriesClassification(interval, isRegular, amount, confidence, median);
     }
 
     private static IntervalAssignment? AssignInterval(double median)

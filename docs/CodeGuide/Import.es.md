@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada. Mini-fase D (resto del apartado 9.5): con una `ColumnMapping` ya decidida, convertir cada fila de datos en un `Movement` de verdad (o descartarla, contando `skippedRows`), y fundir en uno los movimientos idénticos que aparezcan repetidos entre varios ficheros de la misma sesión. Mini-fase E (apartado 9.6) — la pieza más grande de todas, dividida a su vez en 5 sub-pasos (E1 a E5): E1 normaliza el concepto bancario a solo lo que identifica el servicio, y agrupa los cargos que comparten ese concepto normalizado. E2 separa cada grupo en una o más series, cuando en realidad esconde más de un cobro real (dos líneas de móvil, luz y gas de la misma compañía...). E3 clasifica cada serie de 2 o más cargos — intervalo, regularidad, importe fijo/variable/irregular y confianza — todavía sin catálogo. E4 conecta con el catálogo: nombre/tipo/color/icono por `bankPattern` (el más largo gana) o `kindHints`, el caso luz/gas, la subida de confianza a `High` por coincidir con el catálogo, y la fusión de grupos distintos que resultan ser el mismo cobro real.
+El importador de extractos bancarios (apartado 9) — con diferencia, el subsistema más grande del proyecto, troceado en 8 mini-fases dentro de la Fase 4. Mini-fase A: convertir el fichero que sube el usuario en una cuadrícula de celdas uniforme, sin saber todavía nada de fechas, importes, cabeceras ni columnas. Mini-fase B: el núcleo de parseo de fechas e importes (apartado 9.5) — funciones puras, sin E/S, que todavía no deciden **qué columna** es cuál; solo saben convertir un valor ya aislado, dado el criterio de ambigüedad (orden día/mes, separador decimal) que la mini-fase C calcula por columna. Mini-fase C (apartados 9.3 y 9.4): encontrar la fila de cabecera y asignar cada columna a su papel — fecha, concepto, importe (o cargo y abono), saldo, signo — por contenido, con los sinónimos de cabecera solo como desempate, y el mecanismo de `ImportProfile` para recordar una asignación ya confirmada. Mini-fase D (resto del apartado 9.5): con una `ColumnMapping` ya decidida, convertir cada fila de datos en un `Movement` de verdad (o descartarla, contando `skippedRows`), y fundir en uno los movimientos idénticos que aparezcan repetidos entre varios ficheros de la misma sesión. Mini-fase E (apartado 9.6) — la pieza más grande de todas, dividida a su vez en 5 sub-pasos (E1 a E5): E1 normaliza el concepto bancario a solo lo que identifica el servicio, y agrupa los cargos que comparten ese concepto normalizado. E2 separa cada grupo en una o más series, cuando en realidad esconde más de un cobro real (dos líneas de móvil, luz y gas de la misma compañía...). E3 clasifica cada serie de 2 o más cargos — intervalo, regularidad, importe fijo/variable/irregular y confianza — todavía sin catálogo. E4 conecta con el catálogo: nombre/tipo/color/icono por `bankPattern` (el más largo gana) o `kindHints`, el caso luz/gas, la subida de confianza a `High` por coincidir con el catálogo, y la fusión de grupos distintos que resultan ser el mismo cobro real. E5, el último sub-paso: los dos casos especiales que dependen del catálogo (un cargo único anual, dos cargos sin intervalo) y el ensamblado final de cada propuesta de detección — con esto se cierra el apartado 9.6 entero.
 
 ---
 
@@ -644,3 +644,61 @@ public static IReadOnlyList<ChargeSeries> MergeByCatalog(IReadOnlyList<(ChargeSe
 **Solo se agrupa por `CatalogItem`, nunca por `CatalogKindHint`.** Un `kindHint` solo fija un tipo (`Insurance`, `Tax`...), no un servicio concreto — agrupar por él fundiría, por ejemplo, el seguro del hogar y el del coche de dos compañías distintas que coincidieran con el mismo `kindHint` genérico de seguros, aunque sean contratos completamente distintos. Por eso la clave de agrupación es `Item!.Id`, y las entradas sin `Item` (solo con `KindHint`) nunca participan en la fusión.
 
 **"Forman una única serie regular" no se comprueba con `SeriesClassifier.Classify(...).IsRegular`, sino volviendo a pasar los cargos combinados por `SeriesSplitting` (mini-fase E2).** La primera idea (mirar solo si la combinación es "regular") tiene el mismo problema que ya apareció en el diseño de E2: dos suscripciones de Apple genuinamente distintas, una el día 5 y otra el día 20, al mezclar sus cargos producen un patrón que *parece* quincenal — y `IsRegular` lo aceptaría como "regular" sin más, fusionando dos cobros que en realidad son distintos. Volver a pasar la combinación por `SeriesSplitting` es una prueba más exigente y ya validada: un cambio de texto real a mitad de periodo (mismo día, mismo importe o compatible, sin ninguna colisión real que separar) se recompone en una sola serie; dos servicios de verdad distintos se vuelven a separar exactamente igual que si nunca se hubieran mezclado. Solo cuando `SeriesSplitting.Split` devuelve **una única serie** se acepta la fusión.
+
+### `RecurringChargeDetection.cs` (apartado 9.6, pasos 4 y 5) — E5, el último sub-paso de la mini-fase E
+
+```csharp
+public sealed record RecurringChargeDetection(
+    string DetectionId, string Name, ExpenseKind Kind, string AccentColor, string Icon,
+    int IntervalCount, IntervalUnit IntervalUnit, AmountMode AmountMode, decimal Amount,
+    DateOnly AnchorDate, int? ActiveMonthsSuggestion, RecurrenceConfidence Confidence,
+    string BankConcept, IReadOnlyList<Movement> Movements, string? CatalogId);
+
+public static RecurringChargeDetection? Assemble(ChargeSeries series, CatalogMatch? catalogMatch, CatalogItem? resolvedItem, string detectionId)
+```
+
+Los 12 campos del paso 5, exactamente. `DetectionId` lo asigna quien llama (la sesión de importación, mini-fase G) — esta función sigue siendo pura, sin generar ningún `Guid` ni ningún otro dato no determinista por su cuenta, igual que el resto de `Import/`.
+
+**Transferencias (el tercer caso especial del apartado 9.6) no necesitan ningún código.** "No se descartan por ser transferencias... se aplica el mismo test de regularidad" ya es, literalmente, lo que pasa sin tocar nada: `ConceptGrouping` quita "TRANSFERENCIA A"/"TRANSF." como un prefijo habitual más (apartado 9.6, paso 1), así que un alquiler pagado por transferencia normaliza a, por ejemplo, "MARIA LOPEZ" y se agrupa, separa en series y clasifica exactamente igual que un recibo cualquiera. Un test de extremo a extremo (`Assemble_DetectsARentPaidByTransfer_LikeAnyOtherFixedExpense`) encadena `ConceptGrouping` → `SeriesSplitting` → `DetectionAssembly` para dejarlo documentado, no para probar ninguna lógica nueva.
+
+**El primer caso especial — un cargo único de un elemento anual del catálogo** — es el único camino de `Assemble` que nunca llama a `SeriesClassifier`: con un solo cargo no hay ninguna fecha consecutiva de la que sacar un intervalo o una regularidad, así que ese paso entero se salta.
+```csharp
+if (charges.Count == 1)
+{
+    if (resolvedItem is not { IntervalUnit: IntervalUnit.Year }) { return null; }
+    ...
+}
+```
+Si el único cargo no coincide con ningún elemento del catálogo, o coincide con uno que no es anual, **no hay ninguna propuesta en absoluto** — `Assemble` devuelve `null`. El apartado 9.6 solo describe este caso especial para el elemento anual; un cargo suelto sin esa pista no tiene manera de distinguirse de un gasto puntual cualquiera (la compra de un billete de avión, por ejemplo), así que no se propone como gasto fijo.
+
+**El segundo caso especial — 2 cargos de catálogo que no encajan en ningún intervalo — se comprueba antes de aplicar la subida de confianza por catálogo**, no después:
+```csharp
+if (charges.Count == 2 && classification.Interval is null && resolvedItem is not null)
+{
+    // intervalo y confianza Medium directamente — nunca pasa por ApplyCatalogConfidenceBump
+}
+```
+El motivo es sutil: con solo 2 cargos, `SeriesClassifier.IsRegular` es **siempre verdadero** cuando no hay intervalo asignado (la rama genérica del ±20 % compara el único hueco consigo mismo, y la diferencia siempre es 0) — así que, si este caso se dejara caer en la subida de confianza genérica de `CatalogMatching.ApplyCatalogConfidenceBump` (que solo mira "2+ cargos, regular y hay coincidencia"), el IBI fraccionado subiría a `High` en vez de quedarse en el `Medium` que pide, de forma explícita, el apartado 9.6 para este caso exacto.
+
+**El importe mostrado trata "sin clasificar todavía" (el cargo único) e "irregular" igual que "variable"**, no como un tercer camino propio:
+```csharp
+private static (AmountMode Mode, decimal Amount) DetermineDisplayAmount(IReadOnlyList<Movement> charges, AmountClassification? amountClassification)
+{
+    if (amountClassification is AmountClassification.Fixed or null) { return (AmountMode.Fixed, Math.Abs(charges[^1].Amount)); }
+    var lastThree = charges.TakeLast(3).Select(charge => Math.Abs(charge.Amount)).ToList();
+    return (AmountMode.Variable, Math.Round(lastThree.Average(), 2));
+}
+```
+El apartado 9.6 solo contempla `amountMode: Fixed o Variable` para la propuesta final — no existe un `AmountMode.Irregular` que mostrar al usuario. Para una serie que `SeriesClassifier` marcó como `Irregular`, lo más honesto que se puede enseñar es la media de los últimos cargos, exactamente la misma fórmula que ya usa el caso `Variable` — de ahí que el `if` trate ambos casos como "no es fijo" sin necesitar una tercera rama. Un cargo único (`amountClassification: null`, el caso especial del anual) cae en la rama `Fixed` por una razón distinta: con un solo valor no hay nada que varíe, así que es trivialmente fijo.
+
+**Cuando el contenido no asigna ningún intervalo con nombre y tampoco aplica ningún caso especial**, la propuesta final igualmente necesita algo que enseñar en `intervalCount`/`intervalUnit` — el apartado 9.6 no dice qué mostrar ahí para el cajón de "probablemente no son gastos fijos":
+```csharp
+var interval = classification.Interval ?? new IntervalAssignment((int)Math.Round(classification.MedianGapDays), IntervalUnit.Day);
+```
+En vez de dejar esos dos campos sin sentido, se usa la mediana real de días entre cargos como un intervalo "en días" meramente informativo — `SeriesClassification.MedianGapDays` se añadió en la mini-fase E3 justo para que esta mini-fase pudiera usarlo aquí. El pedido, el orden y el límite de 10 de ese cajón ("ordenados por número de cargos, máximo 10") **no** son cosa de `Assemble`, que solo ve una serie cada vez — eso le toca a quien junte todas las propuestas de la sesión completa, en la mini-fase G.
+
+**El nombre, cuando no hay catálogo, sale del concepto normalizado puesto en formato título** — y solo entonces, nunca cuando hay coincidencia de catálogo:
+```csharp
+var name = item?.Name ?? ToTitleCase(ConceptGrouping.Normalize(charges[0].Concept));
+```
+Usar el primer cargo de la serie (`charges[0]`) para sacar el concepto normalizado es seguro incluso después de una fusión de la mini-fase E4: una serie fusionada siempre tiene un `CatalogItem` (es la única razón por la que `SeriesMerging` la fusionó), así que `item` nunca es `null` en ese caso — la rama del texto normalizado solo se ejecuta con series que nunca se fusionaron, donde todos los cargos comparten, por construcción, el mismo concepto normalizado.
