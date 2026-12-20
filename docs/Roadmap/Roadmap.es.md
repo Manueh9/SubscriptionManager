@@ -92,7 +92,7 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
   - [x] E3 — Clasificar cada serie: intervalo por mediana de días, regularidad, modo de importe, confianza `High`/`Medium`/cajón "probablemente no son gastos fijos": `Import/SeriesClassification.cs`. Todavía sin catálogo — las dos subidas de confianza que dependen de él (`High` con 2+ cargos, `Medium` con 1 solo cargo) se añaden en E4.
   - [x] E4 — Catálogo: `bankPattern` (patrón más largo gana), `kindHints`, caso luz/gas, fusión de grupos que coincidan con el mismo elemento y formen una serie regular juntos: `Import/CatalogMatching.cs` (emparejamiento + subida de confianza a `High`) e `Import/SeriesMerging.cs` (fusión). La fusión no se decide con una comprobación de regularidad directa, sino volviendo a pasar los cargos combinados por `SeriesSplitting` — dos servicios de verdad distintos (p. ej. dos suscripciones de Apple en días distintos) pueden parecer "regulares" al combinarse, pero `SeriesSplitting` los vuelve a separar.
   - [x] E5 — Casos especiales (cargo único anual, 2 cargos sin intervalo, transferencias) y ensamblar cada propuesta final (`detectionId`, nombre/tipo/color/icono, importe, `anchorDate`, confianza, `movements`, `catalogId`): `Import/RecurringChargeDetection.cs`. Las transferencias no necesitaron ningún código — `ConceptGrouping` ya las trata como un prefijo habitual más. `SeriesClassification.MedianGapDays` (añadido a lo que ya existía de E3) da un intervalo informativo en días al cajón de "probablemente no son gastos fijos" cuando el contenido no encaja en ningún cubo con nombre.
-- [ ] **F — Anuales sugeridos** (9.7).
+- [x] **F — Anuales sugeridos** (9.7): `Import/AnnualSuggestions.cs`. Con menos de 13 meses de movimientos, sugiere los elementos del catálogo `suggestIfMissing` que no se hayan detectado.
 - [ ] **G — Sesiones y endpoints de análisis** (9.9, 7.4): `IMemoryCache` con caducidad de 30 minutos, `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT /api/imports/{id}/files/{fileId}/mapping`, `GET /api/imports/{id}/detections`.
 - [ ] **H — Confirmar (commit)** (9.8): `POST /api/imports/{id}/commit` (crea gastos y cobros, fusiona con gastos existentes por `catalogId`/nombre+tipo, `priceChangeCandidates`) y `DELETE /api/imports/{id}`.
 
@@ -124,4 +124,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-18 (Fase 4, mini-fase E5 — apartado 9.6 completo)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase F)</sub></p>

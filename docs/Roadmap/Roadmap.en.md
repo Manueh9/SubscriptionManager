@@ -92,7 +92,7 @@ In progress. Excel/CSV reading, header and column detection, normalization, recu
   - [x] E3 — Classify each series: interval from the median of days, regularity, amount mode, `High`/`Medium`/"probably not fixed expenses" bucket confidence: `Import/SeriesClassification.cs`. Still without a catalog — the two catalog-dependent confidence bumps (`High` with 2+ charges, `Medium` with a single charge) are added in E4.
   - [x] E4 — Catalog: `bankPattern` (longest pattern wins), `kindHints`, the electricity/gas case, merging groups that match the same catalog element and together form a regular series: `Import/CatalogMatching.cs` (matching + the confidence bump to `High`) and `Import/SeriesMerging.cs` (merging). Merging isn't decided with a direct regularity check, but by feeding the combined charges back through `SeriesSplitting` — two genuinely different services (e.g. two Apple subscriptions on different days) can look "regular" once combined, but `SeriesSplitting` splits them right back apart.
   - [x] E5 — Special cases (a single annual charge, 2 charges with no fitting interval, transfers) and assembling each final proposal (`detectionId`, name/kind/color/icon, amount, `anchorDate`, confidence, `movements`, `catalogId`): `Import/RecurringChargeDetection.cs`. Transfers needed no code at all — `ConceptGrouping` already treats them as just another common prefix. `SeriesClassification.MedianGapDays` (added on top of what E3 already had) gives the "probably not fixed expenses" bucket an informational day-based interval when content fits no named bucket.
-- [ ] **F — Suggested annual expenses** (9.7).
+- [x] **F — Suggested annual expenses** (9.7): `Import/AnnualSuggestions.cs`. With less than 13 months of movements, suggests the catalog's `suggestIfMissing` items that weren't detected.
 - [ ] **G — Sessions and analysis endpoints** (9.9, 7.4): `IMemoryCache` with a 30-minute expiration, `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT /api/imports/{id}/files/{fileId}/mapping`, `GET /api/imports/{id}/detections`.
 - [ ] **H — Commit** (9.8): `POST /api/imports/{id}/commit` (creates expenses and charges, merges with existing expenses by `catalogId`/name+kind, `priceChangeCandidates`) and `DELETE /api/imports/{id}`.
 
@@ -124,4 +124,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-18 (Phase 4, mini-phase E5 — spec 9.6 complete)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase F)</sub></p>
