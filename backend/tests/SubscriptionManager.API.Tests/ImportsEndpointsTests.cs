@@ -257,4 +257,26 @@ public class ImportsEndpointsTests : IClassFixture<WebApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("La importación ha caducado. Vuelve a subir el fichero.", problem.GetProperty("detail").GetString());
     }
+
+    [Fact]
+    public async Task Delete_Returns204_AndMakesTheSessionUnreachable()
+    {
+        var (importId, _) = await UploadSampleCsv();
+
+        var deleteResponse = await _client.DeleteAsync($"/api/imports/{importId}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
+
+        var afterDelete = await _client.GetAsync($"/api/imports/{importId}/detections");
+        Assert.Equal(HttpStatusCode.NotFound, afterDelete.StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_Returns404_WithTheExpiredSessionMessage_WhenTheSessionDoesNotExist()
+    {
+        var response = await _client.DeleteAsync("/api/imports/does-not-exist");
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("La importación ha caducado. Vuelve a subir el fichero.", problem.GetProperty("detail").GetString());
+    }
 }

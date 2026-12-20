@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), so far `POST /api/imports`, `POST /api/imports/{id}/files` (mini-phase G2), `PUT .../mapping` (mini-phase G3) and `GET .../detections` (mini-phase G4) — `POST .../commit` and `DELETE` are still missing.
+> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections` and `DELETE /api/imports/{id}` (mini-phases G2 to G5) — only `POST .../commit` (mini-phase H) is still missing.
 
 ---
 
@@ -389,7 +389,7 @@ Searches by name and alias, ignoring case and accents. Max 10 results. No `q` re
 
 ## 📥 Imports
 
-The bank statement importer (spec 9). Sessions live only in memory (`IMemoryCache`, 30-minute sliding expiration, spec 9.9) — never in the database, and the file itself is never written to disk. `POST .../commit` and `DELETE /api/imports/{id}` are still missing.
+The bank statement importer (spec 9). Sessions live only in memory (`IMemoryCache`, 30-minute sliding expiration, spec 9.9) — never in the database, and the file itself is never written to disk. Only `POST .../commit` (mini-phase H) is still missing — the one that actually creates the expenses and closes the session.
 
 ### `POST /api/imports`
 
@@ -496,17 +496,27 @@ Runs spec 9.6 (recurring-charge detection) and 9.7 (suggested annual items) over
 
 ---
 
+### `DELETE /api/imports/{id}`
+
+Cancels and deletes the session — no file and no detection survives. No need to have reached `GET .../detections` first; it can be cancelled at any point.
+
+**`204 No Content` Response** — no body.
+
+**`404 Not Found` Response** — the session doesn't exist or has already expired (same message as the other import endpoints).
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
 |---|---|---|
 | `200 OK` | Success, with a response body | Successful `GET`, `PUT` and `POST /status` (all return the updated expense, so the client doesn't need a separate `GET`); also `POST /api/expenses/preview` (never `201`, since it creates nothing). |
 | `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
-| `204 No Content` | Success, no body | A successful `DELETE` (of the expense or a charge). |
+| `204 No Content` | Success, no body | A successful `DELETE` (of the expense, a charge, or an import session). |
 | `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, a `days` outside 1-365 on `GET /api/forecast`, or an undefined enum value. |
-| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or any `/api/imports` endpoint that needs a session (`POST .../files`, `PUT .../mapping`, `GET .../detections`) with one that doesn't exist or has expired (or, for `PUT .../mapping`, a `fileId` that doesn't belong to the session). |
+| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or any `/api/imports` endpoint that needs a session (`POST .../files`, `PUT .../mapping`, `GET .../detections`, `DELETE`) with one that doesn't exist or has expired (or, for `PUT .../mapping`, a `fileId` that doesn't belong to the session). |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G4)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G5 — importer complete except the commit)</sub></p>

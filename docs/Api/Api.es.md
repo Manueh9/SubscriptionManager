@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 y Fase 3 completas, Fase 4 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), de momento `POST /api/imports`, `POST /api/imports/{id}/files` (mini-fase G2), `PUT .../mapping` (mini-fase G3) y `GET .../detections` (mini-fase G4) — quedan `POST .../commit` y `DELETE`.
+> **Estado (Fase 2 y Fase 3 completas, Fase 4 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections` y `DELETE /api/imports/{id}` (mini-fases G2 a G5) — solo queda `POST .../commit` (mini-fase H).
 
 ---
 
@@ -389,7 +389,7 @@ Busca por nombre y alias, sin distinguir mayúsculas ni tildes. Máximo 10 resul
 
 ## 📥 Imports
 
-El importador de extractos bancarios (apartado 9). Las sesiones viven solo en memoria (`IMemoryCache`, caducidad deslizante de 30 minutos, apartado 9.9) — nunca en la base de datos, y el fichero en sí nunca se escribe en disco. Faltan `POST .../commit` y `DELETE /api/imports/{id}`.
+El importador de extractos bancarios (apartado 9). Las sesiones viven solo en memoria (`IMemoryCache`, caducidad deslizante de 30 minutos, apartado 9.9) — nunca en la base de datos, y el fichero en sí nunca se escribe en disco. Solo falta `POST .../commit` (mini-fase H), que crea de verdad los gastos y cierra la sesión.
 
 ### `POST /api/imports`
 
@@ -496,17 +496,27 @@ Ejecuta el apartado 9.6 (detección de cobros recurrentes) y el 9.7 (anuales sug
 
 ---
 
+### `DELETE /api/imports/{id}`
+
+Cancela y borra la sesión — ningún fichero ni ninguna detección sobrevive. No hace falta haber llegado a `GET .../detections` antes; se puede cancelar en cualquier momento.
+
+**Respuesta `204 No Content`** — sin cuerpo.
+
+**Respuesta `404 Not Found`** — la sesión no existe o ya ha caducado (mismo mensaje que los demás endpoints de importación).
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
 |---|---|---|
 | `200 OK` | Éxito, con cuerpo de respuesta | `GET`, `PUT` y `POST /status` exitosos (todos devuelven el gasto actualizado, para que el cliente no necesite un `GET` aparte); también `POST /api/expenses/preview` (nunca `201`, porque no crea nada). |
 | `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. |
-| `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto o de un cobro). |
+| `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto, de un cobro, o de una sesión de importación). |
 | `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, un `days` fuera de 1-365 en `GET /api/forecast`, o un valor de enum no definido. |
-| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; `GET /api/catalog/{id}` con un `id` de catálogo que no existe; o cualquier endpoint de `/api/imports` que necesite una sesión (`POST .../files`, `PUT .../mapping`, `GET .../detections`) con una que no existe o ha caducado (o, en `PUT .../mapping`, un `fileId` que no pertenece a la sesión). |
+| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; `GET /api/catalog/{id}` con un `id` de catálogo que no existe; o cualquier endpoint de `/api/imports` que necesite una sesión (`POST .../files`, `PUT .../mapping`, `GET .../detections`, `DELETE`) con una que no existe o ha caducado (o, en `PUT .../mapping`, un `fileId` que no pertenece a la sesión). |
 | `500 Internal Server Error` | Excepción realmente sin manejar | No se espera en uso normal. |
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G4)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G5 — importador completo salvo el commit)</sub></p>

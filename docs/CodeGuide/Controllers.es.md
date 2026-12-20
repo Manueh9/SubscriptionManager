@@ -313,7 +313,7 @@ Toda la lógica de verdad (buscar, filtrar por nombre/alias, el límite de 10, e
 
 ---
 
-## `ImportsController.cs` (Fase 4, mini-fases G2 a G4)
+## `ImportsController.cs` (Fase 4, mini-fases G2 a G5 — cierra la mini-fase G entera)
 
 ```csharp
 [ApiController]
@@ -331,6 +331,9 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
 
     [HttpGet("{id}/detections")]
     public ActionResult<ImportDetectionsResponse> GetDetections(string id) { ... }
+
+    [HttpDelete("{id}")]
+    public ActionResult Delete(string id) { ... }
 }
 ```
 
@@ -345,7 +348,7 @@ El controller más fino de los seis: no tiene ninguna regla de negocio propia, s
 private ObjectResult SessionExpired() =>
     Problem(statusCode: StatusCodes.Status404NotFound, detail: "La importación ha caducado. Vuelve a subir el fichero.");
 ```
-`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. Desde la mini-fase G3, `UpdateMapping` reutiliza el mismo `SessionExpired()`; desde la G4, `GetDetections` también. Solo falta `DELETE` (G5).
+`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. Desde la mini-fase G3, `UpdateMapping` reutiliza el mismo `SessionExpired()`; desde la G4, `GetDetections` también; desde la G5, `Delete` también — los cinco endpoints de este controller comparten, literalmente, la misma comprobación y el mismo mensaje.
 
 ---
 
@@ -365,7 +368,7 @@ public ActionResult<ImportDetectionsResponse> GetDetections(string id)
 }
 ```
 
-El endpoint más corto de los cuatro, y no por casualidad: junta los `Movement` ya calculados de **todos** los ficheros de la sesión (cada `ImportedFile.Analysis.Movements` ya salió de `FileAnalysis.Analyze` en su momento, mini-fase G1/G2/G3 — nada se vuelve a parsear aquí) y se los pasa enteros a `SessionDetection.Detect` (ver [Import.es.md](./Import.es.md)), que es quien de verdad ejecuta el apartado 9.6/9.7. `CatalogService`, ya inyectado en el constructor del controller desde esta mini-fase, aporta el único dato externo que le faltaba a `SessionDetection`: el catálogo cargado (`catalogService.Document`), el mismo objeto en memoria que usa `CatalogController` — sin ninguna consulta nueva ni ninguna copia.
+El endpoint más corto de los cinco (sin contar `Delete`), y no por casualidad: junta los `Movement` ya calculados de **todos** los ficheros de la sesión (cada `ImportedFile.Analysis.Movements` ya salió de `FileAnalysis.Analyze` en su momento, mini-fase G1/G2/G3 — nada se vuelve a parsear aquí) y se los pasa enteros a `SessionDetection.Detect` (ver [Import.es.md](./Import.es.md)), que es quien de verdad ejecuta el apartado 9.6/9.7. `CatalogService`, ya inyectado en el constructor del controller desde esta mini-fase, aporta el único dato externo que le faltaba a `SessionDetection`: el catálogo cargado (`catalogService.Document`), el mismo objeto en memoria que usa `CatalogController` — sin ninguna consulta nueva ni ninguna copia.
 
 **`ImportDetectionsResponse` lleva `detections`, `discarded` y `annualSuggestions`, tal cual el apartado 7.4** ("cobros detectados, descartados y anuales sugeridos"). `AnnualSuggestionsResponse` reutiliza `CatalogItem` directamente en su lista de `items` — mismo principio que ya usa `CatalogController` (ver más arriba): `CatalogItem` ya es, de por sí, la forma correcta de la respuesta, así que envolverlo en otro DTO solo para los elementos sugeridos no aportaría nada.
 
@@ -399,5 +402,23 @@ public async Task<ActionResult<ImportedFileResponse>> UpdateMapping(string id, s
 **Dos `404` distintos, a propósito.** Una sesión que no existe o ha caducado usa `SessionExpired()` (el mensaje exacto del apartado 9.9); un `fileId` que no pertenece a esa sesión usa un `NotFound()` a secas — mismo patrón que `DeleteCharge` en `RecurringExpensesController` para un `chargeId` que no pertenece al gasto: el recurso padre sí existe, el hijo no, y no hay ningún mensaje especial que dar para eso.
 
 **`request.SheetName ?? file.Analysis.SelectedSheetName`, nunca `null` a secas.** Si se pasara `null` directamente a `FileAnalysis.Analyze` cuando el usuario solo quiere corregir las columnas (sin tocar la hoja), `Analyze` volvería a ejecutar la selección automática de hoja — y, si el usuario ya había corregido la hoja en una llamada anterior, esa corrección se perdería sin que nadie la haya pedido. Pasar siempre la hoja actual como valor por defecto hace que "no decir nada sobre la hoja" signifique "deja la hoja como está", no "vuelve a adivinarla".
+
+---
+
+### `Delete` — mini-fase G5, cierra la mini-fase G entera
+
+```csharp
+[HttpDelete("{id}")]
+public ActionResult Delete(string id)
+{
+    if (sessions.Get(id) is null) { return SessionExpired(); }
+    sessions.Remove(id);
+    return NoContent();
+}
+```
+
+El endpoint más corto de todos, tal cual se esperaba al dejarlo para el final en el desglose de la mini-fase G: "cancela y borra la sesión" (apartado 7.4) es, literalmente, comprobar que existe y pedirle a `ImportSessionStore` que la quite de `IMemoryCache`. Mismo patrón de los demás controllers (`Delete` en `RecurringExpensesController`): `404` si no existe, `204 No Content` si se borra — sin cuerpo de respuesta, porque no hay nada que devolver sobre algo que ya no está.
+
+**No hace falta ninguna transacción ni ningún `using` especial.** A diferencia de borrar un `RecurringExpense` (que toca la base de datos y necesita `SaveChangesAsync`), borrar una sesión de importación es una sola operación en memoria — `cache.Remove(...)` ya es atómica por sí misma, y no hay ningún otro recurso (fichero en disco, conexión abierta) que liberar aparte: los bytes de cada `ImportedFile.Content` viven solo dentro del propio objeto `ImportSession`, así que quitar la entrada de la caché ya los deja disponibles para el recolector de basura, sin ningún paso adicional.
 
 **El `ColumnMapping` que arma este método no lleva `DecimalSeparator` puesto a mano.** Se construye con `DecimalSeparator: null` y es `FileAnalysis.Analyze` quien lo rellena a partir del contenido (ver [Import.es.md](./Import.es.md), mini-fase G3) — el controller no necesita saber nada sobre separadores decimales, solo sobre qué columna es cuál. `Confidence` sí se fija aquí mismo, siempre en `High`: una asignación que acaba de corregir el propio usuario está, por definición, confirmada — `NeedsConfirmation` (que no es más que `Confidence == Low`) sale en `false` como consecuencia directa, sin necesitar su propio campo.

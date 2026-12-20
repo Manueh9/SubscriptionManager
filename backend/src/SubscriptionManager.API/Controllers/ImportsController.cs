@@ -83,6 +83,20 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
         return Ok(ToDetectionsResponse(result));
     }
 
+    /// <summary>Spec 7.4: "cancela y borra la sesion".</summary>
+    [HttpDelete("{id}")]
+    public ActionResult Delete(string id)
+    {
+        if (sessions.Get(id) is null)
+        {
+            return SessionExpired();
+        }
+
+        sessions.Remove(id);
+
+        return NoContent();
+    }
+
     private async Task AddFile(ImportSession session, IFormFile file)
     {
         using var stream = new MemoryStream();
