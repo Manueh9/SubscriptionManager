@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 y Fase 3 completas, Fase 4 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), de momento solo `POST /api/imports` y `POST /api/imports/{id}/files` (mini-fase G2) — quedan `PUT .../mapping`, `GET .../detections`, `POST .../commit` y `DELETE`.
+> **Estado (Fase 2 y Fase 3 completas, Fase 4 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), de momento `POST /api/imports`, `POST /api/imports/{id}/files` (mini-fase G2) y `PUT .../mapping` (mini-fase G3) — quedan `GET .../detections`, `POST .../commit` y `DELETE`.
 
 ---
 
@@ -436,6 +436,25 @@ Un CSV siempre tiene `sheetName: ""` y `sheets: [""]` — un CSV no tiene hojas 
 
 ---
 
+### `PUT /api/imports/{id}/files/{fileId}/mapping`
+
+Corrige la asignación de columnas, la hoja, o las dos a la vez. Vuelve a analizar ese fichero y devuelve solo su resultado (no la sesión entera).
+
+**Cuerpo de la petición** — los dos campos son opcionales, pero hace falta al menos uno para que corrija algo:
+```json
+{
+  "sheetName": "Movimientos",
+  "mapping": { "dateColumn": 0, "conceptColumn": 2, "amountColumn": 3, "debitColumn": null, "creditColumn": null, "signColumn": null }
+}
+```
+Si se omite `mapping`, se vuelve a detectar por contenido (o por perfil guardado) en la hoja indicada. Si se omite `sheetName`, se mantiene la hoja que ya tenía ese fichero — nunca vuelve a elegirla automáticamente por su cuenta. Una asignación corregida a mano siempre queda con `mappingConfidence: "High"` y `needsConfirmation: false`: el propio usuario la acaba de confirmar.
+
+**Respuesta `200 OK`** — el fichero, misma forma que uno de `files` en `POST /api/imports`.
+
+**Respuesta `404 Not Found`** — la sesión no existe o ha caducado (mismo mensaje que arriba), o la sesión existe pero `fileId` no pertenece a ella (sin mensaje especial, igual que `DELETE /api/expenses/{id}/charges/{chargeId}` con un `chargeId` que no existe).
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -444,9 +463,9 @@ Un CSV siempre tiene `sheetName: ""` y `sheets: [""]` — un CSV no tiene hojas 
 | `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. |
 | `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto o de un cobro). |
 | `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, un `days` fuera de 1-365 en `GET /api/forecast`, o un valor de enum no definido. |
-| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; `GET /api/catalog/{id}` con un `id` de catálogo que no existe; o `POST /api/imports/{id}/files` con una sesión de importación que no existe o ha caducado. |
+| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; `GET /api/catalog/{id}` con un `id` de catálogo que no existe; o `POST /api/imports/{id}/files`/`PUT /api/imports/{id}/files/{fileId}/mapping` con una sesión de importación que no existe o ha caducado (o, en el segundo, un `fileId` que no pertenece a la sesión). |
 | `500 Internal Server Error` | Excepción realmente sin manejar | No se espera en uso normal. |
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G2)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G3)</sub></p>

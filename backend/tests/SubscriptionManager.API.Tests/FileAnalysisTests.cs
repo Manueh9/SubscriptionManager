@@ -55,7 +55,20 @@ public class FileAnalysisTests
         var result = FileAnalysis.Analyze(Csv(), savedProfiles: [profile], mapping: overrideMapping);
 
         Assert.False(result.UsedSavedProfile);
-        Assert.Same(overrideMapping, result.Mapping);
+        Assert.Equal(overrideMapping, result.Mapping);
+    }
+
+    [Fact]
+    public void Analyze_DerivesTheDecimalSeparator_WhenAMappingOverrideDoesNotSpecifyOne()
+    {
+        const string dotSeparatedCsv = "Fecha;Concepto;Importe\n01/02/2026;SUPERMERCADO;-45.20\n03/02/2026;NOMINA;1500.00\n";
+        var overrideMapping = new ColumnMapping(0, 1, 2, null, null, null, DateFormat: null, DecimalSeparator: null, ImportConfidence.High);
+
+        var result = FileAnalysis.Analyze(Csv(dotSeparatedCsv), savedProfiles: [], mapping: overrideMapping);
+
+        Assert.Equal('.', result.Mapping.DecimalSeparator);
+        Assert.Equal(2, result.Movements.Count);
+        Assert.Equal(-45.20m, result.Movements[0].Amount);
     }
 
     [Fact]

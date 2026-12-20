@@ -6,12 +6,16 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ClosedXML.Excel;
 using SubscriptionManager.API.DTO;
 using SubscriptionManager.API.Import;
 
 namespace SubscriptionManager.API.Tests;
 
-/// <summary>HTTP-level tests of <c>POST /api/imports</c> and <c>POST /api/imports/{id}/files</c> (spec 7.4, mini-fase G2).</summary>
+/// <summary>
+/// HTTP-level tests of <c>POST /api/imports</c>, <c>POST /api/imports/{id}/files</c> (spec
+/// 7.4, mini-fase G2) and <c>PUT /api/imports/{id}/files/{fileId}/mapping</c> (mini-fase G3).
+/// </summary>
 public class ImportsEndpointsTests : IClassFixture<WebApiFactory>
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
@@ -29,6 +33,47 @@ public class ImportsEndpointsTests : IClassFixture<WebApiFactory>
         form.Add(fileContent, "file", fileName);
 
         return form;
+    }
+
+    private static MultipartFormDataContent BuildUpload(byte[] bytes, string fileName)
+    {
+        var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(bytes), "file", fileName);
+
+        return form;
+    }
+
+    private static byte[] BuildTwoSheetWorkbook()
+    {
+        using var workbook = new XLWorkbook();
+
+        var resumen = workbook.Worksheets.Add("Resumen");
+        resumen.Cell(1, 1).Value = "Titular";
+        resumen.Cell(2, 1).Value = "Juan Perez";
+
+        var movimientos = workbook.Worksheets.Add("Movimientos");
+        movimientos.Cell(1, 1).Value = "Fecha";
+        movimientos.Cell(1, 2).Value = "Concepto";
+        movimientos.Cell(1, 3).Value = "Importe";
+        movimientos.Cell(2, 1).Value = new DateTime(2026, 2, 1);
+        movimientos.Cell(2, 2).Value = "SUPERMERCADO";
+        movimientos.Cell(2, 3).Value = -45.20;
+        movimientos.Cell(3, 1).Value = new DateTime(2026, 2, 3);
+        movimientos.Cell(3, 2).Value = "NOMINA";
+        movimientos.Cell(3, 3).Value = 1500.00;
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+
+        return stream.ToArray();
+    }
+
+    private async Task<(string ImportId, string FileId)> UploadSampleCsv()
+    {
+        var response = await _client.PostAsync("/api/imports", BuildUpload(SampleCsv));
+        var body = await response.Content.ReadFromJsonAsync<ImportSessionResponse>(JsonOptions);
+
+        return (body!.ImportId, body.Files[0].FileId);
     }
 
     [Fact]
@@ -93,5 +138,78 @@ public class ImportsEndpointsTests : IClassFixture<WebApiFactory>
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("La importación ha caducado. Vuelve a subir el fichero.", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task UpdateMapping_CorrectsTheColumnsAndReanalyzes()
+    {
+        var (importId, fileId) = await UploadSampleCsv();
+        var request = new UpdateImportMappingRequest(null, new ImportColumnMappingRequest(0, 2, 1, null, null, null)); // swap concepto/importe on purpose
+
+        var response = await _client.PutAsJsonAsync($"/api/imports/{importId}/files/{fileId}/mapping", request, JsonOptions);
+        var file = await response.Content.ReadFromJsonAsync<ImportedFileResponse>(JsonOptions);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, file!.Mapping.AmountColumn);
+        Assert.Equal(2, file.Mapping.ConceptColumn);
+        Assert.Equal(ImportConfidence.High, file.MappingConfidence);
+        Assert.False(file.NeedsConfirmation);
+    }
+
+    [Fact]
+    public async Task UpdateMapping_SwitchesTheSheet_AndReanalyzesFromIt()
+    {
+        var upload = await _client.PostAsync("/api/imports", BuildUpload(BuildTwoSheetWorkbook(), "extracto.xlsx"));
+        var session = await upload.Content.ReadFromJsonAsync<ImportSessionResponse>(JsonOptions);
+        var file = session!.Files[0];
+
+        // The auto-selected sheet should already be "Movimientos" (more rows, detectable header) — switch it back to "Resumen" to prove the override takes effect.
+        var request = new UpdateImportMappingRequest("Resumen", null);
+        var response = await _client.PutAsJsonAsync($"/api/imports/{session.ImportId}/files/{file.FileId}/mapping", request, JsonOptions);
+        var updated = await response.Content.ReadFromJsonAsync<ImportedFileResponse>(JsonOptions);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Resumen", updated!.SheetName);
+        Assert.Empty(updated.SampleRows);
+    }
+
+    [Fact]
+    public async Task UpdateMapping_KeepsTheCurrentSheet_WhenOnlyCorrectingTheMapping()
+    {
+        var upload = await _client.PostAsync("/api/imports", BuildUpload(BuildTwoSheetWorkbook(), "extracto.xlsx"));
+        var session = await upload.Content.ReadFromJsonAsync<ImportSessionResponse>(JsonOptions);
+        var file = session!.Files[0];
+        Assert.Equal("Movimientos", file.SheetName);
+
+        var request = new UpdateImportMappingRequest(null, new ImportColumnMappingRequest(0, 1, 2, null, null, null));
+        var response = await _client.PutAsJsonAsync($"/api/imports/{session.ImportId}/files/{file.FileId}/mapping", request, JsonOptions);
+        var updated = await response.Content.ReadFromJsonAsync<ImportedFileResponse>(JsonOptions);
+
+        Assert.Equal("Movimientos", updated!.SheetName);
+    }
+
+    [Fact]
+    public async Task UpdateMapping_Returns404_WithTheExpiredSessionMessage_WhenTheSessionDoesNotExist()
+    {
+        var request = new UpdateImportMappingRequest(null, new ImportColumnMappingRequest(0, 1, 2, null, null, null));
+
+        var response = await _client.PutAsJsonAsync("/api/imports/does-not-exist/files/f1/mapping", request, JsonOptions);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("La importación ha caducado. Vuelve a subir el fichero.", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task UpdateMapping_Returns404_WithNoCustomMessage_WhenTheFileIdDoesNotExistInTheSession()
+    {
+        var (importId, _) = await UploadSampleCsv();
+        var request = new UpdateImportMappingRequest(null, new ImportColumnMappingRequest(0, 1, 2, null, null, null));
+
+        var response = await _client.PutAsJsonAsync($"/api/imports/{importId}/files/does-not-exist/mapping", request, JsonOptions);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.NotEqual("La importación ha caducado. Vuelve a subir el fichero.", problem.TryGetProperty("detail", out var detail) ? detail.GetString() : null);
     }
 }

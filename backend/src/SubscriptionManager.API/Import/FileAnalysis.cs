@@ -32,7 +32,13 @@ public static class FileAnalysis
     /// <param name="content">The raw file bytes — never written to disk anywhere in this pipeline (spec 9.2's privacy rule).</param>
     /// <param name="savedProfiles">Every <see cref="ImportProfile"/> already on record, so a matching header signature can be applied directly (spec 9.4's "perfiles recordados").</param>
     /// <param name="sheetName">Overrides automatic sheet selection — spec 7.4's "corrige... la hoja".</param>
-    /// <param name="mapping">Overrides both the saved-profile lookup and content-based detection — spec 7.4's "corrige la asignación de columnas".</param>
+    /// <param name="mapping">
+    /// Overrides both the saved-profile lookup and content-based detection — spec 7.4's
+    /// "corrige la asignación de columnas". A caller building this by hand from just the
+    /// column indices (spec 7.4's <c>PUT .../mapping</c>) can leave <see cref="ColumnMapping.DecimalSeparator"/>
+    /// null — it's filled in from the resolved amount/debit/credit column's own content,
+    /// same as automatic detection would, instead of silently defaulting to a comma.
+    /// </param>
     public static FileAnalysisResult Analyze(byte[] content, IReadOnlyList<ImportProfile> savedProfiles, string? sheetName = null, ColumnMapping? mapping = null)
     {
         var spreadsheet = SpreadsheetReader.Read(content);
@@ -64,7 +70,8 @@ public static class FileAnalysis
     {
         if (mappingOverride is not null)
         {
-            return (mappingOverride, false);
+            var decimalSeparator = mappingOverride.DecimalSeparator ?? DetermineDecimalSeparator(dataRows, mappingOverride);
+            return (mappingOverride with { DecimalSeparator = decimalSeparator }, false);
         }
 
         if (headerRow is not null && SavedImportProfiles.TryFind(HeaderSignature.Compute(headerRow), savedProfiles) is { } savedProfile)
@@ -73,6 +80,24 @@ public static class FileAnalysis
         }
 
         return (ColumnDetection.Detect(dataRows, headerRow), false);
+    }
+
+    /// <summary>Same idea as <see cref="ColumnDetection"/>'s own detection: read the decimal separator from whichever column(s) actually hold the amount, not a fixed default.</summary>
+    private static char? DetermineDecimalSeparator(IReadOnlyList<IReadOnlyList<Cell>> dataRows, ColumnMapping mapping)
+    {
+        var amountColumns = new[] { mapping.AmountColumn, mapping.DebitColumn, mapping.CreditColumn }.Where(column => column is not null).Select(column => column!.Value).ToList();
+
+        if (amountColumns.Count == 0)
+        {
+            return null;
+        }
+
+        var texts = amountColumns
+            .SelectMany(column => dataRows.Select(row => column < row.Count ? row[column] : Cell.Empty))
+            .Where(cell => cell.Number is null && cell.Date is null)
+            .Select(cell => cell.Text);
+
+        return AmountParsing.DetermineDecimalSeparator(texts);
     }
 
     /// <summary>Spec 9.2: "si hay varias hojas, elige la que tenga mas filas con cabecera detectable" — among the sheets where a header was actually found, the one with the most rows; with none, simply the biggest sheet, worked headerless.</summary>

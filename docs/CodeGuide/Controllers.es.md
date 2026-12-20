@@ -313,7 +313,7 @@ Toda la lógica de verdad (buscar, filtrar por nombre/alias, el límite de 10, e
 
 ---
 
-## `ImportsController.cs` (Fase 4, mini-fase G2)
+## `ImportsController.cs` (Fase 4, mini-fases G2 y G3)
 
 ```csharp
 [ApiController]
@@ -325,6 +325,9 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
 
     [HttpPost("{id}/files")]
     public async Task<ActionResult<ImportSessionResponse>> AddFile(string id, IFormFile file) { ... }
+
+    [HttpPut("{id}/files/{fileId}/mapping")]
+    public async Task<ActionResult<ImportedFileResponse>> UpdateMapping(string id, string fileId, UpdateImportMappingRequest request) { ... }
 }
 ```
 
@@ -339,6 +342,37 @@ El controller más fino de los seis: no tiene ninguna regla de negocio propia, s
 private ObjectResult SessionExpired() =>
     Problem(statusCode: StatusCodes.Status404NotFound, detail: "La importación ha caducado. Vuelve a subir el fichero.");
 ```
-`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. `AddFile` es, por ahora, el único sitio que necesita esta comprobación — los demás endpoints del apartado 7.4 que también la necesitan (`PUT .../mapping`, `GET .../detections`, `DELETE`) la reutilizarán según se vayan escribiendo en las mini-fases G3 a G5.
+`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. Desde la mini-fase G3, `UpdateMapping` reutiliza el mismo `SessionExpired()` — los endpoints que falten (`GET .../detections`, `DELETE`) harán lo mismo en G4 y G5.
 
 **Las respuestas son DTOs propios (`ImportSessionResponse`, `ImportedFileResponse`, `ImportColumnMappingResponse`, `MovementResponse`, en `DTO/`), nunca `FileAnalysisResult` ni `Movement` directamente** — mismo principio que el resto de la API: los tipos de `Import/` son el motor interno, no el contrato HTTP, y la forma de uno no tiene por qué atarse a la del otro (de hecho no lo está: `mapping` en la respuesta solo lleva los índices de columna, sin `dateFormat`/`decimalSeparator`/confianza, que salen como sus propios campos al mismo nivel que `mapping`, tal cual pide el ejemplo del apartado 7.4).
+
+---
+
+### `UpdateMapping` — mini-fase G3
+
+```csharp
+[HttpPut("{id}/files/{fileId}/mapping")]
+public async Task<ActionResult<ImportedFileResponse>> UpdateMapping(string id, string fileId, UpdateImportMappingRequest request)
+{
+    var session = sessions.Get(id);
+    if (session is null) { return SessionExpired(); }
+
+    var file = session.Files.FirstOrDefault(f => f.Id == fileId);
+    if (file is null) { return NotFound(); }
+
+    var savedProfiles = await dbContext.ImportProfiles.ToListAsync();
+    var mapping = request.Mapping is { } columns
+        ? new ColumnMapping(columns.DateColumn, ..., DateFormat: null, DecimalSeparator: null, ImportConfidence.High)
+        : null;
+
+    file.Analysis = FileAnalysis.Analyze(file.Content, savedProfiles, sheetName: request.SheetName ?? file.Analysis.SelectedSheetName, mapping: mapping);
+
+    return Ok(ToFileResponse(file));
+}
+```
+
+**Dos `404` distintos, a propósito.** Una sesión que no existe o ha caducado usa `SessionExpired()` (el mensaje exacto del apartado 9.9); un `fileId` que no pertenece a esa sesión usa un `NotFound()` a secas — mismo patrón que `DeleteCharge` en `RecurringExpensesController` para un `chargeId` que no pertenece al gasto: el recurso padre sí existe, el hijo no, y no hay ningún mensaje especial que dar para eso.
+
+**`request.SheetName ?? file.Analysis.SelectedSheetName`, nunca `null` a secas.** Si se pasara `null` directamente a `FileAnalysis.Analyze` cuando el usuario solo quiere corregir las columnas (sin tocar la hoja), `Analyze` volvería a ejecutar la selección automática de hoja — y, si el usuario ya había corregido la hoja en una llamada anterior, esa corrección se perdería sin que nadie la haya pedido. Pasar siempre la hoja actual como valor por defecto hace que "no decir nada sobre la hoja" signifique "deja la hoja como está", no "vuelve a adivinarla".
+
+**El `ColumnMapping` que arma este método no lleva `DecimalSeparator` puesto a mano.** Se construye con `DecimalSeparator: null` y es `FileAnalysis.Analyze` quien lo rellena a partir del contenido (ver [Import.es.md](./Import.es.md), mini-fase G3) — el controller no necesita saber nada sobre separadores decimales, solo sobre qué columna es cuál. `Confidence` sí se fija aquí mismo, siempre en `High`: una asignación que acaba de corregir el propio usuario está, por definición, confirmada — `NeedsConfirmation` (que no es más que `Confidence == Low`) sale en `false` como consecuencia directa, sin necesitar su propio campo.

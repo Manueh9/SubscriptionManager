@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), only `POST /api/imports` and `POST /api/imports/{id}/files` so far (mini-phase G2) — `PUT .../mapping`, `GET .../detections`, `POST .../commit` and `DELETE` are still missing.
+> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), so far `POST /api/imports`, `POST /api/imports/{id}/files` (mini-phase G2) and `PUT .../mapping` (mini-phase G3) — `GET .../detections`, `POST .../commit` and `DELETE` are still missing.
 
 ---
 
@@ -436,6 +436,25 @@ A CSV always has `sheetName: ""` and `sheets: [""]` — a CSV has no real sheets
 
 ---
 
+### `PUT /api/imports/{id}/files/{fileId}/mapping`
+
+Corrects the column mapping, the sheet, or both at once. Re-analyzes that one file and returns only its own result (not the whole session).
+
+**Request body** — both fields are optional, but at least one is needed to actually correct something:
+```json
+{
+  "sheetName": "Movimientos",
+  "mapping": { "dateColumn": 0, "conceptColumn": 2, "amountColumn": 3, "debitColumn": null, "creditColumn": null, "signColumn": null }
+}
+```
+If `mapping` is omitted, detection runs again by content (or a saved profile) on the given sheet. If `sheetName` is omitted, the file keeps whichever sheet it already had — it never picks a new one automatically on its own. A manually corrected mapping always comes back with `mappingConfidence: "High"` and `needsConfirmation: false`: the user themself just confirmed it.
+
+**`200 OK` Response** — the file, same shape as one of `files` in `POST /api/imports`.
+
+**`404 Not Found` Response** — the session doesn't exist or has expired (same message as above), or the session exists but `fileId` doesn't belong to it (no special message, same as `DELETE /api/expenses/{id}/charges/{chargeId}` with a `chargeId` that doesn't exist).
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -444,9 +463,9 @@ A CSV always has `sheetName: ""` and `sheets: [""]` — a CSV has no real sheets
 | `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
 | `204 No Content` | Success, no body | A successful `DELETE` (of the expense or a charge). |
 | `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, a `days` outside 1-365 on `GET /api/forecast`, or an undefined enum value. |
-| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or `POST /api/imports/{id}/files` with an import session that doesn't exist or has expired. |
+| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or `POST /api/imports/{id}/files`/`PUT /api/imports/{id}/files/{fileId}/mapping` with an import session that doesn't exist or has expired (or, for the latter, a `fileId` that doesn't belong to the session). |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G2)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G3)</sub></p>

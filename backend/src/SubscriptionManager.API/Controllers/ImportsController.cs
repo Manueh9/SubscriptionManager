@@ -40,6 +40,32 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
         return Ok(ToResponse(session));
     }
 
+    /// <summary>Spec 7.4: "corrige la asignacion de columnas o la hoja. Vuelve a analizar."</summary>
+    [HttpPut("{id}/files/{fileId}/mapping")]
+    public async Task<ActionResult<ImportedFileResponse>> UpdateMapping(string id, string fileId, UpdateImportMappingRequest request)
+    {
+        var session = sessions.Get(id);
+        if (session is null)
+        {
+            return SessionExpired();
+        }
+
+        var file = session.Files.FirstOrDefault(f => f.Id == fileId);
+        if (file is null)
+        {
+            return NotFound();
+        }
+
+        var savedProfiles = await dbContext.ImportProfiles.ToListAsync();
+        var mapping = request.Mapping is { } columns
+            ? new ColumnMapping(columns.DateColumn, columns.ConceptColumn, columns.AmountColumn, columns.DebitColumn, columns.CreditColumn, columns.SignColumn, DateFormat: null, DecimalSeparator: null, ImportConfidence.High)
+            : null;
+
+        file.Analysis = FileAnalysis.Analyze(file.Content, savedProfiles, sheetName: request.SheetName ?? file.Analysis.SelectedSheetName, mapping: mapping);
+
+        return Ok(ToFileResponse(file));
+    }
+
     private async Task AddFile(ImportSession session, IFormFile file)
     {
         using var stream = new MemoryStream();
