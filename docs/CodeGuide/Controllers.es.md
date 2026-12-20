@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Cinco controllers. Desde la mini-fase E (Fase 2), cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7). Desde la mini-fase G, `SummaryController` expone el resumen del panel principal (apartado 5.7), y el redondeo de importes a 2 decimales (antes repetido dentro de `RecurringExpensesController`) se extrajo a `ApiRounding.cs`, compartido por los controllers que devuelven importes calculados. Desde la mini-fase H, `ForecastController` expone la previsión, la nómina y la hucha (apartados 5.8, 5.9) — con eso se cerró la Fase 2 entera. Desde la Fase 3 mini-fase B, `CatalogController` expone el catálogo de servicios (apartado 7.3).
+Seis controllers. Desde la mini-fase E (Fase 2), cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7). Desde la mini-fase G, `SummaryController` expone el resumen del panel principal (apartado 5.7), y el redondeo de importes a 2 decimales (antes repetido dentro de `RecurringExpensesController`) se extrajo a `ApiRounding.cs`, compartido por los controllers que devuelven importes calculados. Desde la mini-fase H, `ForecastController` expone la previsión, la nómina y la hucha (apartados 5.8, 5.9) — con eso se cerró la Fase 2 entera. Desde la Fase 3 mini-fase B, `CatalogController` expone el catálogo de servicios (apartado 7.3). Desde la Fase 4 mini-fase G2, `ImportsController` sube ficheros a una sesión de importación y devuelve su análisis (apartado 7.4) — la lógica de verdad (lectura, detección, normalización) vive entera en `Import/`/`Imports/` (ver [Import.es.md](./Import.es.md) e [Imports.es.md](./Imports.es.md)); este controller solo orquesta.
 
 ---
 
@@ -310,3 +310,35 @@ public class CatalogController(CatalogService catalogService) : ControllerBase
 El primer controller sin `DbContext` — el catálogo no vive en la base de datos, así que solo necesita `CatalogService` (ver [Catalog.es.md](./Catalog.es.md)), inyectado como cualquier otro servicio. Devuelve `CatalogItem`/`IEnumerable<CatalogItem>` directamente, sin ningún DTO propio: a diferencia de `RecurringExpenseResponse` y compañía, `CatalogItem` no tiene ningún importe que redondear ni ninguna propiedad de navegación de EF Core que esconder — ya es, de por sí, exactamente la forma que debe tener la respuesta JSON.
 
 Toda la lógica de verdad (buscar, filtrar por nombre/alias, el límite de 10, encontrar por id) vive en `CatalogService.Search`/`FindById`, no aquí — el controller solo traduce la petición HTTP a esa llamada y el resultado a un código de estado (`NotFound()` si `GetById` no encuentra nada). Mismo reparto de responsabilidades que ya usan los demás controllers con sus propios motores de cálculo.
+
+---
+
+## `ImportsController.cs` (Fase 4, mini-fase G2)
+
+```csharp
+[ApiController]
+[Route("api/imports")]
+public class ImportsController(ImportSessionStore sessions, SubscriptionManagerDbContext dbContext) : ControllerBase
+{
+    [HttpPost]
+    public async Task<ActionResult<ImportSessionResponse>> Create(IFormFile file) { ... }
+
+    [HttpPost("{id}/files")]
+    public async Task<ActionResult<ImportSessionResponse>> AddFile(string id, IFormFile file) { ... }
+}
+```
+
+El controller más fino de los seis: no tiene ninguna regla de negocio propia, solo sube el fichero a la sesión correcta (nueva, en `Create`; existente, en `AddFile`) y traduce el `FileAnalysisResult` ya calculado a la forma JSON del apartado 7.4. Toda la lógica de verdad —leer el fichero, encontrar la cabecera y las columnas, normalizar a movimientos— vive en `Import/FileAnalysis.cs` (ver [Import.es.md](./Import.es.md)); toda la gestión de la sesión en sí, en `Imports/` (ver [Imports.es.md](./Imports.es.md)).
+
+**`IFormFile file` como parámetro, sin ningún atributo `[FromForm]` explícito.** ASP.NET Core reconoce `IFormFile`/`IFormFileCollection` como un caso especial y los vincula automáticamente a un campo `multipart/form-data` con el mismo nombre que el parámetro (`file`, tal cual pide el apartado 7.4: "sube un fichero (multipart, campo `file`)") — ni `[ApiController]` lo redirige a `[FromBody]` (la inferencia automática de origen de los parámetros deja los ficheros en paz) ni hace falta decorarlo a mano.
+
+**No hay ninguna comprobación de tamaño aquí.** El límite de 10 MB del apartado 9.2 ya está cubierto dos veces, más abajo en la pila: Kestrel corta cualquier petición de más de 10 MB antes de que llegue a ningún controller (`ConfigureKestrel` en `Program.cs`), y `SpreadsheetReader.Read` (dentro de `FileAnalysis.Analyze`) ya lanza un `ArgumentException` con mensaje en español si, por lo que sea, llegara un contenido más grande — que el `ArgumentExceptionHandler` ya traduce a `400` igual que en cualquier otro controller. Añadir una tercera comprobación aquí sería repetir una regla que ya se cumple sin este controller tener que saber nada de ella.
+
+**El 404 de sesión caducada es casi literal:**
+```csharp
+private ObjectResult SessionExpired() =>
+    Problem(statusCode: StatusCodes.Status404NotFound, detail: "La importación ha caducado. Vuelve a subir el fichero.");
+```
+`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. `AddFile` es, por ahora, el único sitio que necesita esta comprobación — los demás endpoints del apartado 7.4 que también la necesitan (`PUT .../mapping`, `GET .../detections`, `DELETE`) la reutilizarán según se vayan escribiendo en las mini-fases G3 a G5.
+
+**Las respuestas son DTOs propios (`ImportSessionResponse`, `ImportedFileResponse`, `ImportColumnMappingResponse`, `MovementResponse`, en `DTO/`), nunca `FileAnalysisResult` ni `Movement` directamente** — mismo principio que el resto de la API: los tipos de `Import/` son el motor interno, no el contrato HTTP, y la forma de uno no tiene por qué atarse a la del otro (de hecho no lo está: `mapping` en la respuesta solo lleva los índices de columna, sin `dateFormat`/`decimalSeparator`/confianza, que salen como sus propios campos al mismo nivel que `mapping`, tal cual pide el ejemplo del apartado 7.4).

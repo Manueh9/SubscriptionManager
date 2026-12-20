@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 and Phase 3 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`.
+> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), only `POST /api/imports` and `POST /api/imports/{id}/files` so far (mini-phase G2) — `PUT .../mapping`, `GET .../detections`, `POST .../commit` and `DELETE` are still missing.
 
 ---
 
@@ -16,7 +16,8 @@
 4. [Summary](#-summary)
 5. [Forecast](#-forecast)
 6. [Catalog](#-catalog)
-7. [Status Code Reference](#-status-code-reference)
+7. [Imports](#-imports)
+8. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -386,6 +387,55 @@ Searches by name and alias, ignoring case and accents. Max 10 results. No `q` re
 
 ---
 
+## 📥 Imports
+
+The bank statement importer (spec 9). Sessions live only in memory (`IMemoryCache`, 30-minute sliding expiration, spec 9.9) — never in the database, and the file itself is never written to disk. Only the two upload endpoints so far (mini-phase G2); `PUT .../mapping`, `GET .../detections`, `POST .../commit` and `DELETE /api/imports/{id}` are still missing.
+
+### `POST /api/imports`
+
+`multipart/form-data`, field `file`. Creates a new session with that one file already analyzed.
+
+**`200 OK` Response**
+```json
+{
+  "importId": "8f0c2a1e9b3d4c7f8a6e5d4c3b2a1908",
+  "files": [
+    {
+      "fileId": "a1b2c3d4e5f647a8b9c0d1e2f3a4b5c6",
+      "fileName": "movimientos.csv",
+      "sheetName": "",
+      "sheets": [""],
+      "rowCount": 3,
+      "dateFrom": "2026-02-01",
+      "dateTo": "2026-02-05",
+      "mapping": { "dateColumn": 0, "conceptColumn": 1, "amountColumn": 2, "debitColumn": null, "creditColumn": null, "signColumn": null },
+      "columns": ["Fecha", "Concepto", "Importe"],
+      "mappingConfidence": "High",
+      "needsConfirmation": false,
+      "usedSavedProfile": false,
+      "sampleRows": [{ "date": "2026-02-01", "concept": "SUPERMERCADO", "amount": -45.20 }],
+      "skippedRows": 0
+    }
+  ]
+}
+```
+A CSV always has `sheetName: ""` and `sheets: [""]` — a CSV has no real sheets (spec 9.2); an `.xlsx`/`.xls` carries the real names here.
+
+**`400 Bad Request` Response** — a file over 10MB or with more than 50,000 rows (spec 9.2), with a Spanish error message.
+
+---
+
+### `POST /api/imports/{id}/files`
+
+`multipart/form-data`, field `file`. Adds another file to the same session (another bank, or another period). Same response shape as above, with the new file appended to `files`.
+
+**`404 Not Found` Response** — the session doesn't exist or has expired:
+```json
+{ "title": "No encontrado.", "status": 404, "detail": "La importación ha caducado. Vuelve a subir el fichero." }
+```
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -394,9 +444,9 @@ Searches by name and alias, ignoring case and accents. Max 10 results. No `q` re
 | `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
 | `204 No Content` | Success, no body | A successful `DELETE` (of the expense or a charge). |
 | `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, a `days` outside 1-365 on `GET /api/forecast`, or an undefined enum value. |
-| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; or `GET /api/catalog/{id}` with a catalog `id` that doesn't exist. |
+| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or `POST /api/imports/{id}/files` with an import session that doesn't exist or has expired. |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-17 (Phase 3 complete, mini-phase C)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G2)</sub></p>

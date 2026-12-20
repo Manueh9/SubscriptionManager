@@ -95,7 +95,7 @@ In progress. Excel/CSV reading, header and column detection, normalization, recu
 - [x] **F — Suggested annual expenses** (9.7): `Import/AnnualSuggestions.cs`. With less than 13 months of movements, suggests the catalog's `suggestIfMissing` items that weren't detected.
 - [ ] **G — Sessions and analysis endpoints** (9.9, 7.4) — split into 5 sub-steps:
   - [x] G1 — In-memory session: `Import/FileAnalysis.cs` (pure composition root: reading + sheet selection + header/columns with a real `ImportProfile` + movements) and the new `Imports/` folder (`ImportedFile`, `ImportSession`, `ImportSessionStore` over `IMemoryCache`, 30-minute sliding expiration). Along the way, fixed a real bug in `ColumnDetection` (a completely blank row penalized the amount column exactly like a half-filled debit/credit one). No endpoints yet.
-  - [ ] G2 — `POST /api/imports` and `POST /api/imports/{id}/files`: upload a file, create or extend the session, return spec 7.4's response. Includes the shared expired-session 404.
+  - [x] G2 — `POST /api/imports` and `POST /api/imports/{id}/files`: upload a file, create or extend the session, return spec 7.4's response. Includes the shared expired-session 404: `Controllers/ImportsController.cs`, new DTOs in `DTO/` (`ImportSessionResponse`, `ImportedFileResponse`, `ImportColumnMappingResponse`, `MovementResponse`).
   - [ ] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: manually correct the column mapping or the sheet and re-analyze.
   - [ ] G4 — `GET /api/imports/{id}/detections`: the whole of spec 9.6/9.7 over the entire session's movements.
   - [ ] G5 — `DELETE /api/imports/{id}`.
@@ -129,4 +129,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G1)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G2)</sub></p>

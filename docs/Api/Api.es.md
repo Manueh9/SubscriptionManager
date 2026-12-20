@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 y Fase 3 completas)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`.
+> **Estado (Fase 2 y Fase 3 completas, Fase 4 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), de momento solo `POST /api/imports` y `POST /api/imports/{id}/files` (mini-fase G2) — quedan `PUT .../mapping`, `GET .../detections`, `POST .../commit` y `DELETE`.
 
 ---
 
@@ -16,7 +16,8 @@
 4. [Summary](#-summary)
 5. [Forecast](#-forecast)
 6. [Catalog](#-catalog)
-7. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+7. [Imports](#-imports)
+8. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -386,6 +387,55 @@ Busca por nombre y alias, sin distinguir mayúsculas ni tildes. Máximo 10 resul
 
 ---
 
+## 📥 Imports
+
+El importador de extractos bancarios (apartado 9). Las sesiones viven solo en memoria (`IMemoryCache`, caducidad deslizante de 30 minutos, apartado 9.9) — nunca en la base de datos, y el fichero en sí nunca se escribe en disco. De momento solo los dos endpoints que suben ficheros (mini-fase G2); faltan `PUT .../mapping`, `GET .../detections`, `POST .../commit` y `DELETE /api/imports/{id}`.
+
+### `POST /api/imports`
+
+`multipart/form-data`, campo `file`. Crea una sesión nueva con ese fichero ya analizado.
+
+**Respuesta `200 OK`**
+```json
+{
+  "importId": "8f0c2a1e9b3d4c7f8a6e5d4c3b2a1908",
+  "files": [
+    {
+      "fileId": "a1b2c3d4e5f647a8b9c0d1e2f3a4b5c6",
+      "fileName": "movimientos.csv",
+      "sheetName": "",
+      "sheets": [""],
+      "rowCount": 3,
+      "dateFrom": "2026-02-01",
+      "dateTo": "2026-02-05",
+      "mapping": { "dateColumn": 0, "conceptColumn": 1, "amountColumn": 2, "debitColumn": null, "creditColumn": null, "signColumn": null },
+      "columns": ["Fecha", "Concepto", "Importe"],
+      "mappingConfidence": "High",
+      "needsConfirmation": false,
+      "usedSavedProfile": false,
+      "sampleRows": [{ "date": "2026-02-01", "concept": "SUPERMERCADO", "amount": -45.20 }],
+      "skippedRows": 0
+    }
+  ]
+}
+```
+Un CSV siempre tiene `sheetName: ""` y `sheets: [""]` — un CSV no tiene hojas de verdad (apartado 9.2); un `.xlsx`/`.xls` lleva aquí los nombres reales.
+
+**Respuesta `400 Bad Request`** — fichero de más de 10 MB o con más de 50.000 filas (apartado 9.2), con mensaje en español.
+
+---
+
+### `POST /api/imports/{id}/files`
+
+`multipart/form-data`, campo `file`. Añade otro fichero a la misma sesión (otro banco u otro periodo). Misma forma de respuesta que arriba, con el fichero nuevo sumado a `files`.
+
+**Respuesta `404 Not Found`** — la sesión no existe o ha caducado:
+```json
+{ "title": "No encontrado.", "status": 404, "detail": "La importación ha caducado. Vuelve a subir el fichero." }
+```
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -394,9 +444,9 @@ Busca por nombre y alias, sin distinguir mayúsculas ni tildes. Máximo 10 resul
 | `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. |
 | `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto o de un cobro). |
 | `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, un `days` fuera de 1-365 en `GET /api/forecast`, o un valor de enum no definido. |
-| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; o `GET /api/catalog/{id}` con un `id` de catálogo que no existe. |
+| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; `GET /api/catalog/{id}` con un `id` de catálogo que no existe; o `POST /api/imports/{id}/files` con una sesión de importación que no existe o ha caducado. |
 | `500 Internal Server Error` | Excepción realmente sin manejar | No se espera en uso normal. |
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-17 (Fase 3 completa, mini-fase C)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G2)</sub></p>

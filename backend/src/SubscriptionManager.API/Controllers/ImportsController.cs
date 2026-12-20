@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SubscriptionManager.API.DTO;
+using SubscriptionManager.API.Import;
+using SubscriptionManager.API.Imports;
+using SubscriptionManager.API.Infrastructure.Persistence;
+
+namespace SubscriptionManager.API.Controllers;
+
+/// <summary>The bank statement importer's sessions and files (spec 9.9, 7.4). The actual detection logic (spec 9.6, 9.7) lives in <c>Import/</c>; this controller only uploads files and reports back what was found.</summary>
+[ApiController]
+[Route("api/imports")]
+public class ImportsController(ImportSessionStore sessions, SubscriptionManagerDbContext dbContext) : ControllerBase
+{
+    /// <summary>Spec 7.4: creates a new session with this one file already analyzed.</summary>
+    [HttpPost]
+    public async Task<ActionResult<ImportSessionResponse>> Create(IFormFile file)
+    {
+        var session = sessions.Create();
+        await AddFile(session, file);
+
+        return Ok(ToResponse(session));
+    }
+
+    /// <summary>Spec 7.4: "añade otro fichero a la misma sesion (otro banco u otro periodo)".</summary>
+    [HttpPost("{id}/files")]
+    public async Task<ActionResult<ImportSessionResponse>> AddFile(string id, IFormFile file)
+    {
+        var session = sessions.Get(id);
+        if (session is null)
+        {
+            return SessionExpired();
+        }
+
+        await AddFile(session, file);
+
+        return Ok(ToResponse(session));
+    }
+
+    private async Task AddFile(ImportSession session, IFormFile file)
+    {
+        using var stream = new MemoryStream();
+        await file.CopyToAsync(stream);
+        var content = stream.ToArray();
+
+        var savedProfiles = await dbContext.ImportProfiles.ToListAsync();
+        var analysis = FileAnalysis.Analyze(content, savedProfiles);
+
+        session.Files.Add(new ImportedFile { Id = Guid.NewGuid().ToString("n"), FileName = file.FileName, Content = content, Analysis = analysis });
+    }
+
+    /// <summary>Spec 9.9: the exact 404 every endpoint that needs an existing session gives once it has expired or never existed.</summary>
+    private ObjectResult SessionExpired() =>
+        Problem(statusCode: StatusCodes.Status404NotFound, detail: "La importación ha caducado. Vuelve a subir el fichero.");
+
+    private static ImportSessionResponse ToResponse(ImportSession session) =>
+        new(session.Id, session.Files.Select(ToFileResponse).ToList());
+
+    private static ImportedFileResponse ToFileResponse(ImportedFile file)
+    {
+        var analysis = file.Analysis;
+
+        return new ImportedFileResponse(
+            file.Id,
+            file.FileName,
+            analysis.SelectedSheetName,
+            analysis.SheetNames,
+            analysis.RowCount,
+            analysis.DateFrom,
+            analysis.DateTo,
+            ToMappingResponse(analysis.Mapping),
+            analysis.Columns,
+            analysis.Mapping.Confidence,
+            analysis.Mapping.NeedsConfirmation,
+            analysis.UsedSavedProfile,
+            analysis.SampleRows.Select(ToMovementResponse).ToList(),
+            analysis.SkippedRows);
+    }
+
+    private static ImportColumnMappingResponse ToMappingResponse(ColumnMapping mapping) =>
+        new(mapping.DateColumn, mapping.ConceptColumn, mapping.AmountColumn, mapping.DebitColumn, mapping.CreditColumn, mapping.SignColumn);
+
+    private static MovementResponse ToMovementResponse(Movement movement) => new(movement.Date, movement.Concept, movement.Amount);
+}

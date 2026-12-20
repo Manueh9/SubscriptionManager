@@ -95,7 +95,7 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
 - [x] **F — Anuales sugeridos** (9.7): `Import/AnnualSuggestions.cs`. Con menos de 13 meses de movimientos, sugiere los elementos del catálogo `suggestIfMissing` que no se hayan detectado.
 - [ ] **G — Sesiones y endpoints de análisis** (9.9, 7.4) — dividida en 5 sub-pasos:
   - [x] G1 — Sesión en memoria: `Import/FileAnalysis.cs` (raíz de composición pura: lectura + selección de hoja + cabecera/columnas con `ImportProfile` real + movimientos) y la carpeta nueva `Imports/` (`ImportedFile`, `ImportSession`, `ImportSessionStore` sobre `IMemoryCache`, caducidad deslizante de 30 minutos). De paso, arregló un fallo real en `ColumnDetection` (una fila completamente en blanco penalizaba a la columna de importe igual que un cargo/abono a medias). Sin endpoints todavía.
-  - [ ] G2 — `POST /api/imports` y `POST /api/imports/{id}/files`: suben un fichero, crean o amplían la sesión, devuelven la respuesta de 7.4. Incluye el 404 común de sesión caducada.
+  - [x] G2 — `POST /api/imports` y `POST /api/imports/{id}/files`: suben un fichero, crean o amplían la sesión, devuelven la respuesta de 7.4. Incluye el 404 común de sesión caducada: `Controllers/ImportsController.cs`, DTOs nuevos en `DTO/` (`ImportSessionResponse`, `ImportedFileResponse`, `ImportColumnMappingResponse`, `MovementResponse`).
   - [ ] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: corrige a mano la asignación de columnas o la hoja y vuelve a analizar.
   - [ ] G4 — `GET /api/imports/{id}/detections`: el apartado 9.6/9.7 entero sobre los movimientos de toda la sesión.
   - [ ] G5 — `DELETE /api/imports/{id}`.
@@ -129,4 +129,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G1)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G2)</sub></p>
