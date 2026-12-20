@@ -3,6 +3,7 @@
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SubscriptionManager.API.Catalog;
 using SubscriptionManager.API.DTO;
 using SubscriptionManager.API.Import;
 using SubscriptionManager.API.Imports;
@@ -13,7 +14,7 @@ namespace SubscriptionManager.API.Controllers;
 /// <summary>The bank statement importer's sessions and files (spec 9.9, 7.4). The actual detection logic (spec 9.6, 9.7) lives in <c>Import/</c>; this controller only uploads files and reports back what was found.</summary>
 [ApiController]
 [Route("api/imports")]
-public class ImportsController(ImportSessionStore sessions, SubscriptionManagerDbContext dbContext) : ControllerBase
+public class ImportsController(ImportSessionStore sessions, SubscriptionManagerDbContext dbContext, CatalogService catalogService) : ControllerBase
 {
     /// <summary>Spec 7.4: creates a new session with this one file already analyzed.</summary>
     [HttpPost]
@@ -66,6 +67,22 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
         return Ok(ToFileResponse(file));
     }
 
+    /// <summary>Spec 7.4: "cobros detectados, descartados y anuales sugeridos" — spec 9.6/9.7 run over every movement in the session.</summary>
+    [HttpGet("{id}/detections")]
+    public ActionResult<ImportDetectionsResponse> GetDetections(string id)
+    {
+        var session = sessions.Get(id);
+        if (session is null)
+        {
+            return SessionExpired();
+        }
+
+        var allMovements = session.Files.SelectMany(file => file.Analysis.Movements).ToList();
+        var result = SessionDetection.Detect(allMovements, catalogService.Document);
+
+        return Ok(ToDetectionsResponse(result));
+    }
+
     private async Task AddFile(ImportSession session, IFormFile file)
     {
         using var stream = new MemoryStream();
@@ -110,4 +127,26 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
         new(mapping.DateColumn, mapping.ConceptColumn, mapping.AmountColumn, mapping.DebitColumn, mapping.CreditColumn, mapping.SignColumn);
 
     private static MovementResponse ToMovementResponse(Movement movement) => new(movement.Date, movement.Concept, movement.Amount);
+
+    private static ImportDetectionsResponse ToDetectionsResponse(SessionDetectionResult result) => new(
+        result.Detections.Select(ToDetectionResponse).ToList(),
+        result.Discarded.Select(ToDetectionResponse).ToList(),
+        new AnnualSuggestionsResponse(result.AnnualSuggestions.CoveredMonths, result.AnnualSuggestions.Items));
+
+    private static RecurringChargeDetectionResponse ToDetectionResponse(RecurringChargeDetection detection) => new(
+        detection.DetectionId,
+        detection.Name,
+        detection.Kind,
+        detection.AccentColor,
+        detection.Icon,
+        detection.IntervalCount,
+        detection.IntervalUnit,
+        detection.AmountMode,
+        detection.Amount,
+        detection.AnchorDate,
+        detection.ActiveMonthsSuggestion,
+        detection.Confidence,
+        detection.BankConcept,
+        detection.Movements.Select(ToMovementResponse).ToList(),
+        detection.CatalogId);
 }

@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 y Fase 3 completas, Fase 4 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), de momento `POST /api/imports`, `POST /api/imports/{id}/files` (mini-fase G2) y `PUT .../mapping` (mini-fase G3) — quedan `GET .../detections`, `POST .../commit` y `DELETE`.
+> **Estado (Fase 2 y Fase 3 completas, Fase 4 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), de momento `POST /api/imports`, `POST /api/imports/{id}/files` (mini-fase G2), `PUT .../mapping` (mini-fase G3) y `GET .../detections` (mini-fase G4) — quedan `POST .../commit` y `DELETE`.
 
 ---
 
@@ -389,7 +389,7 @@ Busca por nombre y alias, sin distinguir mayúsculas ni tildes. Máximo 10 resul
 
 ## 📥 Imports
 
-El importador de extractos bancarios (apartado 9). Las sesiones viven solo en memoria (`IMemoryCache`, caducidad deslizante de 30 minutos, apartado 9.9) — nunca en la base de datos, y el fichero en sí nunca se escribe en disco. De momento solo los dos endpoints que suben ficheros (mini-fase G2); faltan `PUT .../mapping`, `GET .../detections`, `POST .../commit` y `DELETE /api/imports/{id}`.
+El importador de extractos bancarios (apartado 9). Las sesiones viven solo en memoria (`IMemoryCache`, caducidad deslizante de 30 minutos, apartado 9.9) — nunca en la base de datos, y el fichero en sí nunca se escribe en disco. Faltan `POST .../commit` y `DELETE /api/imports/{id}`.
 
 ### `POST /api/imports`
 
@@ -455,6 +455,47 @@ Si se omite `mapping`, se vuelve a detectar por contenido (o por perfil guardado
 
 ---
 
+### `GET /api/imports/{id}/detections`
+
+Ejecuta el apartado 9.6 (detección de cobros recurrentes) y el 9.7 (anuales sugeridos) sobre los movimientos de **todos** los ficheros de la sesión juntos, cada vez que se llama — no hay ningún estado de detección guardado entre peticiones.
+
+**Respuesta `200 OK`**
+```json
+{
+  "detections": [
+    {
+      "detectionId": "f1e2d3c4b5a647f8a9b0c1d2e3f4a5b6",
+      "name": "Netflix",
+      "kind": "Subscription",
+      "accentColor": "#E12D37",
+      "icon": "play",
+      "intervalCount": 1,
+      "intervalUnit": "Month",
+      "amountMode": "Fixed",
+      "amount": 12.99,
+      "anchorDate": "2026-02-05",
+      "activeMonthsSuggestion": null,
+      "confidence": "High",
+      "bankConcept": "NETFLIX.COM",
+      "movements": [{ "date": "2026-02-05", "concept": "NETFLIX.COM", "amount": -12.99 }],
+      "catalogId": "netflix"
+    }
+  ],
+  "discarded": [
+    { "detectionId": "...", "name": "Bar La Esquina", "confidence": "NotLikelyFixed", "catalogId": null, "...": "..." }
+  ],
+  "annualSuggestions": {
+    "coveredMonths": 6,
+    "items": [{ "id": "ibi", "name": "IBI", "...": "..." }]
+  }
+}
+```
+`detections` son los cobros con confianza `High` o `Medium` — los que de verdad se proponen como gastos fijos. `discarded` es el cajón "probablemente no son gastos fijos" del apartado 9.6 (confianza `NotLikelyFixed`), como mucho 10, ordenados por número de cargos. `annualSuggestions.items` reutiliza la forma de `GET /api/catalog` tal cual — son elementos completos del catálogo, no detecciones.
+
+**Respuesta `404 Not Found`** — la sesión no existe o ha caducado (mismo mensaje que los otros endpoints de importación).
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -463,9 +504,9 @@ Si se omite `mapping`, se vuelve a detectar por contenido (o por perfil guardado
 | `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. |
 | `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto o de un cobro). |
 | `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, un `days` fuera de 1-365 en `GET /api/forecast`, o un valor de enum no definido. |
-| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; `GET /api/catalog/{id}` con un `id` de catálogo que no existe; o `POST /api/imports/{id}/files`/`PUT /api/imports/{id}/files/{fileId}/mapping` con una sesión de importación que no existe o ha caducado (o, en el segundo, un `fileId` que no pertenece a la sesión). |
+| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; `GET /api/catalog/{id}` con un `id` de catálogo que no existe; o cualquier endpoint de `/api/imports` que necesite una sesión (`POST .../files`, `PUT .../mapping`, `GET .../detections`) con una que no existe o ha caducado (o, en `PUT .../mapping`, un `fileId` que no pertenece a la sesión). |
 | `500 Internal Server Error` | Excepción realmente sin manejar | No se espera en uso normal. |
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G3)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G4)</sub></p>

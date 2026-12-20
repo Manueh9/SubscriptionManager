@@ -97,7 +97,7 @@ In progress. Excel/CSV reading, header and column detection, normalization, recu
   - [x] G1 — In-memory session: `Import/FileAnalysis.cs` (pure composition root: reading + sheet selection + header/columns with a real `ImportProfile` + movements) and the new `Imports/` folder (`ImportedFile`, `ImportSession`, `ImportSessionStore` over `IMemoryCache`, 30-minute sliding expiration). Along the way, fixed a real bug in `ColumnDetection` (a completely blank row penalized the amount column exactly like a half-filled debit/credit one). No endpoints yet.
   - [x] G2 — `POST /api/imports` and `POST /api/imports/{id}/files`: upload a file, create or extend the session, return spec 7.4's response. Includes the shared expired-session 404: `Controllers/ImportsController.cs`, new DTOs in `DTO/` (`ImportSessionResponse`, `ImportedFileResponse`, `ImportColumnMappingResponse`, `MovementResponse`).
   - [x] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: manually correct the column mapping or the sheet and re-analyze. `FileAnalysis.Analyze` derives the decimal separator from content when a manual `mapping` doesn't supply one; the sheet stays as-is unless explicitly corrected, never picked again on its own.
-  - [ ] G4 — `GET /api/imports/{id}/detections`: the whole of spec 9.6/9.7 over the entire session's movements.
+  - [x] G4 — `GET /api/imports/{id}/detections`: the whole of spec 9.6/9.7 over the entire session's movements: `Import/SessionDetection.cs`. Wiring it for real surfaced two genuine gaps from E4/E5, now fixed: `SeriesMerging.MergeByCatalog` was losing the `CatalogItem` of series that never merged (it now always returns it, merged or not); and the single-annual-charge special case required a concrete `CatalogItem`, when most real-catalog insurance items only ever match through a `kindHint` (it now also accepts an annual `kindHint`).
   - [ ] G5 — `DELETE /api/imports/{id}`.
 - [ ] **H — Commit** (9.8): `POST /api/imports/{id}/commit` (creates expenses and charges, merges with existing expenses by `catalogId`/name+kind, `priceChangeCandidates`) and `DELETE /api/imports/{id}`.
 
@@ -129,4 +129,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G3)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G4)</sub></p>

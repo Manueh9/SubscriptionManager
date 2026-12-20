@@ -97,7 +97,7 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
   - [x] G1 — Sesión en memoria: `Import/FileAnalysis.cs` (raíz de composición pura: lectura + selección de hoja + cabecera/columnas con `ImportProfile` real + movimientos) y la carpeta nueva `Imports/` (`ImportedFile`, `ImportSession`, `ImportSessionStore` sobre `IMemoryCache`, caducidad deslizante de 30 minutos). De paso, arregló un fallo real en `ColumnDetection` (una fila completamente en blanco penalizaba a la columna de importe igual que un cargo/abono a medias). Sin endpoints todavía.
   - [x] G2 — `POST /api/imports` y `POST /api/imports/{id}/files`: suben un fichero, crean o amplían la sesión, devuelven la respuesta de 7.4. Incluye el 404 común de sesión caducada: `Controllers/ImportsController.cs`, DTOs nuevos en `DTO/` (`ImportSessionResponse`, `ImportedFileResponse`, `ImportColumnMappingResponse`, `MovementResponse`).
   - [x] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: corrige a mano la asignación de columnas o la hoja y vuelve a analizar. `FileAnalysis.Analyze` deriva el separador decimal del contenido cuando el `mapping` manual no lo trae; la hoja se mantiene si no se corrige explícitamente, nunca se vuelve a elegir sola.
-  - [ ] G4 — `GET /api/imports/{id}/detections`: el apartado 9.6/9.7 entero sobre los movimientos de toda la sesión.
+  - [x] G4 — `GET /api/imports/{id}/detections`: el apartado 9.6/9.7 entero sobre los movimientos de toda la sesión: `Import/SessionDetection.cs`. Al cablearlo de verdad aparecieron dos huecos reales de E4/E5, ya corregidos: `SeriesMerging.MergeByCatalog` perdía el `CatalogItem` de las series que no llegaban a fusionarse (ahora lo devuelve siempre, fusionadas o no); y el caso especial del cargo único anual exigía un `CatalogItem` concreto, cuando la mayoría de los seguros del catálogo real solo se reconocen por `kindHint` (ahora acepta también un `kindHint` anual).
   - [ ] G5 — `DELETE /api/imports/{id}`.
 - [ ] **H — Confirmar (commit)** (9.8): `POST /api/imports/{id}/commit` (crea gastos y cobros, fusiona con gastos existentes por `catalogId`/nombre+tipo, `priceChangeCandidates`) y `DELETE /api/imports/{id}`.
 
@@ -129,4 +129,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G3)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G4)</sub></p>

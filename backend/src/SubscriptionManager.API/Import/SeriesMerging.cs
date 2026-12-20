@@ -17,11 +17,13 @@ public static class SeriesMerging
     /// Only entries with a concrete <see cref="CatalogItem"/> are ever merge candidates — a
     /// bare <see cref="CatalogKindHint"/> match only pins down a <c>Kind</c>, not a specific
     /// service, so grouping by it would merge genuinely different services (e.g. two different
-    /// insurance policies that both only matched a generic "insurance" hint).
+    /// insurance policies that both only matched a generic "insurance" hint). The catalog item
+    /// (or lack of one) travels along with every series in the result, merged or not — mini-
+    /// fase G4 still needs it to assemble each series' final <see cref="RecurringChargeDetection"/>.
     /// </summary>
-    public static IReadOnlyList<ChargeSeries> MergeByCatalog(IReadOnlyList<(ChargeSeries Series, CatalogItem? Item)> seriesWithCatalog)
+    public static IReadOnlyList<(ChargeSeries Series, CatalogItem? Item)> MergeByCatalog(IReadOnlyList<(ChargeSeries Series, CatalogItem? Item)> seriesWithCatalog)
     {
-        var merged = new List<ChargeSeries>();
+        var merged = new List<(ChargeSeries Series, CatalogItem? Item)>();
         var consumedIndexes = new HashSet<int>();
 
         var groupsById = seriesWithCatalog
@@ -55,7 +57,7 @@ public static class SeriesMerging
                 continue;
             }
 
-            merged.Add(reSplit[0]);
+            merged.Add((reSplit[0], entries[0].Item));
             foreach (var entry in entries)
             {
                 consumedIndexes.Add(entry.Index);
@@ -66,7 +68,7 @@ public static class SeriesMerging
         {
             if (!consumedIndexes.Contains(index))
             {
-                merged.Add(seriesWithCatalog[index].Series);
+                merged.Add(seriesWithCatalog[index]);
             }
         }
 

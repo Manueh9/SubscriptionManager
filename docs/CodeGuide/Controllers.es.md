@@ -313,12 +313,12 @@ Toda la lógica de verdad (buscar, filtrar por nombre/alias, el límite de 10, e
 
 ---
 
-## `ImportsController.cs` (Fase 4, mini-fases G2 y G3)
+## `ImportsController.cs` (Fase 4, mini-fases G2 a G4)
 
 ```csharp
 [ApiController]
 [Route("api/imports")]
-public class ImportsController(ImportSessionStore sessions, SubscriptionManagerDbContext dbContext) : ControllerBase
+public class ImportsController(ImportSessionStore sessions, SubscriptionManagerDbContext dbContext, CatalogService catalogService) : ControllerBase
 {
     [HttpPost]
     public async Task<ActionResult<ImportSessionResponse>> Create(IFormFile file) { ... }
@@ -328,6 +328,9 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
 
     [HttpPut("{id}/files/{fileId}/mapping")]
     public async Task<ActionResult<ImportedFileResponse>> UpdateMapping(string id, string fileId, UpdateImportMappingRequest request) { ... }
+
+    [HttpGet("{id}/detections")]
+    public ActionResult<ImportDetectionsResponse> GetDetections(string id) { ... }
 }
 ```
 
@@ -342,7 +345,29 @@ El controller más fino de los seis: no tiene ninguna regla de negocio propia, s
 private ObjectResult SessionExpired() =>
     Problem(statusCode: StatusCodes.Status404NotFound, detail: "La importación ha caducado. Vuelve a subir el fichero.");
 ```
-`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. Desde la mini-fase G3, `UpdateMapping` reutiliza el mismo `SessionExpired()` — los endpoints que falten (`GET .../detections`, `DELETE`) harán lo mismo en G4 y G5.
+`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. Desde la mini-fase G3, `UpdateMapping` reutiliza el mismo `SessionExpired()`; desde la G4, `GetDetections` también. Solo falta `DELETE` (G5).
+
+---
+
+### `GetDetections` — mini-fase G4
+
+```csharp
+[HttpGet("{id}/detections")]
+public ActionResult<ImportDetectionsResponse> GetDetections(string id)
+{
+    var session = sessions.Get(id);
+    if (session is null) { return SessionExpired(); }
+
+    var allMovements = session.Files.SelectMany(file => file.Analysis.Movements).ToList();
+    var result = SessionDetection.Detect(allMovements, catalogService.Document);
+
+    return Ok(ToDetectionsResponse(result));
+}
+```
+
+El endpoint más corto de los cuatro, y no por casualidad: junta los `Movement` ya calculados de **todos** los ficheros de la sesión (cada `ImportedFile.Analysis.Movements` ya salió de `FileAnalysis.Analyze` en su momento, mini-fase G1/G2/G3 — nada se vuelve a parsear aquí) y se los pasa enteros a `SessionDetection.Detect` (ver [Import.es.md](./Import.es.md)), que es quien de verdad ejecuta el apartado 9.6/9.7. `CatalogService`, ya inyectado en el constructor del controller desde esta mini-fase, aporta el único dato externo que le faltaba a `SessionDetection`: el catálogo cargado (`catalogService.Document`), el mismo objeto en memoria que usa `CatalogController` — sin ninguna consulta nueva ni ninguna copia.
+
+**`ImportDetectionsResponse` lleva `detections`, `discarded` y `annualSuggestions`, tal cual el apartado 7.4** ("cobros detectados, descartados y anuales sugeridos"). `AnnualSuggestionsResponse` reutiliza `CatalogItem` directamente en su lista de `items` — mismo principio que ya usa `CatalogController` (ver más arriba): `CatalogItem` ya es, de por sí, la forma correcta de la respuesta, así que envolverlo en otro DTO solo para los elementos sugeridos no aportaría nada.
 
 **Las respuestas son DTOs propios (`ImportSessionResponse`, `ImportedFileResponse`, `ImportColumnMappingResponse`, `MovementResponse`, en `DTO/`), nunca `FileAnalysisResult` ni `Movement` directamente** — mismo principio que el resto de la API: los tipos de `Import/` son el motor interno, no el contrato HTTP, y la forma de uno no tiene por qué atarse a la del otro (de hecho no lo está: `mapping` en la respuesta solo lleva los índices de columna, sin `dateFormat`/`decimalSeparator`/confianza, que salen como sus propios campos al mismo nivel que `mapping`, tal cual pide el ejemplo del apartado 7.4).
 

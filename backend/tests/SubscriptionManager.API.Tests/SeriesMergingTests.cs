@@ -29,7 +29,8 @@ public class SeriesMergingTests
         var merged = SeriesMerging.MergeByCatalog([(firstHalf, item), (secondHalf, item)]);
 
         var result = Assert.Single(merged);
-        Assert.Equal(4, result.Charges.Count);
+        Assert.Equal(4, result.Series.Charges.Count);
+        Assert.Same(item, result.Item);
     }
 
     [Fact]
@@ -43,8 +44,9 @@ public class SeriesMergingTests
         var merged = SeriesMerging.MergeByCatalog([(first, item), (second, item)]);
 
         Assert.Equal(2, merged.Count);
-        Assert.Contains(merged, s => s.Charges.Count == 3);
-        Assert.Contains(merged, s => s.Charges.Count == 2);
+        Assert.Contains(merged, s => s.Series.Charges.Count == 3);
+        Assert.Contains(merged, s => s.Series.Charges.Count == 2);
+        Assert.All(merged, s => Assert.Same(item, s.Item));
     }
 
     [Fact]
@@ -56,6 +58,8 @@ public class SeriesMergingTests
         var merged = SeriesMerging.MergeByCatalog([(netflixSeries, CatalogItem("netflix")), (spotifySeries, CatalogItem("spotify"))]);
 
         Assert.Equal(2, merged.Count);
+        Assert.Contains(merged, s => s.Item?.Id == "netflix");
+        Assert.Contains(merged, s => s.Item?.Id == "spotify");
     }
 
     [Fact]
@@ -68,16 +72,19 @@ public class SeriesMergingTests
         var merged = SeriesMerging.MergeByCatalog([(homeInsurance, null), (carInsurance, null)]);
 
         Assert.Equal(2, merged.Count);
+        Assert.All(merged, s => Assert.Null(s.Item));
     }
 
     [Fact]
     public void MergeByCatalog_LeavesALoneCatalogMatch_Untouched()
     {
         var series = Series((2025, 10, 5, 12.99m), (2025, 11, 5, 12.99m));
+        var item = CatalogItem("netflix");
 
-        var merged = SeriesMerging.MergeByCatalog([(series, CatalogItem("netflix"))]);
+        var merged = SeriesMerging.MergeByCatalog([(series, item)]);
 
         var result = Assert.Single(merged);
-        Assert.Same(series, result);
+        Assert.Same(series, result.Series);
+        Assert.Same(item, result.Item);
     }
 }

@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), so far `POST /api/imports`, `POST /api/imports/{id}/files` (mini-phase G2) and `PUT .../mapping` (mini-phase G3) — `GET .../detections`, `POST .../commit` and `DELETE` are still missing.
+> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), so far `POST /api/imports`, `POST /api/imports/{id}/files` (mini-phase G2), `PUT .../mapping` (mini-phase G3) and `GET .../detections` (mini-phase G4) — `POST .../commit` and `DELETE` are still missing.
 
 ---
 
@@ -389,7 +389,7 @@ Searches by name and alias, ignoring case and accents. Max 10 results. No `q` re
 
 ## 📥 Imports
 
-The bank statement importer (spec 9). Sessions live only in memory (`IMemoryCache`, 30-minute sliding expiration, spec 9.9) — never in the database, and the file itself is never written to disk. Only the two upload endpoints so far (mini-phase G2); `PUT .../mapping`, `GET .../detections`, `POST .../commit` and `DELETE /api/imports/{id}` are still missing.
+The bank statement importer (spec 9). Sessions live only in memory (`IMemoryCache`, 30-minute sliding expiration, spec 9.9) — never in the database, and the file itself is never written to disk. `POST .../commit` and `DELETE /api/imports/{id}` are still missing.
 
 ### `POST /api/imports`
 
@@ -455,6 +455,47 @@ If `mapping` is omitted, detection runs again by content (or a saved profile) on
 
 ---
 
+### `GET /api/imports/{id}/detections`
+
+Runs spec 9.6 (recurring-charge detection) and 9.7 (suggested annual items) over every file's movements in the session together, fresh on every call — no detection state is kept between requests.
+
+**`200 OK` Response**
+```json
+{
+  "detections": [
+    {
+      "detectionId": "f1e2d3c4b5a647f8a9b0c1d2e3f4a5b6",
+      "name": "Netflix",
+      "kind": "Subscription",
+      "accentColor": "#E12D37",
+      "icon": "play",
+      "intervalCount": 1,
+      "intervalUnit": "Month",
+      "amountMode": "Fixed",
+      "amount": 12.99,
+      "anchorDate": "2026-02-05",
+      "activeMonthsSuggestion": null,
+      "confidence": "High",
+      "bankConcept": "NETFLIX.COM",
+      "movements": [{ "date": "2026-02-05", "concept": "NETFLIX.COM", "amount": -12.99 }],
+      "catalogId": "netflix"
+    }
+  ],
+  "discarded": [
+    { "detectionId": "...", "name": "Bar La Esquina", "confidence": "NotLikelyFixed", "catalogId": null, "...": "..." }
+  ],
+  "annualSuggestions": {
+    "coveredMonths": 6,
+    "items": [{ "id": "ibi", "name": "IBI", "...": "..." }]
+  }
+}
+```
+`detections` are the charges with `High` or `Medium` confidence — the ones actually proposed as fixed expenses. `discarded` is spec 9.6's "probablemente no son gastos fijos" bucket (`NotLikelyFixed` confidence), at most 10, ordered by charge count. `annualSuggestions.items` reuses `GET /api/catalog`'s own shape as-is — full catalog items, not detections.
+
+**`404 Not Found` Response** — the session doesn't exist or has expired (same message as the other import endpoints).
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -463,9 +504,9 @@ If `mapping` is omitted, detection runs again by content (or a saved profile) on
 | `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
 | `204 No Content` | Success, no body | A successful `DELETE` (of the expense or a charge). |
 | `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, a `days` outside 1-365 on `GET /api/forecast`, or an undefined enum value. |
-| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or `POST /api/imports/{id}/files`/`PUT /api/imports/{id}/files/{fileId}/mapping` with an import session that doesn't exist or has expired (or, for the latter, a `fileId` that doesn't belong to the session). |
+| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or any `/api/imports` endpoint that needs a session (`POST .../files`, `PUT .../mapping`, `GET .../detections`) with one that doesn't exist or has expired (or, for `PUT .../mapping`, a `fileId` that doesn't belong to the session). |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G3)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G4)</sub></p>

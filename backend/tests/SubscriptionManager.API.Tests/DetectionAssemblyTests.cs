@@ -13,6 +13,8 @@ public class DetectionAssemblyTests
     private static CatalogItem AnnualItem(string id, string name = "Seguro", int activeMonths = 0) =>
         new(id, name, [], ExpenseKind.Insurance, 1, IntervalUnit.Year, AmountMode.Fixed, activeMonths == 0 ? null : activeMonths, null, true, "#50BEAA", "shield", []);
 
+    private static CatalogMatch ItemMatch(CatalogItem item) => new(item, null, string.Empty);
+
     private static Movement Charge(DateOnly date, string concept, decimal amount) => new(date, concept, -amount);
 
     private static ChargeSeries Series(params (DateOnly Date, string Concept, decimal Amount)[] charges) =>
@@ -24,7 +26,7 @@ public class DetectionAssemblyTests
         var item = AnnualItem("seguro-hogar", "Seguro de hogar", activeMonths: 0);
         var series = Series((new DateOnly(2026, 3, 10), "MAPFRE SEGUROS SA", 320.50m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, item, "det-1");
+        var detection = DetectionAssembly.Assemble(series, ItemMatch(item), "det-1");
 
         Assert.NotNull(detection);
         Assert.Equal("Seguro de hogar", detection!.Name);
@@ -42,7 +44,7 @@ public class DetectionAssemblyTests
     {
         var series = Series((new DateOnly(2026, 3, 10), "SUPERMERCADO EL ARBOL", 45.20m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, resolvedItem: null, "det-2");
+        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, "det-2");
 
         Assert.Null(detection);
     }
@@ -53,7 +55,38 @@ public class DetectionAssemblyTests
         var monthlyItem = new CatalogItem("netflix", "Netflix", [], ExpenseKind.Subscription, 1, IntervalUnit.Month, AmountMode.Fixed, null, null, false, "#E12D37", "play", ["NETFLIX"]);
         var series = Series((new DateOnly(2026, 3, 10), "NETFLIX.COM", 12.99m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, monthlyItem, "det-3");
+        var detection = DetectionAssembly.Assemble(series, ItemMatch(monthlyItem), "det-3");
+
+        Assert.Null(detection);
+    }
+
+    [Fact]
+    public void Assemble_ProposesAGenericAnnualDetection_ForALoneChargeMatchingOnlyAnAnnualKindHint()
+    {
+        // Most annual catalog items (insurance, spec 10.2's own example) have no bankPatterns
+        // of their own and only ever match through a kindHint — requiring a concrete item here
+        // would mean this special case almost never fired for them.
+        var hint = new CatalogKindHint(ExpenseKind.Insurance, 1, IntervalUnit.Year, null, "shield", ["MAPFRE"]);
+        var series = Series((new DateOnly(2026, 3, 10), "MAPFRE SEGUROS SA", 320.50m));
+
+        var detection = DetectionAssembly.Assemble(series, new CatalogMatch(null, hint, "MAPFRE"), "det-hint-1");
+
+        Assert.NotNull(detection);
+        Assert.Equal(1, detection!.IntervalCount);
+        Assert.Equal(IntervalUnit.Year, detection.IntervalUnit);
+        Assert.Equal(RecurrenceConfidence.Medium, detection.Confidence);
+        Assert.Equal(ExpenseKind.Insurance, detection.Kind);
+        Assert.Null(detection.CatalogId);
+        Assert.Equal("Mapfre Seguros Sa", detection.Name);
+    }
+
+    [Fact]
+    public void Assemble_ReturnsNull_ForALoneChargeMatchingANonAnnualKindHint()
+    {
+        var hint = new CatalogKindHint(ExpenseKind.Tax, 1, IntervalUnit.Month, null, "landmark", ["AYUNTAMIENTO"]);
+        var series = Series((new DateOnly(2026, 3, 10), "AYUNTAMIENTO TASA", 45.00m));
+
+        var detection = DetectionAssembly.Assemble(series, new CatalogMatch(null, hint, "AYUNTAMIENTO"), "det-hint-3");
 
         Assert.Null(detection);
     }
@@ -65,7 +98,7 @@ public class DetectionAssemblyTests
         var item = new CatalogItem("ibi", "IBI", [], ExpenseKind.Tax, 1, IntervalUnit.Year, AmountMode.Fixed, null, null, true, "#B4B9C8", "landmark", ["IBI"]);
         var series = Series((new DateOnly(2026, 6, 20), "IBI AYUNTAMIENTO", 150.00m), (new DateOnly(2026, 11, 20), "IBI AYUNTAMIENTO", 150.00m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, item, "det-4");
+        var detection = DetectionAssembly.Assemble(series, ItemMatch(item), "det-4");
 
         Assert.NotNull(detection);
         Assert.Equal(1, detection!.IntervalCount);
@@ -82,7 +115,7 @@ public class DetectionAssemblyTests
             (new DateOnly(2025, 12, 5), "NETFLIX.COM", 12.99m),
             (new DateOnly(2026, 1, 5), "NETFLIX.COM", 12.99m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, resolvedItem: null, "det-6");
+        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, "det-6");
 
         Assert.Equal(AmountMode.Fixed, detection!.AmountMode);
         Assert.Equal(12.99m, detection.Amount);
@@ -97,7 +130,7 @@ public class DetectionAssemblyTests
             (new DateOnly(2025, 12, 12), "APPLE.COM/BILL", 9.99m),
             (new DateOnly(2026, 1, 12), "APPLE.COM/BILL", 12.00m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, resolvedItem: null, "det-7");
+        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, "det-7");
 
         Assert.Equal(AmountMode.Variable, detection!.AmountMode);
         Assert.Equal(Math.Round((14.98m + 9.99m + 12.00m) / 3, 2), detection.Amount);
@@ -111,7 +144,7 @@ public class DetectionAssemblyTests
             (new DateOnly(2025, 12, 5), "RECIBO IBERDROLA 222222222", 48.00m),
             (new DateOnly(2026, 1, 5), "RECIBO IBERDROLA 333333333", 46.00m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, resolvedItem: null, "det-8");
+        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, "det-8");
 
         Assert.Equal("Iberdrola", detection!.Name);
         Assert.Equal(ExpenseKind.Other, detection.Kind);
@@ -129,13 +162,30 @@ public class DetectionAssemblyTests
             (new DateOnly(2025, 12, 5), "NETFLIX.COM", 12.99m),
             (new DateOnly(2026, 1, 5), "NETFLIX.COM", 12.99m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, item, "det-9");
+        var detection = DetectionAssembly.Assemble(series, ItemMatch(item), "det-9");
 
         Assert.Equal("Netflix", detection!.Name);
         Assert.Equal(ExpenseKind.Subscription, detection.Kind);
         Assert.Equal("#E12D37", detection.AccentColor);
         Assert.Equal("play", detection.Icon);
         Assert.Equal("netflix", detection.CatalogId);
+    }
+
+    [Fact]
+    public void Assemble_UsesTheKindHintsIconAndKind_ButAKindBasedDefaultColor_WhenOnlyAHintMatches()
+    {
+        // 2+ charges so the single-charge "needs a concrete item" restriction doesn't apply —
+        // only the display fallback (item -> hint -> kind default) is under test here.
+        var hint = new CatalogKindHint(ExpenseKind.Insurance, 1, IntervalUnit.Year, null, "shield", ["AXA"]);
+        var series = Series((new DateOnly(2025, 3, 10), "AXA SEGUROS SA", 200.00m), (new DateOnly(2026, 3, 10), "AXA SEGUROS SA", 200.00m));
+
+        var detection = DetectionAssembly.Assemble(series, new CatalogMatch(null, hint, "AXA"), "det-hint-2");
+
+        Assert.Equal(ExpenseKind.Insurance, detection!.Kind);
+        Assert.Equal("shield", detection.Icon);
+        Assert.Equal("#50BEAA", detection.AccentColor); // spec 4.9's Insurance default — hints never carry their own color
+        Assert.Null(detection.CatalogId);
+        Assert.Equal("Axa Seguros Sa", detection.Name); // no item name available — falls back to the concept, title-cased
     }
 
     [Fact]
@@ -146,7 +196,7 @@ public class DetectionAssemblyTests
             (new DateOnly(2025, 12, 5), "RECIBO IBERDROLA B", 48.00m),
             (new DateOnly(2026, 1, 5), "RECIBO IBERDROLA B", 46.00m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, resolvedItem: null, "det-10");
+        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, "det-10");
 
         Assert.Equal("RECIBO IBERDROLA B", detection!.BankConcept);
     }
@@ -159,7 +209,7 @@ public class DetectionAssemblyTests
             (new DateOnly(2025, 11, 15), "BAR LA ESQUINA", 22.00m),
             (new DateOnly(2025, 12, 30), "BAR LA ESQUINA", 5.00m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, resolvedItem: null, "det-11");
+        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, "det-11");
 
         Assert.NotNull(detection);
         Assert.Equal(IntervalUnit.Day, detection!.IntervalUnit);
@@ -170,10 +220,9 @@ public class DetectionAssemblyTests
     public void Assemble_UpgradesToHighConfidence_WhenACatalogMatchConfirmsARegularTwoChargeSeries()
     {
         var item = new CatalogItem("netflix", "Netflix", [], ExpenseKind.Subscription, 1, IntervalUnit.Month, AmountMode.Fixed, null, null, false, "#E12D37", "play", ["NETFLIX"]);
-        var match = new CatalogMatch(item, null, "NETFLIX");
         var series = Series((new DateOnly(2025, 12, 5), "NETFLIX.COM", 12.99m), (new DateOnly(2026, 1, 5), "NETFLIX.COM", 12.99m));
 
-        var detection = DetectionAssembly.Assemble(series, match, item, "det-12");
+        var detection = DetectionAssembly.Assemble(series, ItemMatch(item), "det-12");
 
         Assert.Equal(RecurrenceConfidence.High, detection!.Confidence);
     }
@@ -196,7 +245,7 @@ public class DetectionAssemblyTests
         Assert.Equal("MARIA LOPEZ", group.NormalizedConcept);
 
         var series = Assert.Single(SeriesSplitting.Split(group));
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, resolvedItem: null, "det-rent");
+        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, "det-rent");
 
         Assert.Equal("Maria Lopez", detection!.Name);
         Assert.Equal(AmountMode.Fixed, detection.AmountMode);
@@ -212,7 +261,7 @@ public class DetectionAssemblyTests
             (new DateOnly(2025, 12, 5), "NETFLIX.COM", 12.99m),
             (new DateOnly(2026, 1, 5), "NETFLIX.COM", 12.99m));
 
-        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, resolvedItem: null, "det-13");
+        var detection = DetectionAssembly.Assemble(series, catalogMatch: null, "det-13");
 
         Assert.Equal(3, detection!.Movements.Count);
     }

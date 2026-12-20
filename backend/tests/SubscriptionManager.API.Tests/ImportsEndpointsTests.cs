@@ -212,4 +212,49 @@ public class ImportsEndpointsTests : IClassFixture<WebApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.NotEqual("La importación ha caducado. Vuelve a subir el fichero.", problem.TryGetProperty("detail", out var detail) ? detail.GetString() : null);
     }
+
+    [Fact]
+    public async Task GetDetections_Returns200_WithDetectionsDiscardedAndAnnualSuggestions()
+    {
+        const string csv =
+            "Fecha;Concepto;Importe\n" +
+            "05/10/2025;NETFLIX.COM;-12,99\n" +
+            "05/11/2025;NETFLIX.COM;-12,99\n" +
+            "05/12/2025;NETFLIX.COM;-12,99\n" +
+            "05/01/2026;NETFLIX.COM;-12,99\n" +
+            "02/09/2025;BAR LA ESQUINA;-8,00\n" +
+            "19/10/2025;BAR LA ESQUINA;-35,00\n" +
+            "03/12/2025;BAR LA ESQUINA;-3,00\n" +
+            "28/01/2026;BAR LA ESQUINA;-60,00\n";
+
+        var upload = await _client.PostAsync("/api/imports", BuildUpload(csv));
+        var session = await upload.Content.ReadFromJsonAsync<ImportSessionResponse>(JsonOptions);
+
+        var response = await _client.GetAsync($"/api/imports/{session!.ImportId}/detections");
+        var body = await response.Content.ReadFromJsonAsync<ImportDetectionsResponse>(JsonOptions);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(body);
+
+        var netflix = Assert.Single(body.Detections);
+        Assert.Equal("netflix", netflix.CatalogId);
+        Assert.Equal(RecurrenceConfidence.High, netflix.Confidence);
+        Assert.Equal(4, netflix.Movements.Count);
+
+        var bar = Assert.Single(body.Discarded);
+        Assert.Null(bar.CatalogId);
+
+        Assert.True(body.AnnualSuggestions.CoveredMonths < 13);
+        Assert.Contains(body.AnnualSuggestions.Items, item => item.Id == "ibi");
+    }
+
+    [Fact]
+    public async Task GetDetections_Returns404_WithTheExpiredSessionMessage_WhenTheSessionDoesNotExist()
+    {
+        var response = await _client.GetAsync("/api/imports/does-not-exist/detections");
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("La importación ha caducado. Vuelve a subir el fichero.", problem.GetProperty("detail").GetString());
+    }
 }
