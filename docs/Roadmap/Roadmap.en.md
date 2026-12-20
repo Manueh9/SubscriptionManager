@@ -93,7 +93,12 @@ In progress. Excel/CSV reading, header and column detection, normalization, recu
   - [x] E4 — Catalog: `bankPattern` (longest pattern wins), `kindHints`, the electricity/gas case, merging groups that match the same catalog element and together form a regular series: `Import/CatalogMatching.cs` (matching + the confidence bump to `High`) and `Import/SeriesMerging.cs` (merging). Merging isn't decided with a direct regularity check, but by feeding the combined charges back through `SeriesSplitting` — two genuinely different services (e.g. two Apple subscriptions on different days) can look "regular" once combined, but `SeriesSplitting` splits them right back apart.
   - [x] E5 — Special cases (a single annual charge, 2 charges with no fitting interval, transfers) and assembling each final proposal (`detectionId`, name/kind/color/icon, amount, `anchorDate`, confidence, `movements`, `catalogId`): `Import/RecurringChargeDetection.cs`. Transfers needed no code at all — `ConceptGrouping` already treats them as just another common prefix. `SeriesClassification.MedianGapDays` (added on top of what E3 already had) gives the "probably not fixed expenses" bucket an informational day-based interval when content fits no named bucket.
 - [x] **F — Suggested annual expenses** (9.7): `Import/AnnualSuggestions.cs`. With less than 13 months of movements, suggests the catalog's `suggestIfMissing` items that weren't detected.
-- [ ] **G — Sessions and analysis endpoints** (9.9, 7.4): `IMemoryCache` with a 30-minute expiration, `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT /api/imports/{id}/files/{fileId}/mapping`, `GET /api/imports/{id}/detections`.
+- [ ] **G — Sessions and analysis endpoints** (9.9, 7.4) — split into 5 sub-steps:
+  - [x] G1 — In-memory session: `Import/FileAnalysis.cs` (pure composition root: reading + sheet selection + header/columns with a real `ImportProfile` + movements) and the new `Imports/` folder (`ImportedFile`, `ImportSession`, `ImportSessionStore` over `IMemoryCache`, 30-minute sliding expiration). Along the way, fixed a real bug in `ColumnDetection` (a completely blank row penalized the amount column exactly like a half-filled debit/credit one). No endpoints yet.
+  - [ ] G2 — `POST /api/imports` and `POST /api/imports/{id}/files`: upload a file, create or extend the session, return spec 7.4's response. Includes the shared expired-session 404.
+  - [ ] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: manually correct the column mapping or the sheet and re-analyze.
+  - [ ] G4 — `GET /api/imports/{id}/detections`: the whole of spec 9.6/9.7 over the entire session's movements.
+  - [ ] G5 — `DELETE /api/imports/{id}`.
 - [ ] **H — Commit** (9.8): `POST /api/imports/{id}/commit` (creates expenses and charges, merges with existing expenses by `catalogId`/name+kind, `priceChangeCandidates`) and `DELETE /api/imports/{id}`.
 
 ## 📅 Phase 5 — ICS Calendar
@@ -124,4 +129,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase F)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G1)</sub></p>

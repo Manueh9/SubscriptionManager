@@ -19,6 +19,12 @@ public static class ColumnDetection
         var columnCount = Math.Max(dataRows.Count == 0 ? 0 : dataRows.Max(row => row.Count), headerRow?.Count ?? 0);
         var columns = Enumerable.Range(0, columnCount).Select(index => BuildColumn(dataRows, index)).ToList();
 
+        // A completely blank row (a spacer between statement sections, say) isn't a transaction
+        // missing its amount — it's not a row at all. Measuring the Importe "fill ratio" against
+        // every row would wrongly penalize the real amount column whenever one of these turns
+        // up; measuring it against only the non-blank rows doesn't.
+        var nonBlankRowCount = dataRows.Count(row => row.Any(cell => !cell.IsEmpty));
+
         var (dateColumn, dateAmbiguous, dateFormat) = DetectDateColumn(columns, headerRow);
 
         // The date column never doubles as a numeric role — excluding it up front also avoids
@@ -27,7 +33,7 @@ public static class ColumnDetection
         var numericCandidateColumns = columns.Where(column => column.Index != dateColumn).ToList();
 
         var (balanceColumn, amountHintFromBalance) = DetectBalanceColumn(numericCandidateColumns);
-        var (amountColumn, amountAmbiguous, amountSeparator) = DetectAmountColumn(numericCandidateColumns, balanceColumn, amountHintFromBalance);
+        var (amountColumn, amountAmbiguous, amountSeparator) = DetectAmountColumn(numericCandidateColumns, balanceColumn, amountHintFromBalance, nonBlankRowCount);
 
         int? debitColumn = null, creditColumn = null;
         var debitCreditAmbiguous = false;
@@ -237,7 +243,7 @@ public static class ColumnDetection
 
     /// <summary>Spec 9.4: "columna numerica, con al menos el 90% de celdas numericas, con decimales y mezclando signos." A column the balance check already proved is the amount counts regardless of its own decimals/signs.</summary>
     private static (int? Column, bool Ambiguous, char? DecimalSeparator) DetectAmountColumn(
-        IReadOnlyList<ColumnData> columns, int? balanceColumn, int? amountHintFromBalance)
+        IReadOnlyList<ColumnData> columns, int? balanceColumn, int? amountHintFromBalance, int nonBlankRowCount)
     {
         var candidates = new List<int>();
 
@@ -257,11 +263,13 @@ public static class ColumnDetection
             var separator = AmountParsing.DetermineDecimalSeparator(TextCellsOf(nonEmpty));
             var values = nonEmpty.Select(cell => AmountParsing.TryParseAmount(cell, separator)).Where(value => value is not null).Select(value => value!.Value).ToList();
 
-            // Ratio against every row, not just this column's own non-empty cells: a real
-            // Importe column has a value for (almost) every movement. A column only half-filled
-            // because it's one side of a Cargo/Abono split must fail this, or it'd wrongly be
-            // picked as a standalone amount before DetectDebitCreditColumns ever runs.
-            var numericRatioOk = values.Count >= Math.Ceiling(column.Cells.Count * ContentThreshold);
+            // Ratio against every non-blank row, not just this column's own non-empty cells: a
+            // real Importe column has a value for (almost) every movement. A column only
+            // half-filled because it's one side of a Cargo/Abono split must fail this, or it'd
+            // wrongly be picked as a standalone amount before DetectDebitCreditColumns ever
+            // runs — but a row that's blank in every column (a spacer, not a transaction) must
+            // not count against it either.
+            var numericRatioOk = values.Count >= Math.Ceiling(nonBlankRowCount * ContentThreshold);
             var hasDecimals = values.Any(value => value != Math.Truncate(value));
             var isBalanceProven = column.Index == amountHintFromBalance;
 

@@ -93,7 +93,12 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
   - [x] E4 — Catálogo: `bankPattern` (patrón más largo gana), `kindHints`, caso luz/gas, fusión de grupos que coincidan con el mismo elemento y formen una serie regular juntos: `Import/CatalogMatching.cs` (emparejamiento + subida de confianza a `High`) e `Import/SeriesMerging.cs` (fusión). La fusión no se decide con una comprobación de regularidad directa, sino volviendo a pasar los cargos combinados por `SeriesSplitting` — dos servicios de verdad distintos (p. ej. dos suscripciones de Apple en días distintos) pueden parecer "regulares" al combinarse, pero `SeriesSplitting` los vuelve a separar.
   - [x] E5 — Casos especiales (cargo único anual, 2 cargos sin intervalo, transferencias) y ensamblar cada propuesta final (`detectionId`, nombre/tipo/color/icono, importe, `anchorDate`, confianza, `movements`, `catalogId`): `Import/RecurringChargeDetection.cs`. Las transferencias no necesitaron ningún código — `ConceptGrouping` ya las trata como un prefijo habitual más. `SeriesClassification.MedianGapDays` (añadido a lo que ya existía de E3) da un intervalo informativo en días al cajón de "probablemente no son gastos fijos" cuando el contenido no encaja en ningún cubo con nombre.
 - [x] **F — Anuales sugeridos** (9.7): `Import/AnnualSuggestions.cs`. Con menos de 13 meses de movimientos, sugiere los elementos del catálogo `suggestIfMissing` que no se hayan detectado.
-- [ ] **G — Sesiones y endpoints de análisis** (9.9, 7.4): `IMemoryCache` con caducidad de 30 minutos, `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT /api/imports/{id}/files/{fileId}/mapping`, `GET /api/imports/{id}/detections`.
+- [ ] **G — Sesiones y endpoints de análisis** (9.9, 7.4) — dividida en 5 sub-pasos:
+  - [x] G1 — Sesión en memoria: `Import/FileAnalysis.cs` (raíz de composición pura: lectura + selección de hoja + cabecera/columnas con `ImportProfile` real + movimientos) y la carpeta nueva `Imports/` (`ImportedFile`, `ImportSession`, `ImportSessionStore` sobre `IMemoryCache`, caducidad deslizante de 30 minutos). De paso, arregló un fallo real en `ColumnDetection` (una fila completamente en blanco penalizaba a la columna de importe igual que un cargo/abono a medias). Sin endpoints todavía.
+  - [ ] G2 — `POST /api/imports` y `POST /api/imports/{id}/files`: suben un fichero, crean o amplían la sesión, devuelven la respuesta de 7.4. Incluye el 404 común de sesión caducada.
+  - [ ] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: corrige a mano la asignación de columnas o la hoja y vuelve a analizar.
+  - [ ] G4 — `GET /api/imports/{id}/detections`: el apartado 9.6/9.7 entero sobre los movimientos de toda la sesión.
+  - [ ] G5 — `DELETE /api/imports/{id}`.
 - [ ] **H — Confirmar (commit)** (9.8): `POST /api/imports/{id}/commit` (crea gastos y cobros, fusiona con gastos existentes por `catalogId`/nombre+tipo, `priceChangeCandidates`) y `DELETE /api/imports/{id}`.
 
 ## 📅 Fase 5 — Calendario ICS
@@ -124,4 +129,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase F)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G1)</sub></p>
