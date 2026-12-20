@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SubscriptionManager.API.Catalog;
 using SubscriptionManager.API.DTO;
+using SubscriptionManager.API.Domain.Entities;
+using SubscriptionManager.API.Domain.Enum;
 using SubscriptionManager.API.Import;
 using SubscriptionManager.API.Imports;
 using SubscriptionManager.API.Infrastructure.Persistence;
@@ -81,6 +83,62 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
         var result = SessionDetection.Detect(allMovements, catalogService.Document);
 
         return Ok(ToDetectionsResponse(result));
+    }
+
+    /// <summary>
+    /// Spec 9.8, mini-fase H1: creates a new <see cref="RecurringExpense"/> for every accepted
+    /// detection, with a <see cref="ChargeRecord"/> per movement. No merge-with-an-existing-
+    /// expense yet (H2) and no accepted annual suggestions yet (H3) — every detection becomes
+    /// a brand new expense, and the session is deleted once everything is saved.
+    /// </summary>
+    [HttpPost("{id}/commit")]
+    public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitImportRequest request)
+    {
+        var session = sessions.Get(id);
+        if (session is null)
+        {
+            return SessionExpired();
+        }
+
+        var createdExpenseIds = new List<int>();
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+        foreach (var detection in request.Detections)
+        {
+            var expense = new RecurringExpense(
+                name: detection.Name,
+                kind: detection.Kind,
+                intervalCount: detection.IntervalCount,
+                intervalUnit: detection.IntervalUnit,
+                anchorDate: detection.AnchorDate,
+                activeMonths: detection.ActiveMonths,
+                amountMode: detection.AmountMode,
+                amount: detection.Amount,
+                accentColor: detection.AccentColor,
+                icon: detection.Icon,
+                catalogId: detection.CatalogId);
+
+            dbContext.RecurringExpenses.Add(expense);
+            await dbContext.SaveChangesAsync(); // materializes expense.Id before any ChargeRecord needs it
+
+            foreach (var movement in detection.Movements)
+            {
+                var amount = Math.Abs(movement.Amount);
+                var dedupKey = ChargeDedupKey.Compute(movement.Date, amount, movement.Concept);
+
+                dbContext.ChargeRecords.Add(new ChargeRecord(expense, movement.Date, amount, ChargeSource.BankImport, bankConcept: movement.Concept, dedupKey: dedupKey));
+            }
+
+            createdExpenseIds.Add(expense.Id);
+        }
+
+        await dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        sessions.Remove(id);
+
+        return Ok(new CommitImportResponse(createdExpenseIds, UpdatedExpenseIds: []));
     }
 
     /// <summary>Spec 7.4: "cancela y borra la sesion".</summary>

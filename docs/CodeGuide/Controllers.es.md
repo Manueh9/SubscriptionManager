@@ -313,7 +313,7 @@ Toda la lógica de verdad (buscar, filtrar por nombre/alias, el límite de 10, e
 
 ---
 
-## `ImportsController.cs` (Fase 4, mini-fases G2 a G5 — cierra la mini-fase G entera)
+## `ImportsController.cs` (Fase 4, mini-fases G2 a G5, y H1 en curso)
 
 ```csharp
 [ApiController]
@@ -332,6 +332,9 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
     [HttpGet("{id}/detections")]
     public ActionResult<ImportDetectionsResponse> GetDetections(string id) { ... }
 
+    [HttpPost("{id}/commit")]
+    public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitImportRequest request) { ... }
+
     [HttpDelete("{id}")]
     public ActionResult Delete(string id) { ... }
 }
@@ -348,7 +351,7 @@ El controller más fino de los seis: no tiene ninguna regla de negocio propia, s
 private ObjectResult SessionExpired() =>
     Problem(statusCode: StatusCodes.Status404NotFound, detail: "La importación ha caducado. Vuelve a subir el fichero.");
 ```
-`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. Desde la mini-fase G3, `UpdateMapping` reutiliza el mismo `SessionExpired()`; desde la G4, `GetDetections` también; desde la G5, `Delete` también — los cinco endpoints de este controller comparten, literalmente, la misma comprobación y el mismo mensaje.
+`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. Desde la mini-fase G3, `UpdateMapping` reutiliza el mismo `SessionExpired()`; desde la G4, `GetDetections` también; desde la G5, `Delete` también; desde la H1, `Commit` también — los seis endpoints de este controller comparten, literalmente, la misma comprobación y el mismo mensaje.
 
 ---
 
@@ -420,5 +423,51 @@ public ActionResult Delete(string id)
 El endpoint más corto de todos, tal cual se esperaba al dejarlo para el final en el desglose de la mini-fase G: "cancela y borra la sesión" (apartado 7.4) es, literalmente, comprobar que existe y pedirle a `ImportSessionStore` que la quite de `IMemoryCache`. Mismo patrón de los demás controllers (`Delete` en `RecurringExpensesController`): `404` si no existe, `204 No Content` si se borra — sin cuerpo de respuesta, porque no hay nada que devolver sobre algo que ya no está.
 
 **No hace falta ninguna transacción ni ningún `using` especial.** A diferencia de borrar un `RecurringExpense` (que toca la base de datos y necesita `SaveChangesAsync`), borrar una sesión de importación es una sola operación en memoria — `cache.Remove(...)` ya es atómica por sí misma, y no hay ningún otro recurso (fichero en disco, conexión abierta) que liberar aparte: los bytes de cada `ImportedFile.Content` viven solo dentro del propio objeto `ImportSession`, así que quitar la entrada de la caché ya los deja disponibles para el recolector de basura, sin ningún paso adicional.
+
+---
+
+### `Commit` — mini-fase H1 (apartado 9.8), sin fusión con gastos existentes todavía
+
+```csharp
+[HttpPost("{id}/commit")]
+public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitImportRequest request)
+{
+    var session = sessions.Get(id);
+    if (session is null) { return SessionExpired(); }
+
+    var createdExpenseIds = new List<int>();
+    await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+    foreach (var detection in request.Detections)
+    {
+        var expense = new RecurringExpense(name: detection.Name, kind: detection.Kind, ...);
+        dbContext.RecurringExpenses.Add(expense);
+        await dbContext.SaveChangesAsync(); // materializes expense.Id antes de que haga falta
+
+        foreach (var movement in detection.Movements)
+        {
+            var amount = Math.Abs(movement.Amount);
+            var dedupKey = ChargeDedupKey.Compute(movement.Date, amount, movement.Concept);
+            dbContext.ChargeRecords.Add(new ChargeRecord(expense, movement.Date, amount, ChargeSource.BankImport, bankConcept: movement.Concept, dedupKey: dedupKey));
+        }
+
+        createdExpenseIds.Add(expense.Id);
+    }
+
+    await dbContext.SaveChangesAsync();
+    await transaction.CommitAsync();
+    sessions.Remove(id);
+
+    return Ok(new CommitImportResponse(createdExpenseIds, UpdatedExpenseIds: []));
+}
+```
+
+**El cuerpo de la petición no lleva ningún `detectionId`.** Las detecciones nunca se guardan entre peticiones — `SessionDetection.Detect` (mini-fase G4) las recalcula enteras en cada `GET .../detections`, con un `Guid` nuevo cada vez — así que no habría nada contra lo que buscar un `detectionId` llegado aquí. En su lugar, `CommitDetectionRequest` lleva los datos completos que la interfaz ya tenía del `GET` anterior, con los cambios del usuario ya aplicados encima (nombre, tipo, importe, intervalo, meses activos — exactamente los campos que el apartado 9.8 dice que se pueden tocar).
+
+**`SaveChangesAsync` se llama dos veces por detección, no una**, y es a propósito: `ChargeRecord` fija `RecurringExpenseId` en el propio constructor, leyéndolo de `recurringExpense.Id` — que todavía es `0` si el gasto no se ha guardado antes. Guardar el `RecurringExpense` nada más añadirlo (antes de construir ningún `ChargeRecord` para él) garantiza que `expense.Id` ya es el id real generado por SQLite cuando hace falta, en vez de confiar en que el mecanismo de *fixup* de EF Core lo corrija más tarde por su cuenta.
+
+**La transacción (`BeginTransactionAsync`/`CommitAsync`) es la primera de todo el proyecto.** El apartado 9.8 lo pide explícitamente ("para cada detección aceptada, dentro de una transacción") porque confirmar una importación puede crear varios gastos con sus cobros a la vez — si algo fallara a mitad (una regla de validación del dominio en la tercera detección, por ejemplo), lo ya guardado de las dos primeras no debe quedarse a medias en la base de datos. `await using` deshace la transacción automáticamente si el método sale por una excepción sin haber llegado a `CommitAsync`.
+
+**`UpdatedExpenseIds` siempre vacío, por ahora.** El apartado 9.8 también permite que una detección coincida con un gasto que ya existe (por `catalogId`, o por el mismo nombre y tipo) y solo le añada cobros nuevos en vez de duplicarlo — esa lógica, y la de `priceChangeCandidates`, llega en la mini-fase H2. De momento, toda detección aceptada crea un gasto nuevo, siempre.
 
 **El `ColumnMapping` que arma este método no lleva `DecimalSeparator` puesto a mano.** Se construye con `DecimalSeparator: null` y es `FileAnalysis.Analyze` quien lo rellena a partir del contenido (ver [Import.es.md](./Import.es.md), mini-fase G3) — el controller no necesita saber nada sobre separadores decimales, solo sobre qué columna es cuál. `Confidence` sí se fija aquí mismo, siempre en `High`: una asignación que acaba de corregir el propio usuario está, por definición, confirmada — `NeedsConfirmation` (que no es más que `Confidence == Low`) sale en `false` como consecuencia directa, sin necesitar su propio campo.

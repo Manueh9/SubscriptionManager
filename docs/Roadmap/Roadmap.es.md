@@ -99,7 +99,10 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
   - [x] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: corrige a mano la asignación de columnas o la hoja y vuelve a analizar. `FileAnalysis.Analyze` deriva el separador decimal del contenido cuando el `mapping` manual no lo trae; la hoja se mantiene si no se corrige explícitamente, nunca se vuelve a elegir sola.
   - [x] G4 — `GET /api/imports/{id}/detections`: el apartado 9.6/9.7 entero sobre los movimientos de toda la sesión: `Import/SessionDetection.cs`. Al cablearlo de verdad aparecieron dos huecos reales de E4/E5, ya corregidos: `SeriesMerging.MergeByCatalog` perdía el `CatalogItem` de las series que no llegaban a fusionarse (ahora lo devuelve siempre, fusionadas o no); y el caso especial del cargo único anual exigía un `CatalogItem` concreto, cuando la mayoría de los seguros del catálogo real solo se reconocen por `kindHint` (ahora acepta también un `kindHint` anual).
   - [x] G5 — `DELETE /api/imports/{id}`: cancela y borra la sesión. El endpoint más corto del controller — `sessions.Remove(id)` sobre `IMemoryCache`, sin ninguna transacción ni recurso aparte que liberar. Con esto se cierra la mini-fase G entera.
-- [ ] **H — Confirmar (commit)** (9.8): `POST /api/imports/{id}/commit` (crea gastos y cobros, fusiona con gastos existentes por `catalogId`/nombre+tipo, `priceChangeCandidates`) y `DELETE /api/imports/{id}`.
+- [ ] **H — Confirmar (commit)** (9.8) — dividida en 3 sub-pasos:
+  - [x] H1 — `POST /api/imports/{id}/commit`: crea un `RecurringExpense` y sus `ChargeRecord` por cada detección aceptada, dentro de una transacción (la primera del proyecto), y borra la sesión al terminar. Todavía sin fusión con gastos existentes ni `priceChangeCandidates`. `Import/ChargeDedupKey.cs` calcula la clave de deduplicación de cada cobro.
+  - [ ] H2 — Fusión con un gasto existente por `catalogId` o por el mismo nombre y tipo: añade cobros nuevos en vez de duplicar el gasto (saltando los que ya existan por `DedupKey`), y detecta `priceChangeCandidates` para gastos `Fixed` con un importe distinto.
+  - [ ] H3 — Acepta los `catalogId` de los anuales sugeridos marcados: crea un gasto con los valores por defecto del catálogo para cada uno, como si fuera de alta manual.
 
 ## 📅 Fase 5 — Calendario ICS
 
@@ -129,4 +132,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase G completa)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase H1)</sub></p>

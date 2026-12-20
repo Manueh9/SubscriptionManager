@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections` and `DELETE /api/imports/{id}` (mini-phases G2 to G5) — only `POST .../commit` (mini-phase H) is still missing.
+> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phase H1, no merge with an existing expense yet).
 
 ---
 
@@ -496,6 +496,33 @@ Runs spec 9.6 (recurring-charge detection) and 9.7 (suggested annual items) over
 
 ---
 
+### `POST /api/imports/{id}/commit`
+
+Confirms the accepted detections: creates a new `RecurringExpense` for each one (with its `ChargeRecord`s), inside a transaction, and deletes the session when done. **Mini-phase H1: doesn't merge with an existing expense yet** (by `catalogId`, or by the same name and kind) — that, and `priceChangeCandidates`, arrive in mini-phase H2. It doesn't accept checked annual suggestions yet either (mini-phase H3).
+
+**Request body** — the detections the UI already had from `GET .../detections`, with the user's edits already applied (name, kind, amount, interval, active months). No `detectionId` at all: detections aren't kept between requests, so there's nothing to look one up against.
+```json
+{
+  "detections": [
+    {
+      "name": "Netflix", "kind": "Subscription", "accentColor": "#E12D37", "icon": "play",
+      "intervalCount": 1, "intervalUnit": "Month", "amountMode": "Fixed", "amount": 12.99,
+      "anchorDate": "2026-02-05", "activeMonths": null, "catalogId": "netflix",
+      "movements": [{ "date": "2026-02-05", "concept": "NETFLIX.COM", "amount": -12.99 }]
+    }
+  ]
+}
+```
+
+**`200 OK` Response**
+```json
+{ "createdExpenseIds": [42], "updatedExpenseIds": [] }
+```
+
+**`404 Not Found` Response** — the session doesn't exist or has expired (same message as the other import endpoints).
+
+---
+
 ### `DELETE /api/imports/{id}`
 
 Cancels and deletes the session — no file and no detection survives. No need to have reached `GET .../detections` first; it can be cancelled at any point.
@@ -511,12 +538,12 @@ Cancels and deletes the session — no file and no detection survives. No need t
 | Code | Meaning | When it's used |
 |---|---|---|
 | `200 OK` | Success, with a response body | Successful `GET`, `PUT` and `POST /status` (all return the updated expense, so the client doesn't need a separate `GET`); also `POST /api/expenses/preview` (never `201`, since it creates nothing). |
-| `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
+| `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. `POST /api/imports/{id}/commit` also creates expenses, but returns `200` (it can create several at once; there's no single `Location` that would make sense). |
 | `204 No Content` | Success, no body | A successful `DELETE` (of the expense, a charge, or an import session). |
 | `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, a `days` outside 1-365 on `GET /api/forecast`, or an undefined enum value. |
-| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or any `/api/imports` endpoint that needs a session (`POST .../files`, `PUT .../mapping`, `GET .../detections`, `DELETE`) with one that doesn't exist or has expired (or, for `PUT .../mapping`, a `fileId` that doesn't belong to the session). |
+| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or any `/api/imports` endpoint that needs a session (`POST .../files`, `PUT .../mapping`, `GET .../detections`, `POST .../commit`, `DELETE`) with one that doesn't exist or has expired (or, for `PUT .../mapping`, a `fileId` that doesn't belong to the session). |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G5 — importer complete except the commit)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase H1)</sub></p>

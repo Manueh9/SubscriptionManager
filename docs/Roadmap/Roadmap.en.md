@@ -99,7 +99,10 @@ In progress. Excel/CSV reading, header and column detection, normalization, recu
   - [x] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: manually correct the column mapping or the sheet and re-analyze. `FileAnalysis.Analyze` derives the decimal separator from content when a manual `mapping` doesn't supply one; the sheet stays as-is unless explicitly corrected, never picked again on its own.
   - [x] G4 — `GET /api/imports/{id}/detections`: the whole of spec 9.6/9.7 over the entire session's movements: `Import/SessionDetection.cs`. Wiring it for real surfaced two genuine gaps from E4/E5, now fixed: `SeriesMerging.MergeByCatalog` was losing the `CatalogItem` of series that never merged (it now always returns it, merged or not); and the single-annual-charge special case required a concrete `CatalogItem`, when most real-catalog insurance items only ever match through a `kindHint` (it now also accepts an annual `kindHint`).
   - [x] G5 — `DELETE /api/imports/{id}`: cancels and deletes the session. The controller's shortest endpoint — `sessions.Remove(id)` over `IMemoryCache`, no transaction and no other resource to release. This closes out mini-fase G entirely.
-- [ ] **H — Commit** (9.8): `POST /api/imports/{id}/commit` (creates expenses and charges, merges with existing expenses by `catalogId`/name+kind, `priceChangeCandidates`) and `DELETE /api/imports/{id}`.
+- [ ] **H — Commit** (9.8) — split into 3 sub-steps:
+  - [x] H1 — `POST /api/imports/{id}/commit`: creates a `RecurringExpense` and its `ChargeRecord`s for each accepted detection, inside a transaction (the project's first), and deletes the session when done. Still no merging with an existing expense, and no `priceChangeCandidates`. `Import/ChargeDedupKey.cs` computes each charge's deduplication key.
+  - [ ] H2 — Merging with an existing expense by `catalogId` or by the same name and kind: adds new charges instead of duplicating the expense (skipping ones that already exist by `DedupKey`), and flags `priceChangeCandidates` for `Fixed` expenses with a different amount.
+  - [ ] H3 — Accepts the checked annual suggestions' `catalogId`s: creates an expense with the catalog's own defaults for each one, as if it were a manual addition.
 
 ## 📅 Phase 5 — ICS Calendar
 
@@ -129,4 +132,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase G complete)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase H1)</sub></p>
