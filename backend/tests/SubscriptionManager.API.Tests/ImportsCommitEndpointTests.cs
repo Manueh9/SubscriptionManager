@@ -15,7 +15,7 @@ namespace SubscriptionManager.API.Tests;
 // since mini-fase H2, Commit looks up existing expenses by catalogId/name+kind across the
 // whole RecurringExpenses table, so a "Netflix" created by one test would otherwise leak into
 // the next test's merge-or-create decision.
-/// <summary>HTTP-level tests of <c>POST /api/imports/{id}/commit</c> (spec 9.8, mini-fases H1-H2 — no accepted annual suggestions yet).</summary>
+/// <summary>HTTP-level tests of <c>POST /api/imports/{id}/commit</c> (spec 9.8, mini-fases H1-H3).</summary>
 public class ImportsCommitEndpointTests : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
@@ -225,5 +225,41 @@ public class ImportsCommitEndpointTests : IDisposable
         // Spec 9.8: reported only — the commit endpoint never changes Amount itself.
         var expense = await _client.GetFromJsonAsync<RecurringExpenseDetailResponse>($"/api/expenses/{expenseId}", JsonOptions);
         Assert.Equal(12.99m, expense!.Amount);
+    }
+
+    [Fact]
+    public async Task Commit_CreatesAnIncompleteExpense_ForEachAcceptedAnnualCatalogId()
+    {
+        var (importId, _) = await UploadAndDetectOneNetflixSubscription();
+        var detectionsResponse = await _client.GetAsync($"/api/imports/{importId}/detections");
+        var detections = await detectionsResponse.Content.ReadFromJsonAsync<ImportDetectionsResponse>(JsonOptions);
+        Assert.Contains(detections!.AnnualSuggestions.Items, item => item.Id == "ibi");
+
+        var request = new CommitImportRequest([], ["ibi"]);
+        var response = await _client.PostAsJsonAsync($"/api/imports/{importId}/commit", request, JsonOptions);
+        var body = await response.Content.ReadFromJsonAsync<CommitImportResponse>(JsonOptions);
+
+        var expenseId = Assert.Single(body!.CreatedExpenseIds);
+
+        var expense = await _client.GetFromJsonAsync<RecurringExpenseDetailResponse>($"/api/expenses/{expenseId}", JsonOptions);
+        Assert.Equal("IBI", expense!.Name);
+        Assert.Equal(ExpenseKind.Tax, expense.Kind);
+        Assert.Equal("ibi", expense.CatalogId);
+        Assert.Null(expense.Amount);
+        Assert.Null(expense.AnchorDate);
+        Assert.True(expense.IsIncomplete);
+    }
+
+    [Fact]
+    public async Task Commit_IgnoresAnAcceptedAnnualCatalogId_ThatDoesNotExist()
+    {
+        var (importId, _) = await UploadAndDetectOneNetflixSubscription();
+
+        var request = new CommitImportRequest([], ["does-not-exist"]);
+        var response = await _client.PostAsJsonAsync($"/api/imports/{importId}/commit", request, JsonOptions);
+        var body = await response.Content.ReadFromJsonAsync<CommitImportResponse>(JsonOptions);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(body!.CreatedExpenseIds);
     }
 }

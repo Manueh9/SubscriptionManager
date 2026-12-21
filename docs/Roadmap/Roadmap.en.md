@@ -30,7 +30,7 @@
 | 1 | Data model & migration: `RecurringExpense`, `ChargeRecord`, new enums, end of `Category` | ✅ Done |
 | 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | ✅ Done |
 | 3 | Catalog of ~33 Spanish services | ✅ Done |
-| 4 | Bank statement importer (Excel/CSV) | 🔄 In progress |
+| 4 | Bank statement importer (Excel/CSV) | ✅ Done |
 | 5 | ICS calendar | 🔲 Not started |
 | 6 | Backup (own JSON format) and Wallos import | 🔲 Not started |
 | 7 | Demo mode | 🔲 Not started |
@@ -80,7 +80,7 @@
 
 ## 🏦 Phase 4 — Importer
 
-In progress. Excel/CSV reading, header and column detection, normalization, recurring-charge detection, import sessions (section 9, section 7.4's endpoints) — the biggest phase so far, split into 8 mini-phases, each building on the previous one:
+Done. Excel/CSV reading, header and column detection, normalization, recurring-charge detection, import sessions and commit (section 9, section 7.4's endpoints) — the biggest phase so far, split into 8 mini-phases, each building on the previous one:
 
 - [x] **A — Reading into a grid** (9.2): `.xlsx`/`.xls` (ExcelDataReader) and `.csv` (CsvHelper 33.1.0 — 34.x rewrote its API) into a cell grid (`Import/SpreadsheetReader.cs`), format detection by content (not extension), CSV encoding/separator, 10MB/50,000-row limits. `AssemblyInit.cs` registers `CodePagesEncodingProvider` (needed for Windows-1252) via a module initializer, not a line in `Program.cs` — so it also works in pure unit tests, which never run `Main`. See [Import.es.md](../CodeGuide/Import.es.md) (Spanish only).
 - [x] **B — Date and amount parsing** (9.5's core): `Import/DateParsing.cs` and `AmountParsing.cs`, pure functions (date formats, Excel serial numbers, per-column day/month ambiguity, amount formats, per-column decimal separator turned into a voting system) — an I/O-free calculation engine, like `Calculation/`. Amount parsing delegates to `decimal.TryParse` with a tailored `NumberStyles`/`NumberFormatInfo` instead of hand-rolled sign/parentheses/thousands logic.
@@ -99,10 +99,10 @@ In progress. Excel/CSV reading, header and column detection, normalization, recu
   - [x] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: manually correct the column mapping or the sheet and re-analyze. `FileAnalysis.Analyze` derives the decimal separator from content when a manual `mapping` doesn't supply one; the sheet stays as-is unless explicitly corrected, never picked again on its own.
   - [x] G4 — `GET /api/imports/{id}/detections`: the whole of spec 9.6/9.7 over the entire session's movements: `Import/SessionDetection.cs`. Wiring it for real surfaced two genuine gaps from E4/E5, now fixed: `SeriesMerging.MergeByCatalog` was losing the `CatalogItem` of series that never merged (it now always returns it, merged or not); and the single-annual-charge special case required a concrete `CatalogItem`, when most real-catalog insurance items only ever match through a `kindHint` (it now also accepts an annual `kindHint`).
   - [x] G5 — `DELETE /api/imports/{id}`: cancels and deletes the session. The controller's shortest endpoint — `sessions.Remove(id)` over `IMemoryCache`, no transaction and no other resource to release. This closes out mini-fase G entirely.
-- [ ] **H — Commit** (9.8) — split into 3 sub-steps:
+- [x] **H — Commit** (9.8) — split into 3 sub-steps, closing Phase 4 entirely:
   - [x] H1 — `POST /api/imports/{id}/commit`: creates a `RecurringExpense` and its `ChargeRecord`s for each accepted detection, inside a transaction (the project's first), and deletes the session when done. Still no merging with an existing expense, and no `priceChangeCandidates`. `Import/ChargeDedupKey.cs` computes each charge's deduplication key.
   - [x] H2 — Merging with an existing expense by `catalogId` or by the same name and kind (`FindExistingExpenseAsync`): adds only the new charges instead of duplicating the expense (`AddNewChargesAsync`, skipping ones that already exist by `DedupKey`), and reports `priceChangeCandidates` for `Fixed` expenses whose newly imported amount differs from the current one — without changing it; the normal `PUT` does that if the user agrees. `ImportsCommitEndpointTests` moved to a fresh `WebApiFactory` per test (no shared `IClassFixture`), since merging by catalogId/name+kind now depends on which expenses already exist in the database.
-  - [ ] H3 — Accepts the checked annual suggestions' `catalogId`s: creates an expense with the catalog's own defaults for each one, as if it were a manual addition.
+  - [x] H3 — Accepts the checked annual suggestions' `catalogId`s (`AcceptedAnnualCatalogIds`, a new body field): creates one incomplete expense per id with the catalog's own defaults (`NewExpenseFromCatalog`), with no `amount` and no `anchorDate`, exactly like a manual addition via `POST /api/expenses` — it doesn't even check whether an expense with that `catalogId` already exists, since a manual addition doesn't either (no unique index on `CatalogId`). An unknown `catalogId` is ignored without an error.
 
 ## 📅 Phase 5 — ICS Calendar
 
@@ -132,4 +132,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-21 (Phase 4, mini-phase H2)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-21 (Phase 4 complete, mini-phase H3)</sub></p>

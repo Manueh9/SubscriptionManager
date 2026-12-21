@@ -89,7 +89,8 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
     /// Spec 9.8: for every accepted detection, either creates a new <see cref="RecurringExpense"/>
     /// (mini-fase H1) or, if one already exists with the same <c>catalogId</c> or the same
     /// name and kind, only adds whichever movements aren't already on record (mini-fase H2) —
-    /// never both. No accepted annual suggestions yet (H3).
+    /// never both. Also creates one incomplete <see cref="RecurringExpense"/> per accepted
+    /// annual catalog suggestion, with no amount and no anchor date (mini-fase H3).
     /// </summary>
     [HttpPost("{id}/commit")]
     public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitImportRequest request)
@@ -149,8 +150,33 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
             }
         }
 
-        await dbContext.SaveChangesAsync();
+        // Spec 9.7: "se proponen sin importe y sin fecha: si el usuario los marca, se crean
+        // como gastos incompletos con los valores por defecto del catalogo" — exactly the
+        // Create endpoint's catalog-defaults path (RecurringExpensesController.NewExpenseFrom),
+        // just with no request to layer on top. No merge-with-existing check here, unlike the
+        // detections above: a manual "add from catalog" never dedupes by catalogId either (no
+        // unique constraint on it), so accepting the same annual suggestion twice behaves the
+        // same way adding it by hand twice would.
+        var newAnnualExpenses = new List<RecurringExpense>();
+        foreach (var catalogId in request.AcceptedAnnualCatalogIds ?? [])
+        {
+            if (catalogService.FindById(catalogId) is not { } catalogItem)
+            {
+                continue;
+            }
+
+            var expense = NewExpenseFromCatalog(catalogItem);
+            dbContext.RecurringExpenses.Add(expense);
+            newAnnualExpenses.Add(expense);
+        }
+
+        await dbContext.SaveChangesAsync(); // materializes every new annual expense's Id
         await transaction.CommitAsync();
+
+        foreach (var expense in newAnnualExpenses)
+        {
+            createdExpenseIds.Add(expense.Id);
+        }
 
         sessions.Remove(id);
 
@@ -171,6 +197,20 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
 
         return await dbContext.RecurringExpenses.FirstOrDefaultAsync(expense => expense.Name == detection.Name && expense.Kind == detection.Kind);
     }
+
+    /// <summary>Spec 9.7's "gasto incompleto con los valores por defecto del catalogo" — no <c>Amount</c>, no <c>AnchorDate</c>, exactly what <see cref="RecurringExpense.IsIncomplete"/> checks for.</summary>
+    private static RecurringExpense NewExpenseFromCatalog(CatalogItem catalogItem) => new(
+        name: catalogItem.Name,
+        kind: catalogItem.Kind,
+        intervalCount: catalogItem.IntervalCount,
+        intervalUnit: catalogItem.IntervalUnit,
+        activeMonths: catalogItem.ActiveMonths,
+        amountMode: catalogItem.AmountMode,
+        accentColor: catalogItem.AccentColor,
+        icon: catalogItem.Icon,
+        catalogId: catalogItem.Id,
+        noticeAmount: catalogItem.Notice?.Amount,
+        noticeUnit: catalogItem.Notice?.Unit);
 
     /// <summary>Adds one <see cref="ChargeRecord"/> per movement that isn't already on record for this expense — "los duplicados se saltan por DedupKey" (spec 9.8).</summary>
     private async Task AddNewChargesAsync(RecurringExpense expense, IReadOnlyList<MovementResponse> movements)

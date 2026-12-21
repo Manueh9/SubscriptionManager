@@ -30,7 +30,7 @@
 | 1 | Modelo y migración: `RecurringExpense`, `ChargeRecord`, enums nuevos, fin de `Category` | ✅ Hecho |
 | 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | ✅ Hecho |
 | 3 | Catálogo de ~33 servicios españoles | ✅ Hecho |
-| 4 | Importador de extractos bancarios (Excel/CSV) | 🔄 En progreso |
+| 4 | Importador de extractos bancarios (Excel/CSV) | ✅ Hecho |
 | 5 | Calendario ICS | 🔲 Sin empezar |
 | 6 | Copia de seguridad (JSON propio) e importación desde Wallos | 🔲 Sin empezar |
 | 7 | Modo demo | 🔲 Sin empezar |
@@ -80,7 +80,7 @@
 
 ## 🏦 Fase 4 — Importador
 
-En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalización, detección de cobros recurrentes, sesiones de importación (apartado 9, endpoints del 7.4) — la fase más grande hasta ahora, troceada en 8 mini-fases, cada una sobre la anterior:
+Completa. Lectura de Excel/CSV, detección de cabecera y columnas, normalización, detección de cobros recurrentes, sesiones de importación y confirmación (apartado 9, endpoints del 7.4) — la fase más grande hasta ahora, troceada en 8 mini-fases, cada una sobre la anterior:
 
 - [x] **A — Lectura a cuadrícula** (9.2): `.xlsx`/`.xls` (ExcelDataReader) y `.csv` (CsvHelper 33.1.0 — la 34.x reescribió su API) a una cuadrícula de celdas (`Import/SpreadsheetReader.cs`), detección de formato por contenido (no por extensión), codificación/separador del CSV, límites de 10 MB/50.000 filas. `AssemblyInit.cs` registra `CodePagesEncodingProvider` (necesario para Windows-1252) con un *module initializer*, no una línea en `Program.cs` — así funciona también en los tests puros, que nunca llegan a ejecutar `Main`. Ver [Import.es.md](../CodeGuide/Import.es.md).
 - [x] **B — Parseo de fechas e importes** (9.5, el núcleo): `Import/DateParsing.cs` y `AmountParsing.cs`, funciones puras (formatos de fecha, número de serie de Excel, ambigüedad día/mes por columna, formatos de importe, separador decimal por columna convertido en un sistema de votos) — motor de cálculo sin E/S, como `Calculation/`. El parseo de importes delega en `decimal.TryParse` con un `NumberStyles`/`NumberFormatInfo` a medida en vez de código propio para signo/paréntesis/miles.
@@ -99,10 +99,10 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
   - [x] G3 — `PUT /api/imports/{id}/files/{fileId}/mapping`: corrige a mano la asignación de columnas o la hoja y vuelve a analizar. `FileAnalysis.Analyze` deriva el separador decimal del contenido cuando el `mapping` manual no lo trae; la hoja se mantiene si no se corrige explícitamente, nunca se vuelve a elegir sola.
   - [x] G4 — `GET /api/imports/{id}/detections`: el apartado 9.6/9.7 entero sobre los movimientos de toda la sesión: `Import/SessionDetection.cs`. Al cablearlo de verdad aparecieron dos huecos reales de E4/E5, ya corregidos: `SeriesMerging.MergeByCatalog` perdía el `CatalogItem` de las series que no llegaban a fusionarse (ahora lo devuelve siempre, fusionadas o no); y el caso especial del cargo único anual exigía un `CatalogItem` concreto, cuando la mayoría de los seguros del catálogo real solo se reconocen por `kindHint` (ahora acepta también un `kindHint` anual).
   - [x] G5 — `DELETE /api/imports/{id}`: cancela y borra la sesión. El endpoint más corto del controller — `sessions.Remove(id)` sobre `IMemoryCache`, sin ninguna transacción ni recurso aparte que liberar. Con esto se cierra la mini-fase G entera.
-- [ ] **H — Confirmar (commit)** (9.8) — dividida en 3 sub-pasos:
+- [x] **H — Confirmar (commit)** (9.8) — dividida en 3 sub-pasos, con ella se cierra la Fase 4 entera:
   - [x] H1 — `POST /api/imports/{id}/commit`: crea un `RecurringExpense` y sus `ChargeRecord` por cada detección aceptada, dentro de una transacción (la primera del proyecto), y borra la sesión al terminar. Todavía sin fusión con gastos existentes ni `priceChangeCandidates`. `Import/ChargeDedupKey.cs` calcula la clave de deduplicación de cada cobro.
   - [x] H2 — Fusión con un gasto existente por `catalogId` o por el mismo nombre y tipo (`FindExistingExpenseAsync`): añade solo los cobros nuevos en vez de duplicar el gasto (`AddNewChargesAsync`, saltando los que ya existan por `DedupKey`), y reporta `priceChangeCandidates` para gastos `Fixed` con un importe recién importado distinto del actual — sin cambiarlo; eso lo hace el `PUT` normal si el usuario acepta. `ImportsCommitEndpointTests` pasó a un `WebApiFactory` nuevo por test (no `IClassFixture` compartido), porque la fusión por catalogId/nombre+tipo ya depende de qué gastos existan previamente en la base de datos.
-  - [ ] H3 — Acepta los `catalogId` de los anuales sugeridos marcados: crea un gasto con los valores por defecto del catálogo para cada uno, como si fuera de alta manual.
+  - [x] H3 — Acepta los `catalogId` de los anuales sugeridos marcados (`AcceptedAnnualCatalogIds`, nuevo campo del cuerpo): crea un gasto incompleto por cada uno con los valores por defecto del catálogo (`NewExpenseFromCatalog`), sin `amount` ni `anchorDate`, exactamente como un alta manual desde `POST /api/expenses` — ni siquiera comprueba si ya existe un gasto con ese `catalogId`, porque tampoco lo hace un alta manual (no hay índice único sobre `CatalogId`). Un `catalogId` desconocido se ignora sin error.
 
 ## 📅 Fase 5 — Calendario ICS
 
@@ -132,4 +132,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-21 (Fase 4, mini-fase H2)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-21 (Fase 4 completa, mini-fase H3)</sub></p>

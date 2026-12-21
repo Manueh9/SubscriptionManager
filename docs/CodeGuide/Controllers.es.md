@@ -426,7 +426,7 @@ El endpoint más corto de todos, tal cual se esperaba al dejarlo para el final e
 
 ---
 
-### `Commit` — mini-fases H1-H2 (apartado 9.8), con fusión con gastos existentes y `priceChangeCandidates`
+### `Commit` — mini-fases H1-H3 (apartado 9.8), con fusión con gastos existentes, `priceChangeCandidates` y anuales sugeridos aceptados
 
 ```csharp
 [HttpPost("{id}/commit")]
@@ -467,8 +467,21 @@ public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitIm
         }
     }
 
-    await dbContext.SaveChangesAsync();
+    var newAnnualExpenses = new List<RecurringExpense>();
+    foreach (var catalogId in request.AcceptedAnnualCatalogIds ?? [])
+    {
+        if (catalogService.FindById(catalogId) is not { } catalogItem) { continue; }
+
+        var expense = NewExpenseFromCatalog(catalogItem);
+        dbContext.RecurringExpenses.Add(expense);
+        newAnnualExpenses.Add(expense);
+    }
+
+    await dbContext.SaveChangesAsync(); // materializes every new annual expense's Id
     await transaction.CommitAsync();
+
+    foreach (var expense in newAnnualExpenses) { createdExpenseIds.Add(expense.Id); }
+
     sessions.Remove(id);
 
     return Ok(new CommitImportResponse(createdExpenseIds.ToList(), updatedExpenseIds.ToList(), priceChangeCandidates));
@@ -489,6 +502,10 @@ public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitIm
 
 **`HashSet<int>` para los ids, no `List<int>`**, por si dos detecciones del mismo cuerpo resolvieran al mismo gasto existente — un caso improbable, pero que de ocurrir no debe devolver el mismo id duplicado dos veces en `UpdatedExpenseIds`.
 
-**Todavía sin aceptar sugerencias anuales del catálogo** (`AnnualSuggestions`, apartado 9.6) — eso es la mini-fase H3, la última antes de cerrar la Fase 4 entera.
+**Los anuales aceptados (mini-fase H3) reutilizan el mismo camino que un alta manual desde el catálogo.** `NewExpenseFromCatalog` es, literalmente, `RecurringExpensesController.NewExpenseFrom` sin ninguna petición que sobreescriba nada — ni `Amount` ni `AnchorDate` se fijan, así que el gasto nace incompleto (`RecurringExpense.IsIncomplete`), tal cual pide el apartado 9.7 ("se proponen sin importe y sin fecha... se crean como gastos incompletos con los valores por defecto del catálogo"). Un `catalogId` que ya no existe en el catálogo (`catalogService.FindById` devuelve `null`) se salta sin más — no hay nombre ni tipo con los que construir nada sensato, y la interfaz solo debería enviar ids que vio en la propia respuesta de `GET .../detections`.
+
+**Sin comprobación de "ya existe", a diferencia de las detecciones.** El bloque de arriba fusiona por `catalogId`/nombre+tipo porque viene acompañado de cobros reales que hay que colocar en algún gasto; los anuales aceptados no traen ningún cobro — no hay nada que fusionar. Por eso se comporta exactamente como un alta manual desde el catálogo (`POST /api/expenses` con `catalogId`), que tampoco comprueba duplicados: no hay ningún índice único sobre `CatalogId` en la base de datos, así que aceptar la misma sugerencia anual dos veces crea dos gastos, igual que darlos de alta a mano dos veces.
+
+**`SaveChangesAsync` se llama una sola vez para todos los anuales, al final**, no uno por uno dentro del bucle — a diferencia de una detección nueva, aquí no hace falta `ChargeRecord` ninguno que necesite leer `expense.Id` antes de tiempo, así que basta con guardar la lista de gastos recién añadidos (`newAnnualExpenses`) y leer sus ids reales justo después de la única llamada a `SaveChangesAsync` de cierre.
 
 **El `ColumnMapping` que arma este método no lleva `DecimalSeparator` puesto a mano.** Se construye con `DecimalSeparator: null` y es `FileAnalysis.Analyze` quien lo rellena a partir del contenido (ver [Import.es.md](./Import.es.md), mini-fase G3) — el controller no necesita saber nada sobre separadores decimales, solo sobre qué columna es cuál. `Confidence` sí se fija aquí mismo, siempre en `High`: una asignación que acaba de corregir el propio usuario está, por definición, confirmada — `NeedsConfirmation` (que no es más que `Confidence == Low`) sale en `false` como consecuencia directa, sin necesitar su propio campo.

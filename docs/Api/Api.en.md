@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 and Phase 3 complete, Phase 4 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H2: creates or merges with an existing expense, and reports `priceChangeCandidates`; H3 — accepting annual suggestions — is still missing).
+> **Status (Phases 2, 3 and 4 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete.
 
 ---
 
@@ -389,7 +389,7 @@ Searches by name and alias, ignoring case and accents. Max 10 results. No `q` re
 
 ## 📥 Imports
 
-The bank statement importer (spec 9). Sessions live only in memory (`IMemoryCache`, 30-minute sliding expiration, spec 9.9) — never in the database, and the file itself is never written to disk. `POST .../commit` (mini-phase H) now actually creates or merges the expenses and closes the session; only accepting checked annual suggestions (mini-phase H3) is still missing.
+The bank statement importer (spec 9). Sessions live only in memory (`IMemoryCache`, 30-minute sliding expiration, spec 9.9) — never in the database, and the file itself is never written to disk. `POST .../commit` (mini-phase H, complete) creates or merges the detections' expenses, accepts checked annual suggestions, and closes the session — Phase 4 is now entirely complete.
 
 ### `POST /api/imports`
 
@@ -498,9 +498,9 @@ Runs spec 9.6 (recurring-charge detection) and 9.7 (suggested annual items) over
 
 ### `POST /api/imports/{id}/commit`
 
-Confirms the accepted detections, inside a transaction: for each one, if a `RecurringExpense` already exists with the same `catalogId` or the same name and kind, adds only the `ChargeRecord`s it doesn't already have (duplicates are skipped by `DedupKey`); otherwise creates a new expense with its charges. If the existing expense is `Fixed` and its current `Amount` doesn't match the newly imported amount, it's reported in `priceChangeCandidates` **without changing it** — the UI decides whether to ask the user, and if they agree, issues the normal `PUT /api/expenses/{id}`. Deletes the session when done. Doesn't accept checked annual suggestions yet (mini-phase H3).
+Confirms the accepted detections and the checked annual suggestions, inside a transaction. For each detection: if a `RecurringExpense` already exists with the same `catalogId` or the same name and kind, adds only the `ChargeRecord`s it doesn't already have (duplicates are skipped by `DedupKey`); otherwise creates a new expense with its charges. If the existing expense is `Fixed` and its current `Amount` doesn't match the newly imported amount, it's reported in `priceChangeCandidates` **without changing it** — the UI decides whether to ask the user, and if they agree, issues the normal `PUT /api/expenses/{id}`. For each accepted annual `catalogId` (mini-phase H3): creates an **incomplete** expense (no `amount`, no `anchorDate`) with the catalog's own defaults, exactly like a manual addition via `POST /api/expenses` — a `catalogId` that no longer exists in the catalog is ignored. Deletes the session when done.
 
-**Request body** — the detections the UI already had from `GET .../detections`, with the user's edits already applied (name, kind, amount, interval, active months). No `detectionId` at all: detections aren't kept between requests, so there's nothing to look one up against.
+**Request body** — the detections the UI already had from `GET .../detections`, with the user's edits already applied (name, kind, amount, interval, active months), plus whichever `catalogId`s from `annualSuggestions.items` the user checked. No `detectionId` at all: detections aren't kept between requests, so there's nothing to look one up against.
 ```json
 {
   "detections": [
@@ -510,13 +510,14 @@ Confirms the accepted detections, inside a transaction: for each one, if a `Recu
       "anchorDate": "2026-02-05", "activeMonths": null, "catalogId": "netflix",
       "movements": [{ "date": "2026-02-05", "concept": "NETFLIX.COM", "amount": -12.99 }]
     }
-  ]
+  ],
+  "acceptedAnnualCatalogIds": ["ibi"]
 }
 ```
 
-**`200 OK` Response** — one brand-new expense (`createdExpenseIds`), and, separately, a later statement that merges into the existing Netflix and detects a price increase:
+**`200 OK` Response** — one brand-new detection expense plus one incomplete annual expense (`createdExpenseIds`), and, separately, a later statement that merges into the existing Netflix and detects a price increase:
 ```json
-{ "createdExpenseIds": [42], "updatedExpenseIds": [], "priceChangeCandidates": [] }
+{ "createdExpenseIds": [42, 43], "updatedExpenseIds": [], "priceChangeCandidates": [] }
 ```
 ```json
 { "createdExpenseIds": [], "updatedExpenseIds": [42], "priceChangeCandidates": [{ "expenseId": 42, "currentAmount": 12.99, "newAmount": 13.99 }] }
@@ -549,4 +550,4 @@ Cancels and deletes the session — no file and no detection survives. No need t
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-21 (Phase 4, mini-phase H2)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-21 (Phase 4 complete, mini-phase H3)</sub></p>

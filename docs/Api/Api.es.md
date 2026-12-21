@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 y Fase 3 completas, Fase 4 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H2: crea o fusiona con un gasto existente, y reporta `priceChangeCandidates`; falta H3, aceptar sugerencias anuales).
+> **Estado (Fases 2, 3 y 4 completas)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera.
 
 ---
 
@@ -389,7 +389,7 @@ Busca por nombre y alias, sin distinguir mayúsculas ni tildes. Máximo 10 resul
 
 ## 📥 Imports
 
-El importador de extractos bancarios (apartado 9). Las sesiones viven solo en memoria (`IMemoryCache`, caducidad deslizante de 30 minutos, apartado 9.9) — nunca en la base de datos, y el fichero en sí nunca se escribe en disco. `POST .../commit` (mini-fase H) crea o fusiona de verdad los gastos y cierra la sesión; solo falta aceptar los anuales sugeridos marcados (mini-fase H3).
+El importador de extractos bancarios (apartado 9). Las sesiones viven solo en memoria (`IMemoryCache`, caducidad deslizante de 30 minutos, apartado 9.9) — nunca en la base de datos, y el fichero en sí nunca se escribe en disco. `POST .../commit` (mini-fase H, completa) crea o fusiona los gastos de las detecciones, acepta los anuales sugeridos marcados, y cierra la sesión — con esto se cierra la Fase 4 entera.
 
 ### `POST /api/imports`
 
@@ -498,9 +498,9 @@ Ejecuta el apartado 9.6 (detección de cobros recurrentes) y el 9.7 (anuales sug
 
 ### `POST /api/imports/{id}/commit`
 
-Confirma las detecciones aceptadas, dentro de una transacción: por cada una, si ya existe un `RecurringExpense` con el mismo `catalogId` o el mismo nombre y tipo, le añade solo los `ChargeRecord` que todavía no tuviera (los duplicados se saltan por `DedupKey`); si no existe, crea un gasto nuevo con sus cobros. Si el gasto existente es `Fixed` y su `Amount` actual no coincide con el importe recién importado, lo reporta en `priceChangeCandidates` **sin cambiarlo** — la interfaz decide si pregunta al usuario y, si acepta, hace el `PUT /api/expenses/{id}` normal. Borra la sesión al terminar. Todavía no acepta los anuales sugeridos marcados (mini-fase H3).
+Confirma las detecciones aceptadas y los anuales sugeridos marcados, dentro de una transacción. Por cada detección: si ya existe un `RecurringExpense` con el mismo `catalogId` o el mismo nombre y tipo, le añade solo los `ChargeRecord` que todavía no tuviera (los duplicados se saltan por `DedupKey`); si no existe, crea un gasto nuevo con sus cobros. Si el gasto existente es `Fixed` y su `Amount` actual no coincide con el importe recién importado, lo reporta en `priceChangeCandidates` **sin cambiarlo** — la interfaz decide si pregunta al usuario y, si acepta, hace el `PUT /api/expenses/{id}` normal. Por cada `catalogId` anual aceptado (mini-fase H3): crea un gasto **incompleto** (sin `amount` ni `anchorDate`) con los valores por defecto del catálogo, igual que un alta manual desde `POST /api/expenses` — un `catalogId` que ya no exista en el catálogo se ignora. Borra la sesión al terminar.
 
-**Cuerpo de la petición** — las detecciones que la interfaz ya tenía de `GET .../detections`, con los cambios del usuario ya aplicados (nombre, tipo, importe, intervalo, meses activos). Sin ningún `detectionId`: las detecciones no se guardan entre peticiones, así que no hay nada contra lo que buscar uno.
+**Cuerpo de la petición** — las detecciones que la interfaz ya tenía de `GET .../detections`, con los cambios del usuario ya aplicados (nombre, tipo, importe, intervalo, meses activos), más los `catalogId` de `annualSuggestions.items` que el usuario haya marcado. Sin ningún `detectionId`: las detecciones no se guardan entre peticiones, así que no hay nada contra lo que buscar uno.
 ```json
 {
   "detections": [
@@ -510,13 +510,14 @@ Confirma las detecciones aceptadas, dentro de una transacción: por cada una, si
       "anchorDate": "2026-02-05", "activeMonths": null, "catalogId": "netflix",
       "movements": [{ "date": "2026-02-05", "concept": "NETFLIX.COM", "amount": -12.99 }]
     }
-  ]
+  ],
+  "acceptedAnnualCatalogIds": ["ibi"]
 }
 ```
 
-**Respuesta `200 OK`** — un gasto nuevo (`createdExpenseIds`), y, aparte, un extracto posterior que fusiona con el Netflix ya existente y detecta una subida de precio:
+**Respuesta `200 OK`** — un gasto nuevo de detección y un gasto incompleto anual (`createdExpenseIds`), y, aparte, un extracto posterior que fusiona con el Netflix ya existente y detecta una subida de precio:
 ```json
-{ "createdExpenseIds": [42], "updatedExpenseIds": [], "priceChangeCandidates": [] }
+{ "createdExpenseIds": [42, 43], "updatedExpenseIds": [], "priceChangeCandidates": [] }
 ```
 ```json
 { "createdExpenseIds": [], "updatedExpenseIds": [42], "priceChangeCandidates": [{ "expenseId": 42, "currentAmount": 12.99, "newAmount": 13.99 }] }
@@ -549,4 +550,4 @@ Cancela y borra la sesión — ningún fichero ni ninguna detección sobrevive. 
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-21 (Fase 4, mini-fase H2)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-21 (Fase 4 completa, mini-fase H3)</sub></p>
