@@ -101,7 +101,7 @@ En progreso. Lectura de Excel/CSV, detección de cabecera y columnas, normalizac
   - [x] G5 — `DELETE /api/imports/{id}`: cancela y borra la sesión. El endpoint más corto del controller — `sessions.Remove(id)` sobre `IMemoryCache`, sin ninguna transacción ni recurso aparte que liberar. Con esto se cierra la mini-fase G entera.
 - [ ] **H — Confirmar (commit)** (9.8) — dividida en 3 sub-pasos:
   - [x] H1 — `POST /api/imports/{id}/commit`: crea un `RecurringExpense` y sus `ChargeRecord` por cada detección aceptada, dentro de una transacción (la primera del proyecto), y borra la sesión al terminar. Todavía sin fusión con gastos existentes ni `priceChangeCandidates`. `Import/ChargeDedupKey.cs` calcula la clave de deduplicación de cada cobro.
-  - [ ] H2 — Fusión con un gasto existente por `catalogId` o por el mismo nombre y tipo: añade cobros nuevos en vez de duplicar el gasto (saltando los que ya existan por `DedupKey`), y detecta `priceChangeCandidates` para gastos `Fixed` con un importe distinto.
+  - [x] H2 — Fusión con un gasto existente por `catalogId` o por el mismo nombre y tipo (`FindExistingExpenseAsync`): añade solo los cobros nuevos en vez de duplicar el gasto (`AddNewChargesAsync`, saltando los que ya existan por `DedupKey`), y reporta `priceChangeCandidates` para gastos `Fixed` con un importe recién importado distinto del actual — sin cambiarlo; eso lo hace el `PUT` normal si el usuario acepta. `ImportsCommitEndpointTests` pasó a un `WebApiFactory` nuevo por test (no `IClassFixture` compartido), porque la fusión por catalogId/nombre+tipo ya depende de qué gastos existan previamente en la base de datos.
   - [ ] H3 — Acepta los `catalogId` de los anuales sugeridos marcados: crea un gasto con los valores por defecto del catálogo para cada uno, como si fuera de alta manual.
 
 ## 📅 Fase 5 — Calendario ICS
@@ -132,4 +132,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-20 (Fase 4, mini-fase H1)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-21 (Fase 4, mini-fase H2)</sub></p>

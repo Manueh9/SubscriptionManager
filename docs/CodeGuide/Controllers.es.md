@@ -426,7 +426,7 @@ El endpoint más corto de todos, tal cual se esperaba al dejarlo para el final e
 
 ---
 
-### `Commit` — mini-fase H1 (apartado 9.8), sin fusión con gastos existentes todavía
+### `Commit` — mini-fases H1-H2 (apartado 9.8), con fusión con gastos existentes y `priceChangeCandidates`
 
 ```csharp
 [HttpPost("{id}/commit")]
@@ -435,39 +435,60 @@ public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitIm
     var session = sessions.Get(id);
     if (session is null) { return SessionExpired(); }
 
-    var createdExpenseIds = new List<int>();
+    var createdExpenseIds = new HashSet<int>();
+    var updatedExpenseIds = new HashSet<int>();
+    var priceChangeCandidates = new List<PriceChangeCandidateResponse>();
+
     await using var transaction = await dbContext.Database.BeginTransactionAsync();
 
     foreach (var detection in request.Detections)
     {
-        var expense = new RecurringExpense(name: detection.Name, kind: detection.Kind, ...);
-        dbContext.RecurringExpenses.Add(expense);
-        await dbContext.SaveChangesAsync(); // materializes expense.Id antes de que haga falta
+        var existingExpense = await FindExistingExpenseAsync(detection);
 
-        foreach (var movement in detection.Movements)
+        if (existingExpense is null)
         {
-            var amount = Math.Abs(movement.Amount);
-            var dedupKey = ChargeDedupKey.Compute(movement.Date, amount, movement.Concept);
-            dbContext.ChargeRecords.Add(new ChargeRecord(expense, movement.Date, amount, ChargeSource.BankImport, bankConcept: movement.Concept, dedupKey: dedupKey));
-        }
+            var expense = new RecurringExpense(name: detection.Name, kind: detection.Kind, ...);
+            dbContext.RecurringExpenses.Add(expense);
+            await dbContext.SaveChangesAsync(); // materializes expense.Id antes de que haga falta
 
-        createdExpenseIds.Add(expense.Id);
+            await AddNewChargesAsync(expense, detection.Movements);
+            createdExpenseIds.Add(expense.Id);
+        }
+        else
+        {
+            await AddNewChargesAsync(existingExpense, detection.Movements);
+
+            if (existingExpense.AmountMode == AmountMode.Fixed && existingExpense.Amount is { } currentAmount && currentAmount != detection.Amount)
+            {
+                priceChangeCandidates.Add(new PriceChangeCandidateResponse(existingExpense.Id, currentAmount, detection.Amount));
+            }
+
+            updatedExpenseIds.Add(existingExpense.Id);
+        }
     }
 
     await dbContext.SaveChangesAsync();
     await transaction.CommitAsync();
     sessions.Remove(id);
 
-    return Ok(new CommitImportResponse(createdExpenseIds, UpdatedExpenseIds: []));
+    return Ok(new CommitImportResponse(createdExpenseIds.ToList(), updatedExpenseIds.ToList(), priceChangeCandidates));
 }
 ```
 
 **El cuerpo de la petición no lleva ningún `detectionId`.** Las detecciones nunca se guardan entre peticiones — `SessionDetection.Detect` (mini-fase G4) las recalcula enteras en cada `GET .../detections`, con un `Guid` nuevo cada vez — así que no habría nada contra lo que buscar un `detectionId` llegado aquí. En su lugar, `CommitDetectionRequest` lleva los datos completos que la interfaz ya tenía del `GET` anterior, con los cambios del usuario ya aplicados encima (nombre, tipo, importe, intervalo, meses activos — exactamente los campos que el apartado 9.8 dice que se pueden tocar).
 
-**`SaveChangesAsync` se llama dos veces por detección, no una**, y es a propósito: `ChargeRecord` fija `RecurringExpenseId` en el propio constructor, leyéndolo de `recurringExpense.Id` — que todavía es `0` si el gasto no se ha guardado antes. Guardar el `RecurringExpense` nada más añadirlo (antes de construir ningún `ChargeRecord` para él) garantiza que `expense.Id` ya es el id real generado por SQLite cuando hace falta, en vez de confiar en que el mecanismo de *fixup* de EF Core lo corrija más tarde por su cuenta.
+**`FindExistingExpenseAsync` decide crear o fusionar, por detección.** El apartado 9.8 dice literalmente "si ya existe un gasto con el mismo `catalogId`, o con el mismo nombre y tipo, no crea otro": primero busca por `catalogId` (cuando la detección trae uno — viene del catálogo, apartado 9.7), y solo si eso no encuentra nada, cae a buscar por nombre y tipo exactos. `catalogId` gana porque es una identidad explícita; una coincidencia de nombre+tipo es una pista más débil (dos "Netflix" de tipo `Subscription` casi seguro son el mismo servicio, pero no hay ninguna clave que lo garantice).
 
-**La transacción (`BeginTransactionAsync`/`CommitAsync`) es la primera de todo el proyecto.** El apartado 9.8 lo pide explícitamente ("para cada detección aceptada, dentro de una transacción") porque confirmar una importación puede crear varios gastos con sus cobros a la vez — si algo fallara a mitad (una regla de validación del dominio en la tercera detección, por ejemplo), lo ya guardado de las dos primeras no debe quedarse a medias en la base de datos. `await using` deshace la transacción automáticamente si el método sale por una excepción sin haber llegado a `CommitAsync`.
+**`AddNewChargesAsync` es quien aplica "los duplicados se saltan por `DedupKey`".** Por cada movimiento de la detección, calcula su `DedupKey` (ver [Import.es.md](./Import.es.md)) y comprueba si ya existe un `ChargeRecord` con esa clave para ese gasto — si existe, lo salta; si no, lo crea. Esto es lo que hace seguro reimportar un extracto con movimientos solapados (el mes que ya se importó la vez anterior, por ejemplo): los cobros repetidos no se duplican, pase lo que pase con la fecha o el orden de las filas del fichero.
 
-**`UpdatedExpenseIds` siempre vacío, por ahora.** El apartado 9.8 también permite que una detección coincida con un gasto que ya existe (por `catalogId`, o por el mismo nombre y tipo) y solo le añada cobros nuevos en vez de duplicarlo — esa lógica, y la de `priceChangeCandidates`, llega en la mini-fase H2. De momento, toda detección aceptada crea un gasto nuevo, siempre.
+**`priceChangeCandidates` solo informa — nunca cambia `Amount` él mismo.** Cuando el gasto existente es `Fixed` y su `Amount` actual no coincide con `detection.Amount`, se añade un candidato al array de respuesta, pero el `RecurringExpense` no se toca. `detection.Amount` ya *es* "el último importe importado" cuando el modo es `Fixed` — lo fija `DetectionAssembly.DetermineDisplayAmount` (apartado 9.6, paso 5) — así que no hace falta recorrer `detection.Movements` por separado para encontrar el cobro más reciente. La interfaz es quien decide: si el usuario acepta el cambio de precio, hace el `PUT /api/expenses/{id}` normal, que es quien de verdad llama a `RecurringExpense.ChangeAmount` y genera el registro en `PriceHistory` (ver la sección `Update` más abajo).
+
+**`SaveChangesAsync` se llama dos veces por detección nueva, no una**, y es a propósito: `ChargeRecord` fija `RecurringExpenseId` en el propio constructor, leyéndolo de `recurringExpense.Id` — que todavía es `0` si el gasto no se ha guardado antes. Guardar el `RecurringExpense` nada más añadirlo (antes de construir ningún `ChargeRecord` para él) garantiza que `expense.Id` ya es el id real generado por SQLite cuando hace falta, en vez de confiar en que el mecanismo de *fixup* de EF Core lo corrija más tarde por su cuenta. Cuando la detección fusiona con un gasto existente, este paso no hace falta — `existingExpense.Id` ya es un valor real, leído de la base de datos.
+
+**La transacción (`BeginTransactionAsync`/`CommitAsync`) es la primera de todo el proyecto.** El apartado 9.8 lo pide explícitamente ("para cada detección aceptada, dentro de una transacción") porque confirmar una importación puede crear o actualizar varios gastos con sus cobros a la vez — si algo fallara a mitad (una regla de validación del dominio en la tercera detección, por ejemplo), lo ya guardado de las dos primeras no debe quedarse a medias en la base de datos. `await using` deshace la transacción automáticamente si el método sale por una excepción sin haber llegado a `CommitAsync`.
+
+**`HashSet<int>` para los ids, no `List<int>`**, por si dos detecciones del mismo cuerpo resolvieran al mismo gasto existente — un caso improbable, pero que de ocurrir no debe devolver el mismo id duplicado dos veces en `UpdatedExpenseIds`.
+
+**Todavía sin aceptar sugerencias anuales del catálogo** (`AnnualSuggestions`, apartado 9.6) — eso es la mini-fase H3, la última antes de cerrar la Fase 4 entera.
 
 **El `ColumnMapping` que arma este método no lleva `DecimalSeparator` puesto a mano.** Se construye con `DecimalSeparator: null` y es `FileAnalysis.Analyze` quien lo rellena a partir del contenido (ver [Import.es.md](./Import.es.md), mini-fase G3) — el controller no necesita saber nada sobre separadores decimales, solo sobre qué columna es cuál. `Confidence` sí se fija aquí mismo, siempre en `High`: una asignación que acaba de corregir el propio usuario está, por definición, confirmada — `NeedsConfirmation` (que no es más que `Confidence == Low`) sale en `false` como consecuencia directa, sin necesitar su propio campo.

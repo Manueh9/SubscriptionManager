@@ -101,7 +101,7 @@ In progress. Excel/CSV reading, header and column detection, normalization, recu
   - [x] G5 — `DELETE /api/imports/{id}`: cancels and deletes the session. The controller's shortest endpoint — `sessions.Remove(id)` over `IMemoryCache`, no transaction and no other resource to release. This closes out mini-fase G entirely.
 - [ ] **H — Commit** (9.8) — split into 3 sub-steps:
   - [x] H1 — `POST /api/imports/{id}/commit`: creates a `RecurringExpense` and its `ChargeRecord`s for each accepted detection, inside a transaction (the project's first), and deletes the session when done. Still no merging with an existing expense, and no `priceChangeCandidates`. `Import/ChargeDedupKey.cs` computes each charge's deduplication key.
-  - [ ] H2 — Merging with an existing expense by `catalogId` or by the same name and kind: adds new charges instead of duplicating the expense (skipping ones that already exist by `DedupKey`), and flags `priceChangeCandidates` for `Fixed` expenses with a different amount.
+  - [x] H2 — Merging with an existing expense by `catalogId` or by the same name and kind (`FindExistingExpenseAsync`): adds only the new charges instead of duplicating the expense (`AddNewChargesAsync`, skipping ones that already exist by `DedupKey`), and reports `priceChangeCandidates` for `Fixed` expenses whose newly imported amount differs from the current one — without changing it; the normal `PUT` does that if the user agrees. `ImportsCommitEndpointTests` moved to a fresh `WebApiFactory` per test (no shared `IClassFixture`), since merging by catalogId/name+kind now depends on which expenses already exist in the database.
   - [ ] H3 — Accepts the checked annual suggestions' `catalogId`s: creates an expense with the catalog's own defaults for each one, as if it were a manual addition.
 
 ## 📅 Phase 5 — ICS Calendar
@@ -132,4 +132,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-20 (Phase 4, mini-phase H1)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-21 (Phase 4, mini-phase H2)</sub></p>

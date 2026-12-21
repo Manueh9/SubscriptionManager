@@ -11,14 +11,21 @@ using SubscriptionManager.API.Domain.Enum;
 
 namespace SubscriptionManager.API.Tests;
 
-/// <summary>HTTP-level tests of <c>POST /api/imports/{id}/commit</c> (spec 9.8, mini-fase H1 — no merge-with-existing-expense or accepted annual suggestions yet).</summary>
-public class ImportsCommitEndpointTests : IClassFixture<WebApiFactory>
+// A fresh WebApiFactory (and database) per test, not a shared IClassFixture<WebApiFactory> —
+// since mini-fase H2, Commit looks up existing expenses by catalogId/name+kind across the
+// whole RecurringExpenses table, so a "Netflix" created by one test would otherwise leak into
+// the next test's merge-or-create decision.
+/// <summary>HTTP-level tests of <c>POST /api/imports/{id}/commit</c> (spec 9.8, mini-fases H1-H2 — no accepted annual suggestions yet).</summary>
+public class ImportsCommitEndpointTests : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
+    private readonly WebApiFactory _factory = new();
     private readonly HttpClient _client;
 
-    public ImportsCommitEndpointTests(WebApiFactory factory) => _client = factory.CreateClient();
+    public ImportsCommitEndpointTests() => _client = _factory.CreateClient();
+
+    public void Dispose() => _factory.Dispose();
 
     private static MultipartFormDataContent BuildUpload(string csvContent, string fileName = "movimientos.csv")
     {
@@ -134,5 +141,89 @@ public class ImportsCommitEndpointTests : IClassFixture<WebApiFactory>
 
         Assert.Equal(2, body!.CreatedExpenseIds.Count);
         Assert.Equal(body.CreatedExpenseIds.Distinct().Count(), body.CreatedExpenseIds.Count);
+    }
+
+    [Fact]
+    public async Task Commit_MergesIntoTheExistingExpense_WhenACatalogIdMatches()
+    {
+        var (firstImportId, firstDetection) = await UploadAndDetectOneNetflixSubscription();
+        var firstResponse = await _client.PostAsJsonAsync($"/api/imports/{firstImportId}/commit", new CommitImportRequest([ToCommitRequest(firstDetection)]), JsonOptions);
+        var firstBody = await firstResponse.Content.ReadFromJsonAsync<CommitImportResponse>(JsonOptions);
+        var expenseId = Assert.Single(firstBody!.CreatedExpenseIds);
+
+        // A later statement with two brand-new Netflix charges, re-imported in a second session.
+        const string csv =
+            "Fecha;Concepto;Importe\n" +
+            "05/02/2026;NETFLIX.COM;-12,99\n" +
+            "05/03/2026;NETFLIX.COM;-12,99\n";
+        var upload = await _client.PostAsync("/api/imports", BuildUpload(csv));
+        var session = await upload.Content.ReadFromJsonAsync<ImportSessionResponse>(JsonOptions);
+        var detectionsResponse = await _client.GetAsync($"/api/imports/{session!.ImportId}/detections");
+        var detections = await detectionsResponse.Content.ReadFromJsonAsync<ImportDetectionsResponse>(JsonOptions);
+        var detection = Assert.Single(detections!.Detections);
+
+        var response = await _client.PostAsJsonAsync($"/api/imports/{session.ImportId}/commit", new CommitImportRequest([ToCommitRequest(detection)]), JsonOptions);
+        var body = await response.Content.ReadFromJsonAsync<CommitImportResponse>(JsonOptions);
+
+        Assert.Empty(body!.CreatedExpenseIds);
+        var updatedId = Assert.Single(body.UpdatedExpenseIds);
+        Assert.Equal(expenseId, updatedId);
+
+        var expense = await _client.GetFromJsonAsync<RecurringExpenseDetailResponse>($"/api/expenses/{expenseId}", JsonOptions);
+        Assert.Equal(6, expense!.Charges.Count);
+    }
+
+    [Fact]
+    public async Task Commit_SkipsChargesAlreadyOnRecord_WhenReimportingOverlappingMovements()
+    {
+        var (firstImportId, firstDetection) = await UploadAndDetectOneNetflixSubscription();
+        var firstResponse = await _client.PostAsJsonAsync($"/api/imports/{firstImportId}/commit", new CommitImportRequest([ToCommitRequest(firstDetection)]), JsonOptions);
+        var firstBody = await firstResponse.Content.ReadFromJsonAsync<CommitImportResponse>(JsonOptions);
+        var expenseId = Assert.Single(firstBody!.CreatedExpenseIds);
+
+        // Same four movements re-imported in a second session: none of them are new.
+        var (secondImportId, secondDetection) = await UploadAndDetectOneNetflixSubscription();
+        var response = await _client.PostAsJsonAsync($"/api/imports/{secondImportId}/commit", new CommitImportRequest([ToCommitRequest(secondDetection)]), JsonOptions);
+        var body = await response.Content.ReadFromJsonAsync<CommitImportResponse>(JsonOptions);
+
+        Assert.Empty(body!.CreatedExpenseIds);
+        Assert.Equal(expenseId, Assert.Single(body.UpdatedExpenseIds));
+
+        var expense = await _client.GetFromJsonAsync<RecurringExpenseDetailResponse>($"/api/expenses/{expenseId}", JsonOptions);
+        Assert.Equal(4, expense!.Charges.Count);
+    }
+
+    [Fact]
+    public async Task Commit_ReportsAPriceChangeCandidate_WhenAFixedExpensesLatestImportedAmountDiffers()
+    {
+        var (firstImportId, firstDetection) = await UploadAndDetectOneNetflixSubscription();
+        var firstResponse = await _client.PostAsJsonAsync($"/api/imports/{firstImportId}/commit", new CommitImportRequest([ToCommitRequest(firstDetection)]), JsonOptions);
+        var firstBody = await firstResponse.Content.ReadFromJsonAsync<CommitImportResponse>(JsonOptions);
+        var expenseId = Assert.Single(firstBody!.CreatedExpenseIds);
+
+        // Netflix raises its price: the same subscription, now at a higher amount.
+        const string csv =
+            "Fecha;Concepto;Importe\n" +
+            "05/02/2026;NETFLIX.COM;-13,99\n" +
+            "05/03/2026;NETFLIX.COM;-13,99\n" +
+            "05/04/2026;NETFLIX.COM;-13,99\n" +
+            "05/05/2026;NETFLIX.COM;-13,99\n";
+        var upload = await _client.PostAsync("/api/imports", BuildUpload(csv));
+        var session = await upload.Content.ReadFromJsonAsync<ImportSessionResponse>(JsonOptions);
+        var detectionsResponse = await _client.GetAsync($"/api/imports/{session!.ImportId}/detections");
+        var detections = await detectionsResponse.Content.ReadFromJsonAsync<ImportDetectionsResponse>(JsonOptions);
+        var detection = Assert.Single(detections!.Detections);
+
+        var response = await _client.PostAsJsonAsync($"/api/imports/{session.ImportId}/commit", new CommitImportRequest([ToCommitRequest(detection)]), JsonOptions);
+        var body = await response.Content.ReadFromJsonAsync<CommitImportResponse>(JsonOptions);
+
+        var candidate = Assert.Single(body!.PriceChangeCandidates);
+        Assert.Equal(expenseId, candidate.ExpenseId);
+        Assert.Equal(12.99m, candidate.CurrentAmount);
+        Assert.Equal(13.99m, candidate.NewAmount);
+
+        // Spec 9.8: reported only — the commit endpoint never changes Amount itself.
+        var expense = await _client.GetFromJsonAsync<RecurringExpenseDetailResponse>($"/api/expenses/{expenseId}", JsonOptions);
+        Assert.Equal(12.99m, expense!.Amount);
     }
 }

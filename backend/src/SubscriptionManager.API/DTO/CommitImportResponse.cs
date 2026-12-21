@@ -3,5 +3,8 @@
 
 namespace SubscriptionManager.API.DTO;
 
-/// <summary>Spec 9.8: "devuelve los ids creados y actualizados." <see cref="UpdatedExpenseIds"/> stays empty until mini-fase H2 adds the merge-with-an-existing-expense path.</summary>
-public sealed record CommitImportResponse(IReadOnlyList<int> CreatedExpenseIds, IReadOnlyList<int> UpdatedExpenseIds);
+/// <summary>Spec 9.8: "devuelve los ids creados y actualizados", plus any <see cref="PriceChangeCandidates"/> the user should be asked about.</summary>
+public sealed record CommitImportResponse(
+    IReadOnlyList<int> CreatedExpenseIds,
+    IReadOnlyList<int> UpdatedExpenseIds,
+    IReadOnlyList<PriceChangeCandidateResponse> PriceChangeCandidates);

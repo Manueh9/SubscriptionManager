@@ -86,10 +86,10 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
     }
 
     /// <summary>
-    /// Spec 9.8, mini-fase H1: creates a new <see cref="RecurringExpense"/> for every accepted
-    /// detection, with a <see cref="ChargeRecord"/> per movement. No merge-with-an-existing-
-    /// expense yet (H2) and no accepted annual suggestions yet (H3) — every detection becomes
-    /// a brand new expense, and the session is deleted once everything is saved.
+    /// Spec 9.8: for every accepted detection, either creates a new <see cref="RecurringExpense"/>
+    /// (mini-fase H1) or, if one already exists with the same <c>catalogId</c> or the same
+    /// name and kind, only adds whichever movements aren't already on record (mini-fase H2) —
+    /// never both. No accepted annual suggestions yet (H3).
     /// </summary>
     [HttpPost("{id}/commit")]
     public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitImportRequest request)
@@ -100,37 +100,53 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
             return SessionExpired();
         }
 
-        var createdExpenseIds = new List<int>();
+        var createdExpenseIds = new HashSet<int>();
+        var updatedExpenseIds = new HashSet<int>();
+        var priceChangeCandidates = new List<PriceChangeCandidateResponse>();
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync();
 
         foreach (var detection in request.Detections)
         {
-            var expense = new RecurringExpense(
-                name: detection.Name,
-                kind: detection.Kind,
-                intervalCount: detection.IntervalCount,
-                intervalUnit: detection.IntervalUnit,
-                anchorDate: detection.AnchorDate,
-                activeMonths: detection.ActiveMonths,
-                amountMode: detection.AmountMode,
-                amount: detection.Amount,
-                accentColor: detection.AccentColor,
-                icon: detection.Icon,
-                catalogId: detection.CatalogId);
+            var existingExpense = await FindExistingExpenseAsync(detection);
 
-            dbContext.RecurringExpenses.Add(expense);
-            await dbContext.SaveChangesAsync(); // materializes expense.Id before any ChargeRecord needs it
-
-            foreach (var movement in detection.Movements)
+            if (existingExpense is null)
             {
-                var amount = Math.Abs(movement.Amount);
-                var dedupKey = ChargeDedupKey.Compute(movement.Date, amount, movement.Concept);
+                var expense = new RecurringExpense(
+                    name: detection.Name,
+                    kind: detection.Kind,
+                    intervalCount: detection.IntervalCount,
+                    intervalUnit: detection.IntervalUnit,
+                    anchorDate: detection.AnchorDate,
+                    activeMonths: detection.ActiveMonths,
+                    amountMode: detection.AmountMode,
+                    amount: detection.Amount,
+                    accentColor: detection.AccentColor,
+                    icon: detection.Icon,
+                    catalogId: detection.CatalogId);
 
-                dbContext.ChargeRecords.Add(new ChargeRecord(expense, movement.Date, amount, ChargeSource.BankImport, bankConcept: movement.Concept, dedupKey: dedupKey));
+                dbContext.RecurringExpenses.Add(expense);
+                await dbContext.SaveChangesAsync(); // materializes expense.Id before any ChargeRecord needs it
+
+                await AddNewChargesAsync(expense, detection.Movements);
+                createdExpenseIds.Add(expense.Id);
             }
+            else
+            {
+                await AddNewChargesAsync(existingExpense, detection.Movements);
 
-            createdExpenseIds.Add(expense.Id);
+                // "Si es Fixed y el ultimo cobro importado tiene un importe distinto de
+                // Amount" — detection.Amount already *is* that last charge's amount when the
+                // detection itself is Fixed (DetectionAssembly's own "el ultimo importe si es
+                // fijo" rule, spec 9.6 step 5), so there's no separate "latest movement" to
+                // dig out of detection.Movements here.
+                if (existingExpense.AmountMode == AmountMode.Fixed && existingExpense.Amount is { } currentAmount && currentAmount != detection.Amount)
+                {
+                    priceChangeCandidates.Add(new PriceChangeCandidateResponse(existingExpense.Id, currentAmount, detection.Amount));
+                }
+
+                updatedExpenseIds.Add(existingExpense.Id);
+            }
         }
 
         await dbContext.SaveChangesAsync();
@@ -138,7 +154,40 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
 
         sessions.Remove(id);
 
-        return Ok(new CommitImportResponse(createdExpenseIds, UpdatedExpenseIds: []));
+        return Ok(new CommitImportResponse(createdExpenseIds.ToList(), updatedExpenseIds.ToList(), priceChangeCandidates));
+    }
+
+    /// <summary>Spec 9.8: "si ya existe un gasto con el mismo catalogId, o con el mismo nombre y tipo, no crea otro." <c>catalogId</c> wins when it's present and matches something — a coincidental name+kind match is weaker evidence than an explicit catalog identity.</summary>
+    private async Task<RecurringExpense?> FindExistingExpenseAsync(CommitDetectionRequest detection)
+    {
+        if (detection.CatalogId is not null)
+        {
+            var byCatalogId = await dbContext.RecurringExpenses.FirstOrDefaultAsync(expense => expense.CatalogId == detection.CatalogId);
+            if (byCatalogId is not null)
+            {
+                return byCatalogId;
+            }
+        }
+
+        return await dbContext.RecurringExpenses.FirstOrDefaultAsync(expense => expense.Name == detection.Name && expense.Kind == detection.Kind);
+    }
+
+    /// <summary>Adds one <see cref="ChargeRecord"/> per movement that isn't already on record for this expense — "los duplicados se saltan por DedupKey" (spec 9.8).</summary>
+    private async Task AddNewChargesAsync(RecurringExpense expense, IReadOnlyList<MovementResponse> movements)
+    {
+        foreach (var movement in movements)
+        {
+            var amount = Math.Abs(movement.Amount);
+            var dedupKey = ChargeDedupKey.Compute(movement.Date, amount, movement.Concept);
+
+            var alreadyExists = await dbContext.ChargeRecords.AnyAsync(charge => charge.RecurringExpenseId == expense.Id && charge.DedupKey == dedupKey);
+            if (alreadyExists)
+            {
+                continue;
+            }
+
+            dbContext.ChargeRecords.Add(new ChargeRecord(expense, movement.Date, amount, ChargeSource.BankImport, bankConcept: movement.Concept, dedupKey: dedupKey));
+        }
     }
 
     /// <summary>Spec 7.4: "cancela y borra la sesion".</summary>
