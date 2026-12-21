@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fase 2 y Fase 3 completas)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`.
+> **Estado (Fases 2, 3 y 4 completas)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera.
 
 ---
 
@@ -16,7 +16,8 @@
 4. [Summary](#-summary)
 5. [Forecast](#-forecast)
 6. [Catalog](#-catalog)
-7. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+7. [Imports](#-imports)
+8. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -386,17 +387,167 @@ Busca por nombre y alias, sin distinguir mayúsculas ni tildes. Máximo 10 resul
 
 ---
 
+## 📥 Imports
+
+El importador de extractos bancarios (apartado 9). Las sesiones viven solo en memoria (`IMemoryCache`, caducidad deslizante de 30 minutos, apartado 9.9) — nunca en la base de datos, y el fichero en sí nunca se escribe en disco. `POST .../commit` (mini-fase H, completa) crea o fusiona los gastos de las detecciones, acepta los anuales sugeridos marcados, y cierra la sesión — con esto se cierra la Fase 4 entera.
+
+### `POST /api/imports`
+
+`multipart/form-data`, campo `file`. Crea una sesión nueva con ese fichero ya analizado.
+
+**Respuesta `200 OK`**
+```json
+{
+  "importId": "8f0c2a1e9b3d4c7f8a6e5d4c3b2a1908",
+  "files": [
+    {
+      "fileId": "a1b2c3d4e5f647a8b9c0d1e2f3a4b5c6",
+      "fileName": "movimientos.csv",
+      "sheetName": "",
+      "sheets": [""],
+      "rowCount": 3,
+      "dateFrom": "2026-02-01",
+      "dateTo": "2026-02-05",
+      "mapping": { "dateColumn": 0, "conceptColumn": 1, "amountColumn": 2, "debitColumn": null, "creditColumn": null, "signColumn": null },
+      "columns": ["Fecha", "Concepto", "Importe"],
+      "mappingConfidence": "High",
+      "needsConfirmation": false,
+      "usedSavedProfile": false,
+      "sampleRows": [{ "date": "2026-02-01", "concept": "SUPERMERCADO", "amount": -45.20 }],
+      "skippedRows": 0
+    }
+  ]
+}
+```
+Un CSV siempre tiene `sheetName: ""` y `sheets: [""]` — un CSV no tiene hojas de verdad (apartado 9.2); un `.xlsx`/`.xls` lleva aquí los nombres reales.
+
+**Respuesta `400 Bad Request`** — fichero de más de 10 MB o con más de 50.000 filas (apartado 9.2), con mensaje en español.
+
+---
+
+### `POST /api/imports/{id}/files`
+
+`multipart/form-data`, campo `file`. Añade otro fichero a la misma sesión (otro banco u otro periodo). Misma forma de respuesta que arriba, con el fichero nuevo sumado a `files`.
+
+**Respuesta `404 Not Found`** — la sesión no existe o ha caducado:
+```json
+{ "title": "No encontrado.", "status": 404, "detail": "La importación ha caducado. Vuelve a subir el fichero." }
+```
+
+---
+
+### `PUT /api/imports/{id}/files/{fileId}/mapping`
+
+Corrige la asignación de columnas, la hoja, o las dos a la vez. Vuelve a analizar ese fichero y devuelve solo su resultado (no la sesión entera).
+
+**Cuerpo de la petición** — los dos campos son opcionales, pero hace falta al menos uno para que corrija algo:
+```json
+{
+  "sheetName": "Movimientos",
+  "mapping": { "dateColumn": 0, "conceptColumn": 2, "amountColumn": 3, "debitColumn": null, "creditColumn": null, "signColumn": null }
+}
+```
+Si se omite `mapping`, se vuelve a detectar por contenido (o por perfil guardado) en la hoja indicada. Si se omite `sheetName`, se mantiene la hoja que ya tenía ese fichero — nunca vuelve a elegirla automáticamente por su cuenta. Una asignación corregida a mano siempre queda con `mappingConfidence: "High"` y `needsConfirmation: false`: el propio usuario la acaba de confirmar.
+
+**Respuesta `200 OK`** — el fichero, misma forma que uno de `files` en `POST /api/imports`.
+
+**Respuesta `404 Not Found`** — la sesión no existe o ha caducado (mismo mensaje que arriba), o la sesión existe pero `fileId` no pertenece a ella (sin mensaje especial, igual que `DELETE /api/expenses/{id}/charges/{chargeId}` con un `chargeId` que no existe).
+
+---
+
+### `GET /api/imports/{id}/detections`
+
+Ejecuta el apartado 9.6 (detección de cobros recurrentes) y el 9.7 (anuales sugeridos) sobre los movimientos de **todos** los ficheros de la sesión juntos, cada vez que se llama — no hay ningún estado de detección guardado entre peticiones.
+
+**Respuesta `200 OK`**
+```json
+{
+  "detections": [
+    {
+      "detectionId": "f1e2d3c4b5a647f8a9b0c1d2e3f4a5b6",
+      "name": "Netflix",
+      "kind": "Subscription",
+      "accentColor": "#E12D37",
+      "icon": "play",
+      "intervalCount": 1,
+      "intervalUnit": "Month",
+      "amountMode": "Fixed",
+      "amount": 12.99,
+      "anchorDate": "2026-02-05",
+      "activeMonthsSuggestion": null,
+      "confidence": "High",
+      "bankConcept": "NETFLIX.COM",
+      "movements": [{ "date": "2026-02-05", "concept": "NETFLIX.COM", "amount": -12.99 }],
+      "catalogId": "netflix"
+    }
+  ],
+  "discarded": [
+    { "detectionId": "...", "name": "Bar La Esquina", "confidence": "NotLikelyFixed", "catalogId": null, "...": "..." }
+  ],
+  "annualSuggestions": {
+    "coveredMonths": 6,
+    "items": [{ "id": "ibi", "name": "IBI", "...": "..." }]
+  }
+}
+```
+`detections` son los cobros con confianza `High` o `Medium` — los que de verdad se proponen como gastos fijos. `discarded` es el cajón "probablemente no son gastos fijos" del apartado 9.6 (confianza `NotLikelyFixed`), como mucho 10, ordenados por número de cargos. `annualSuggestions.items` reutiliza la forma de `GET /api/catalog` tal cual — son elementos completos del catálogo, no detecciones.
+
+**Respuesta `404 Not Found`** — la sesión no existe o ha caducado (mismo mensaje que los otros endpoints de importación).
+
+---
+
+### `POST /api/imports/{id}/commit`
+
+Confirma las detecciones aceptadas y los anuales sugeridos marcados, dentro de una transacción. Por cada detección: si ya existe un `RecurringExpense` con el mismo `catalogId` o el mismo nombre y tipo, le añade solo los `ChargeRecord` que todavía no tuviera (los duplicados se saltan por `DedupKey`); si no existe, crea un gasto nuevo con sus cobros. Si el gasto existente es `Fixed` y su `Amount` actual no coincide con el importe recién importado, lo reporta en `priceChangeCandidates` **sin cambiarlo** — la interfaz decide si pregunta al usuario y, si acepta, hace el `PUT /api/expenses/{id}` normal. Por cada `catalogId` anual aceptado (mini-fase H3): crea un gasto **incompleto** (sin `amount` ni `anchorDate`) con los valores por defecto del catálogo, igual que un alta manual desde `POST /api/expenses` — un `catalogId` que ya no exista en el catálogo se ignora. Borra la sesión al terminar.
+
+**Cuerpo de la petición** — las detecciones que la interfaz ya tenía de `GET .../detections`, con los cambios del usuario ya aplicados (nombre, tipo, importe, intervalo, meses activos), más los `catalogId` de `annualSuggestions.items` que el usuario haya marcado. Sin ningún `detectionId`: las detecciones no se guardan entre peticiones, así que no hay nada contra lo que buscar uno.
+```json
+{
+  "detections": [
+    {
+      "name": "Netflix", "kind": "Subscription", "accentColor": "#E12D37", "icon": "play",
+      "intervalCount": 1, "intervalUnit": "Month", "amountMode": "Fixed", "amount": 12.99,
+      "anchorDate": "2026-02-05", "activeMonths": null, "catalogId": "netflix",
+      "movements": [{ "date": "2026-02-05", "concept": "NETFLIX.COM", "amount": -12.99 }]
+    }
+  ],
+  "acceptedAnnualCatalogIds": ["ibi"]
+}
+```
+
+**Respuesta `200 OK`** — un gasto nuevo de detección y un gasto incompleto anual (`createdExpenseIds`), y, aparte, un extracto posterior que fusiona con el Netflix ya existente y detecta una subida de precio:
+```json
+{ "createdExpenseIds": [42, 43], "updatedExpenseIds": [], "priceChangeCandidates": [] }
+```
+```json
+{ "createdExpenseIds": [], "updatedExpenseIds": [42], "priceChangeCandidates": [{ "expenseId": 42, "currentAmount": 12.99, "newAmount": 13.99 }] }
+```
+
+**Respuesta `404 Not Found`** — la sesión no existe o ha caducado (mismo mensaje que los otros endpoints de importación).
+
+---
+
+### `DELETE /api/imports/{id}`
+
+Cancela y borra la sesión — ningún fichero ni ninguna detección sobrevive. No hace falta haber llegado a `GET .../detections` antes; se puede cancelar en cualquier momento.
+
+**Respuesta `204 No Content`** — sin cuerpo.
+
+**Respuesta `404 Not Found`** — la sesión no existe o ya ha caducado (mismo mensaje que los demás endpoints de importación).
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
 |---|---|---|
 | `200 OK` | Éxito, con cuerpo de respuesta | `GET`, `PUT` y `POST /status` exitosos (todos devuelven el gasto actualizado, para que el cliente no necesite un `GET` aparte); también `POST /api/expenses/preview` (nunca `201`, porque no crea nada). |
-| `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. |
-| `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto o de un cobro). |
+| `201 Created` | Recurso creado | `POST /api/expenses` y `POST /api/expenses/{id}/charges`. Incluye una cabecera `Location`. `POST /api/imports/{id}/commit` también crea gastos, pero devuelve `200` (puede crear varios a la vez; no hay una sola `Location` que tenga sentido). |
+| `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto, de un cobro, o de una sesión de importación). |
 | `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, un `days` fuera de 1-365 en `GET /api/forecast`, o un valor de enum no definido. |
-| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; o `GET /api/catalog/{id}` con un `id` de catálogo que no existe. |
+| `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; `GET /api/catalog/{id}` con un `id` de catálogo que no existe; o cualquier endpoint de `/api/imports` que necesite una sesión (`POST .../files`, `PUT .../mapping`, `GET .../detections`, `POST .../commit`, `DELETE`) con una que no existe o ha caducado (o, en `PUT .../mapping`, un `fileId` que no pertenece a la sesión). |
 | `500 Internal Server Error` | Excepción realmente sin manejar | No se espera en uso normal. |
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-17 (Fase 3 completa, mini-fase C)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-21 (Fase 4 completa, mini-fase H3)</sub></p>

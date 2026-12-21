@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Cinco controllers. Desde la mini-fase E (Fase 2), cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7). Desde la mini-fase G, `SummaryController` expone el resumen del panel principal (apartado 5.7), y el redondeo de importes a 2 decimales (antes repetido dentro de `RecurringExpensesController`) se extrajo a `ApiRounding.cs`, compartido por los controllers que devuelven importes calculados. Desde la mini-fase H, `ForecastController` expone la previsión, la nómina y la hucha (apartados 5.8, 5.9) — con eso se cerró la Fase 2 entera. Desde la Fase 3 mini-fase B, `CatalogController` expone el catálogo de servicios (apartado 7.3).
+Seis controllers. Desde la mini-fase E (Fase 2), cada respuesta de `RecurringExpensesController` incluye los campos calculados del apartado 7.1 de la especificación (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), calculados en el momento contra "hoy" por el motor de `Calculation/` (ver [Calculation.es.md](./Calculation.es.md)) — nunca guardados en la base de datos. Desde la mini-fase F, `SettingsController` gestiona la fila única de `AppSettings` (apartado 4.7). Desde la mini-fase G, `SummaryController` expone el resumen del panel principal (apartado 5.7), y el redondeo de importes a 2 decimales (antes repetido dentro de `RecurringExpensesController`) se extrajo a `ApiRounding.cs`, compartido por los controllers que devuelven importes calculados. Desde la mini-fase H, `ForecastController` expone la previsión, la nómina y la hucha (apartados 5.8, 5.9) — con eso se cerró la Fase 2 entera. Desde la Fase 3 mini-fase B, `CatalogController` expone el catálogo de servicios (apartado 7.3). Desde la Fase 4 mini-fase G2, `ImportsController` sube ficheros a una sesión de importación y devuelve su análisis (apartado 7.4) — la lógica de verdad (lectura, detección, normalización) vive entera en `Import/`/`Imports/` (ver [Import.es.md](./Import.es.md) e [Imports.es.md](./Imports.es.md)); este controller solo orquesta.
 
 ---
 
@@ -310,3 +310,202 @@ public class CatalogController(CatalogService catalogService) : ControllerBase
 El primer controller sin `DbContext` — el catálogo no vive en la base de datos, así que solo necesita `CatalogService` (ver [Catalog.es.md](./Catalog.es.md)), inyectado como cualquier otro servicio. Devuelve `CatalogItem`/`IEnumerable<CatalogItem>` directamente, sin ningún DTO propio: a diferencia de `RecurringExpenseResponse` y compañía, `CatalogItem` no tiene ningún importe que redondear ni ninguna propiedad de navegación de EF Core que esconder — ya es, de por sí, exactamente la forma que debe tener la respuesta JSON.
 
 Toda la lógica de verdad (buscar, filtrar por nombre/alias, el límite de 10, encontrar por id) vive en `CatalogService.Search`/`FindById`, no aquí — el controller solo traduce la petición HTTP a esa llamada y el resultado a un código de estado (`NotFound()` si `GetById` no encuentra nada). Mismo reparto de responsabilidades que ya usan los demás controllers con sus propios motores de cálculo.
+
+---
+
+## `ImportsController.cs` (Fase 4, mini-fases G2 a G5, y H1 en curso)
+
+```csharp
+[ApiController]
+[Route("api/imports")]
+public class ImportsController(ImportSessionStore sessions, SubscriptionManagerDbContext dbContext, CatalogService catalogService) : ControllerBase
+{
+    [HttpPost]
+    public async Task<ActionResult<ImportSessionResponse>> Create(IFormFile file) { ... }
+
+    [HttpPost("{id}/files")]
+    public async Task<ActionResult<ImportSessionResponse>> AddFile(string id, IFormFile file) { ... }
+
+    [HttpPut("{id}/files/{fileId}/mapping")]
+    public async Task<ActionResult<ImportedFileResponse>> UpdateMapping(string id, string fileId, UpdateImportMappingRequest request) { ... }
+
+    [HttpGet("{id}/detections")]
+    public ActionResult<ImportDetectionsResponse> GetDetections(string id) { ... }
+
+    [HttpPost("{id}/commit")]
+    public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitImportRequest request) { ... }
+
+    [HttpDelete("{id}")]
+    public ActionResult Delete(string id) { ... }
+}
+```
+
+El controller más fino de los seis: no tiene ninguna regla de negocio propia, solo sube el fichero a la sesión correcta (nueva, en `Create`; existente, en `AddFile`) y traduce el `FileAnalysisResult` ya calculado a la forma JSON del apartado 7.4. Toda la lógica de verdad —leer el fichero, encontrar la cabecera y las columnas, normalizar a movimientos— vive en `Import/FileAnalysis.cs` (ver [Import.es.md](./Import.es.md)); toda la gestión de la sesión en sí, en `Imports/` (ver [Imports.es.md](./Imports.es.md)).
+
+**`IFormFile file` como parámetro, sin ningún atributo `[FromForm]` explícito.** ASP.NET Core reconoce `IFormFile`/`IFormFileCollection` como un caso especial y los vincula automáticamente a un campo `multipart/form-data` con el mismo nombre que el parámetro (`file`, tal cual pide el apartado 7.4: "sube un fichero (multipart, campo `file`)") — ni `[ApiController]` lo redirige a `[FromBody]` (la inferencia automática de origen de los parámetros deja los ficheros en paz) ni hace falta decorarlo a mano.
+
+**No hay ninguna comprobación de tamaño aquí.** El límite de 10 MB del apartado 9.2 ya está cubierto dos veces, más abajo en la pila: Kestrel corta cualquier petición de más de 10 MB antes de que llegue a ningún controller (`ConfigureKestrel` en `Program.cs`), y `SpreadsheetReader.Read` (dentro de `FileAnalysis.Analyze`) ya lanza un `ArgumentException` con mensaje en español si, por lo que sea, llegara un contenido más grande — que el `ArgumentExceptionHandler` ya traduce a `400` igual que en cualquier otro controller. Añadir una tercera comprobación aquí sería repetir una regla que ya se cumple sin este controller tener que saber nada de ella.
+
+**El 404 de sesión caducada es casi literal:**
+```csharp
+private ObjectResult SessionExpired() =>
+    Problem(statusCode: StatusCodes.Status404NotFound, detail: "La importación ha caducado. Vuelve a subir el fichero.");
+```
+`Problem(...)` (el método heredado de `ControllerBase`), no `NotFound(new ProblemDetails {...})` a mano — `Problem` pasa por `ProblemDetailsFactory`, que es la pieza que de verdad aplica `SpanishProblemDetails.Customize` (el `Title` en español, entre otras cosas); construir el `ProblemDetails` a mano y devolverlo con `NotFound(...)` no pasa por esa fábrica y se quedaría sin la personalización. Desde la mini-fase G3, `UpdateMapping` reutiliza el mismo `SessionExpired()`; desde la G4, `GetDetections` también; desde la G5, `Delete` también; desde la H1, `Commit` también — los seis endpoints de este controller comparten, literalmente, la misma comprobación y el mismo mensaje.
+
+---
+
+### `GetDetections` — mini-fase G4
+
+```csharp
+[HttpGet("{id}/detections")]
+public ActionResult<ImportDetectionsResponse> GetDetections(string id)
+{
+    var session = sessions.Get(id);
+    if (session is null) { return SessionExpired(); }
+
+    var allMovements = session.Files.SelectMany(file => file.Analysis.Movements).ToList();
+    var result = SessionDetection.Detect(allMovements, catalogService.Document);
+
+    return Ok(ToDetectionsResponse(result));
+}
+```
+
+El endpoint más corto de los cinco (sin contar `Delete`), y no por casualidad: junta los `Movement` ya calculados de **todos** los ficheros de la sesión (cada `ImportedFile.Analysis.Movements` ya salió de `FileAnalysis.Analyze` en su momento, mini-fase G1/G2/G3 — nada se vuelve a parsear aquí) y se los pasa enteros a `SessionDetection.Detect` (ver [Import.es.md](./Import.es.md)), que es quien de verdad ejecuta el apartado 9.6/9.7. `CatalogService`, ya inyectado en el constructor del controller desde esta mini-fase, aporta el único dato externo que le faltaba a `SessionDetection`: el catálogo cargado (`catalogService.Document`), el mismo objeto en memoria que usa `CatalogController` — sin ninguna consulta nueva ni ninguna copia.
+
+**`ImportDetectionsResponse` lleva `detections`, `discarded` y `annualSuggestions`, tal cual el apartado 7.4** ("cobros detectados, descartados y anuales sugeridos"). `AnnualSuggestionsResponse` reutiliza `CatalogItem` directamente en su lista de `items` — mismo principio que ya usa `CatalogController` (ver más arriba): `CatalogItem` ya es, de por sí, la forma correcta de la respuesta, así que envolverlo en otro DTO solo para los elementos sugeridos no aportaría nada.
+
+**Las respuestas son DTOs propios (`ImportSessionResponse`, `ImportedFileResponse`, `ImportColumnMappingResponse`, `MovementResponse`, en `DTO/`), nunca `FileAnalysisResult` ni `Movement` directamente** — mismo principio que el resto de la API: los tipos de `Import/` son el motor interno, no el contrato HTTP, y la forma de uno no tiene por qué atarse a la del otro (de hecho no lo está: `mapping` en la respuesta solo lleva los índices de columna, sin `dateFormat`/`decimalSeparator`/confianza, que salen como sus propios campos al mismo nivel que `mapping`, tal cual pide el ejemplo del apartado 7.4).
+
+---
+
+### `UpdateMapping` — mini-fase G3
+
+```csharp
+[HttpPut("{id}/files/{fileId}/mapping")]
+public async Task<ActionResult<ImportedFileResponse>> UpdateMapping(string id, string fileId, UpdateImportMappingRequest request)
+{
+    var session = sessions.Get(id);
+    if (session is null) { return SessionExpired(); }
+
+    var file = session.Files.FirstOrDefault(f => f.Id == fileId);
+    if (file is null) { return NotFound(); }
+
+    var savedProfiles = await dbContext.ImportProfiles.ToListAsync();
+    var mapping = request.Mapping is { } columns
+        ? new ColumnMapping(columns.DateColumn, ..., DateFormat: null, DecimalSeparator: null, ImportConfidence.High)
+        : null;
+
+    file.Analysis = FileAnalysis.Analyze(file.Content, savedProfiles, sheetName: request.SheetName ?? file.Analysis.SelectedSheetName, mapping: mapping);
+
+    return Ok(ToFileResponse(file));
+}
+```
+
+**Dos `404` distintos, a propósito.** Una sesión que no existe o ha caducado usa `SessionExpired()` (el mensaje exacto del apartado 9.9); un `fileId` que no pertenece a esa sesión usa un `NotFound()` a secas — mismo patrón que `DeleteCharge` en `RecurringExpensesController` para un `chargeId` que no pertenece al gasto: el recurso padre sí existe, el hijo no, y no hay ningún mensaje especial que dar para eso.
+
+**`request.SheetName ?? file.Analysis.SelectedSheetName`, nunca `null` a secas.** Si se pasara `null` directamente a `FileAnalysis.Analyze` cuando el usuario solo quiere corregir las columnas (sin tocar la hoja), `Analyze` volvería a ejecutar la selección automática de hoja — y, si el usuario ya había corregido la hoja en una llamada anterior, esa corrección se perdería sin que nadie la haya pedido. Pasar siempre la hoja actual como valor por defecto hace que "no decir nada sobre la hoja" signifique "deja la hoja como está", no "vuelve a adivinarla".
+
+---
+
+### `Delete` — mini-fase G5, cierra la mini-fase G entera
+
+```csharp
+[HttpDelete("{id}")]
+public ActionResult Delete(string id)
+{
+    if (sessions.Get(id) is null) { return SessionExpired(); }
+    sessions.Remove(id);
+    return NoContent();
+}
+```
+
+El endpoint más corto de todos, tal cual se esperaba al dejarlo para el final en el desglose de la mini-fase G: "cancela y borra la sesión" (apartado 7.4) es, literalmente, comprobar que existe y pedirle a `ImportSessionStore` que la quite de `IMemoryCache`. Mismo patrón de los demás controllers (`Delete` en `RecurringExpensesController`): `404` si no existe, `204 No Content` si se borra — sin cuerpo de respuesta, porque no hay nada que devolver sobre algo que ya no está.
+
+**No hace falta ninguna transacción ni ningún `using` especial.** A diferencia de borrar un `RecurringExpense` (que toca la base de datos y necesita `SaveChangesAsync`), borrar una sesión de importación es una sola operación en memoria — `cache.Remove(...)` ya es atómica por sí misma, y no hay ningún otro recurso (fichero en disco, conexión abierta) que liberar aparte: los bytes de cada `ImportedFile.Content` viven solo dentro del propio objeto `ImportSession`, así que quitar la entrada de la caché ya los deja disponibles para el recolector de basura, sin ningún paso adicional.
+
+---
+
+### `Commit` — mini-fases H1-H3 (apartado 9.8), con fusión con gastos existentes, `priceChangeCandidates` y anuales sugeridos aceptados
+
+```csharp
+[HttpPost("{id}/commit")]
+public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitImportRequest request)
+{
+    var session = sessions.Get(id);
+    if (session is null) { return SessionExpired(); }
+
+    var createdExpenseIds = new HashSet<int>();
+    var updatedExpenseIds = new HashSet<int>();
+    var priceChangeCandidates = new List<PriceChangeCandidateResponse>();
+
+    await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+    foreach (var detection in request.Detections)
+    {
+        var existingExpense = await FindExistingExpenseAsync(detection);
+
+        if (existingExpense is null)
+        {
+            var expense = new RecurringExpense(name: detection.Name, kind: detection.Kind, ...);
+            dbContext.RecurringExpenses.Add(expense);
+            await dbContext.SaveChangesAsync(); // materializes expense.Id antes de que haga falta
+
+            await AddNewChargesAsync(expense, detection.Movements);
+            createdExpenseIds.Add(expense.Id);
+        }
+        else
+        {
+            await AddNewChargesAsync(existingExpense, detection.Movements);
+
+            if (existingExpense.AmountMode == AmountMode.Fixed && existingExpense.Amount is { } currentAmount && currentAmount != detection.Amount)
+            {
+                priceChangeCandidates.Add(new PriceChangeCandidateResponse(existingExpense.Id, currentAmount, detection.Amount));
+            }
+
+            updatedExpenseIds.Add(existingExpense.Id);
+        }
+    }
+
+    var newAnnualExpenses = new List<RecurringExpense>();
+    foreach (var catalogId in request.AcceptedAnnualCatalogIds ?? [])
+    {
+        if (catalogService.FindById(catalogId) is not { } catalogItem) { continue; }
+
+        var expense = NewExpenseFromCatalog(catalogItem);
+        dbContext.RecurringExpenses.Add(expense);
+        newAnnualExpenses.Add(expense);
+    }
+
+    await dbContext.SaveChangesAsync(); // materializes every new annual expense's Id
+    await transaction.CommitAsync();
+
+    foreach (var expense in newAnnualExpenses) { createdExpenseIds.Add(expense.Id); }
+
+    sessions.Remove(id);
+
+    return Ok(new CommitImportResponse(createdExpenseIds.ToList(), updatedExpenseIds.ToList(), priceChangeCandidates));
+}
+```
+
+**El cuerpo de la petición no lleva ningún `detectionId`.** Las detecciones nunca se guardan entre peticiones — `SessionDetection.Detect` (mini-fase G4) las recalcula enteras en cada `GET .../detections`, con un `Guid` nuevo cada vez — así que no habría nada contra lo que buscar un `detectionId` llegado aquí. En su lugar, `CommitDetectionRequest` lleva los datos completos que la interfaz ya tenía del `GET` anterior, con los cambios del usuario ya aplicados encima (nombre, tipo, importe, intervalo, meses activos — exactamente los campos que el apartado 9.8 dice que se pueden tocar).
+
+**`FindExistingExpenseAsync` decide crear o fusionar, por detección.** El apartado 9.8 dice literalmente "si ya existe un gasto con el mismo `catalogId`, o con el mismo nombre y tipo, no crea otro": primero busca por `catalogId` (cuando la detección trae uno — viene del catálogo, apartado 9.7), y solo si eso no encuentra nada, cae a buscar por nombre y tipo exactos. `catalogId` gana porque es una identidad explícita; una coincidencia de nombre+tipo es una pista más débil (dos "Netflix" de tipo `Subscription` casi seguro son el mismo servicio, pero no hay ninguna clave que lo garantice).
+
+**`AddNewChargesAsync` es quien aplica "los duplicados se saltan por `DedupKey`".** Por cada movimiento de la detección, calcula su `DedupKey` (ver [Import.es.md](./Import.es.md)) y comprueba si ya existe un `ChargeRecord` con esa clave para ese gasto — si existe, lo salta; si no, lo crea. Esto es lo que hace seguro reimportar un extracto con movimientos solapados (el mes que ya se importó la vez anterior, por ejemplo): los cobros repetidos no se duplican, pase lo que pase con la fecha o el orden de las filas del fichero.
+
+**`priceChangeCandidates` solo informa — nunca cambia `Amount` él mismo.** Cuando el gasto existente es `Fixed` y su `Amount` actual no coincide con `detection.Amount`, se añade un candidato al array de respuesta, pero el `RecurringExpense` no se toca. `detection.Amount` ya *es* "el último importe importado" cuando el modo es `Fixed` — lo fija `DetectionAssembly.DetermineDisplayAmount` (apartado 9.6, paso 5) — así que no hace falta recorrer `detection.Movements` por separado para encontrar el cobro más reciente. La interfaz es quien decide: si el usuario acepta el cambio de precio, hace el `PUT /api/expenses/{id}` normal, que es quien de verdad llama a `RecurringExpense.ChangeAmount` y genera el registro en `PriceHistory` (ver la sección `Update` más abajo).
+
+**`SaveChangesAsync` se llama dos veces por detección nueva, no una**, y es a propósito: `ChargeRecord` fija `RecurringExpenseId` en el propio constructor, leyéndolo de `recurringExpense.Id` — que todavía es `0` si el gasto no se ha guardado antes. Guardar el `RecurringExpense` nada más añadirlo (antes de construir ningún `ChargeRecord` para él) garantiza que `expense.Id` ya es el id real generado por SQLite cuando hace falta, en vez de confiar en que el mecanismo de *fixup* de EF Core lo corrija más tarde por su cuenta. Cuando la detección fusiona con un gasto existente, este paso no hace falta — `existingExpense.Id` ya es un valor real, leído de la base de datos.
+
+**La transacción (`BeginTransactionAsync`/`CommitAsync`) es la primera de todo el proyecto.** El apartado 9.8 lo pide explícitamente ("para cada detección aceptada, dentro de una transacción") porque confirmar una importación puede crear o actualizar varios gastos con sus cobros a la vez — si algo fallara a mitad (una regla de validación del dominio en la tercera detección, por ejemplo), lo ya guardado de las dos primeras no debe quedarse a medias en la base de datos. `await using` deshace la transacción automáticamente si el método sale por una excepción sin haber llegado a `CommitAsync`.
+
+**`HashSet<int>` para los ids, no `List<int>`**, por si dos detecciones del mismo cuerpo resolvieran al mismo gasto existente — un caso improbable, pero que de ocurrir no debe devolver el mismo id duplicado dos veces en `UpdatedExpenseIds`.
+
+**Los anuales aceptados (mini-fase H3) reutilizan el mismo camino que un alta manual desde el catálogo.** `NewExpenseFromCatalog` es, literalmente, `RecurringExpensesController.NewExpenseFrom` sin ninguna petición que sobreescriba nada — ni `Amount` ni `AnchorDate` se fijan, así que el gasto nace incompleto (`RecurringExpense.IsIncomplete`), tal cual pide el apartado 9.7 ("se proponen sin importe y sin fecha... se crean como gastos incompletos con los valores por defecto del catálogo"). Un `catalogId` que ya no existe en el catálogo (`catalogService.FindById` devuelve `null`) se salta sin más — no hay nombre ni tipo con los que construir nada sensato, y la interfaz solo debería enviar ids que vio en la propia respuesta de `GET .../detections`.
+
+**Sin comprobación de "ya existe", a diferencia de las detecciones.** El bloque de arriba fusiona por `catalogId`/nombre+tipo porque viene acompañado de cobros reales que hay que colocar en algún gasto; los anuales aceptados no traen ningún cobro — no hay nada que fusionar. Por eso se comporta exactamente como un alta manual desde el catálogo (`POST /api/expenses` con `catalogId`), que tampoco comprueba duplicados: no hay ningún índice único sobre `CatalogId` en la base de datos, así que aceptar la misma sugerencia anual dos veces crea dos gastos, igual que darlos de alta a mano dos veces.
+
+**`SaveChangesAsync` se llama una sola vez para todos los anuales, al final**, no uno por uno dentro del bucle — a diferencia de una detección nueva, aquí no hace falta `ChargeRecord` ninguno que necesite leer `expense.Id` antes de tiempo, así que basta con guardar la lista de gastos recién añadidos (`newAnnualExpenses`) y leer sus ids reales justo después de la única llamada a `SaveChangesAsync` de cierre.
+
+**El `ColumnMapping` que arma este método no lleva `DecimalSeparator` puesto a mano.** Se construye con `DecimalSeparator: null` y es `FileAnalysis.Analyze` quien lo rellena a partir del contenido (ver [Import.es.md](./Import.es.md), mini-fase G3) — el controller no necesita saber nada sobre separadores decimales, solo sobre qué columna es cuál. `Confidence` sí se fija aquí mismo, siempre en `High`: una asignación que acaba de corregir el propio usuario está, por definición, confirmada — `NeedsConfirmation` (que no es más que `Confidence == Low`) sale en `false` como consecuencia directa, sin necesitar su propio campo.

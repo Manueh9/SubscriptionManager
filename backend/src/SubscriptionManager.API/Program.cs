@@ -4,6 +4,7 @@
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using SubscriptionManager.API.Catalog;
+using SubscriptionManager.API.Imports;
 using SubscriptionManager.API.Infrastructure;
 using SubscriptionManager.API.Infrastructure.Persistence;
 
@@ -31,6 +32,9 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<CatalogService>(); // loads catalog.es.json once (spec 10.1), kept in memory for the app's lifetime
+
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<ImportSessionStore>(); // spec 9.9 — import sessions, 30-minute sliding expiration, never the database
 
 var connectionString = DatabaseConnectionStringProvider.Resolve(
     builder.Configuration.GetConnectionString("DefaultConnection"));

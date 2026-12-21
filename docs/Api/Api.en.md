@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phase 2 and Phase 3 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`.
+> **Status (Phases 2, 3 and 4 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete.
 
 ---
 
@@ -16,7 +16,8 @@
 4. [Summary](#-summary)
 5. [Forecast](#-forecast)
 6. [Catalog](#-catalog)
-7. [Status Code Reference](#-status-code-reference)
+7. [Imports](#-imports)
+8. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -386,17 +387,167 @@ Searches by name and alias, ignoring case and accents. Max 10 results. No `q` re
 
 ---
 
+## 📥 Imports
+
+The bank statement importer (spec 9). Sessions live only in memory (`IMemoryCache`, 30-minute sliding expiration, spec 9.9) — never in the database, and the file itself is never written to disk. `POST .../commit` (mini-phase H, complete) creates or merges the detections' expenses, accepts checked annual suggestions, and closes the session — Phase 4 is now entirely complete.
+
+### `POST /api/imports`
+
+`multipart/form-data`, field `file`. Creates a new session with that one file already analyzed.
+
+**`200 OK` Response**
+```json
+{
+  "importId": "8f0c2a1e9b3d4c7f8a6e5d4c3b2a1908",
+  "files": [
+    {
+      "fileId": "a1b2c3d4e5f647a8b9c0d1e2f3a4b5c6",
+      "fileName": "movimientos.csv",
+      "sheetName": "",
+      "sheets": [""],
+      "rowCount": 3,
+      "dateFrom": "2026-02-01",
+      "dateTo": "2026-02-05",
+      "mapping": { "dateColumn": 0, "conceptColumn": 1, "amountColumn": 2, "debitColumn": null, "creditColumn": null, "signColumn": null },
+      "columns": ["Fecha", "Concepto", "Importe"],
+      "mappingConfidence": "High",
+      "needsConfirmation": false,
+      "usedSavedProfile": false,
+      "sampleRows": [{ "date": "2026-02-01", "concept": "SUPERMERCADO", "amount": -45.20 }],
+      "skippedRows": 0
+    }
+  ]
+}
+```
+A CSV always has `sheetName: ""` and `sheets: [""]` — a CSV has no real sheets (spec 9.2); an `.xlsx`/`.xls` carries the real names here.
+
+**`400 Bad Request` Response** — a file over 10MB or with more than 50,000 rows (spec 9.2), with a Spanish error message.
+
+---
+
+### `POST /api/imports/{id}/files`
+
+`multipart/form-data`, field `file`. Adds another file to the same session (another bank, or another period). Same response shape as above, with the new file appended to `files`.
+
+**`404 Not Found` Response** — the session doesn't exist or has expired:
+```json
+{ "title": "No encontrado.", "status": 404, "detail": "La importación ha caducado. Vuelve a subir el fichero." }
+```
+
+---
+
+### `PUT /api/imports/{id}/files/{fileId}/mapping`
+
+Corrects the column mapping, the sheet, or both at once. Re-analyzes that one file and returns only its own result (not the whole session).
+
+**Request body** — both fields are optional, but at least one is needed to actually correct something:
+```json
+{
+  "sheetName": "Movimientos",
+  "mapping": { "dateColumn": 0, "conceptColumn": 2, "amountColumn": 3, "debitColumn": null, "creditColumn": null, "signColumn": null }
+}
+```
+If `mapping` is omitted, detection runs again by content (or a saved profile) on the given sheet. If `sheetName` is omitted, the file keeps whichever sheet it already had — it never picks a new one automatically on its own. A manually corrected mapping always comes back with `mappingConfidence: "High"` and `needsConfirmation: false`: the user themself just confirmed it.
+
+**`200 OK` Response** — the file, same shape as one of `files` in `POST /api/imports`.
+
+**`404 Not Found` Response** — the session doesn't exist or has expired (same message as above), or the session exists but `fileId` doesn't belong to it (no special message, same as `DELETE /api/expenses/{id}/charges/{chargeId}` with a `chargeId` that doesn't exist).
+
+---
+
+### `GET /api/imports/{id}/detections`
+
+Runs spec 9.6 (recurring-charge detection) and 9.7 (suggested annual items) over every file's movements in the session together, fresh on every call — no detection state is kept between requests.
+
+**`200 OK` Response**
+```json
+{
+  "detections": [
+    {
+      "detectionId": "f1e2d3c4b5a647f8a9b0c1d2e3f4a5b6",
+      "name": "Netflix",
+      "kind": "Subscription",
+      "accentColor": "#E12D37",
+      "icon": "play",
+      "intervalCount": 1,
+      "intervalUnit": "Month",
+      "amountMode": "Fixed",
+      "amount": 12.99,
+      "anchorDate": "2026-02-05",
+      "activeMonthsSuggestion": null,
+      "confidence": "High",
+      "bankConcept": "NETFLIX.COM",
+      "movements": [{ "date": "2026-02-05", "concept": "NETFLIX.COM", "amount": -12.99 }],
+      "catalogId": "netflix"
+    }
+  ],
+  "discarded": [
+    { "detectionId": "...", "name": "Bar La Esquina", "confidence": "NotLikelyFixed", "catalogId": null, "...": "..." }
+  ],
+  "annualSuggestions": {
+    "coveredMonths": 6,
+    "items": [{ "id": "ibi", "name": "IBI", "...": "..." }]
+  }
+}
+```
+`detections` are the charges with `High` or `Medium` confidence — the ones actually proposed as fixed expenses. `discarded` is spec 9.6's "probablemente no son gastos fijos" bucket (`NotLikelyFixed` confidence), at most 10, ordered by charge count. `annualSuggestions.items` reuses `GET /api/catalog`'s own shape as-is — full catalog items, not detections.
+
+**`404 Not Found` Response** — the session doesn't exist or has expired (same message as the other import endpoints).
+
+---
+
+### `POST /api/imports/{id}/commit`
+
+Confirms the accepted detections and the checked annual suggestions, inside a transaction. For each detection: if a `RecurringExpense` already exists with the same `catalogId` or the same name and kind, adds only the `ChargeRecord`s it doesn't already have (duplicates are skipped by `DedupKey`); otherwise creates a new expense with its charges. If the existing expense is `Fixed` and its current `Amount` doesn't match the newly imported amount, it's reported in `priceChangeCandidates` **without changing it** — the UI decides whether to ask the user, and if they agree, issues the normal `PUT /api/expenses/{id}`. For each accepted annual `catalogId` (mini-phase H3): creates an **incomplete** expense (no `amount`, no `anchorDate`) with the catalog's own defaults, exactly like a manual addition via `POST /api/expenses` — a `catalogId` that no longer exists in the catalog is ignored. Deletes the session when done.
+
+**Request body** — the detections the UI already had from `GET .../detections`, with the user's edits already applied (name, kind, amount, interval, active months), plus whichever `catalogId`s from `annualSuggestions.items` the user checked. No `detectionId` at all: detections aren't kept between requests, so there's nothing to look one up against.
+```json
+{
+  "detections": [
+    {
+      "name": "Netflix", "kind": "Subscription", "accentColor": "#E12D37", "icon": "play",
+      "intervalCount": 1, "intervalUnit": "Month", "amountMode": "Fixed", "amount": 12.99,
+      "anchorDate": "2026-02-05", "activeMonths": null, "catalogId": "netflix",
+      "movements": [{ "date": "2026-02-05", "concept": "NETFLIX.COM", "amount": -12.99 }]
+    }
+  ],
+  "acceptedAnnualCatalogIds": ["ibi"]
+}
+```
+
+**`200 OK` Response** — one brand-new detection expense plus one incomplete annual expense (`createdExpenseIds`), and, separately, a later statement that merges into the existing Netflix and detects a price increase:
+```json
+{ "createdExpenseIds": [42, 43], "updatedExpenseIds": [], "priceChangeCandidates": [] }
+```
+```json
+{ "createdExpenseIds": [], "updatedExpenseIds": [42], "priceChangeCandidates": [{ "expenseId": 42, "currentAmount": 12.99, "newAmount": 13.99 }] }
+```
+
+**`404 Not Found` Response** — the session doesn't exist or has expired (same message as the other import endpoints).
+
+---
+
+### `DELETE /api/imports/{id}`
+
+Cancels and deletes the session — no file and no detection survives. No need to have reached `GET .../detections` first; it can be cancelled at any point.
+
+**`204 No Content` Response** — no body.
+
+**`404 Not Found` Response** — the session doesn't exist or has already expired (same message as the other import endpoints).
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
 |---|---|---|
 | `200 OK` | Success, with a response body | Successful `GET`, `PUT` and `POST /status` (all return the updated expense, so the client doesn't need a separate `GET`); also `POST /api/expenses/preview` (never `201`, since it creates nothing). |
-| `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. |
-| `204 No Content` | Success, no body | A successful `DELETE` (of the expense or a charge). |
+| `201 Created` | Resource created | `POST /api/expenses` and `POST /api/expenses/{id}/charges`. Includes a `Location` header. `POST /api/imports/{id}/commit` also creates expenses, but returns `200` (it can create several at once; there's no single `Location` that would make sense). |
+| `204 No Content` | Success, no body | A successful `DELETE` (of the expense, a charge, or an import session). |
 | `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, a `days` outside 1-365 on `GET /api/forecast`, or an undefined enum value. |
-| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; or `GET /api/catalog/{id}` with a catalog `id` that doesn't exist. |
+| `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or any `/api/imports` endpoint that needs a session (`POST .../files`, `PUT .../mapping`, `GET .../detections`, `POST .../commit`, `DELETE`) with one that doesn't exist or has expired (or, for `PUT .../mapping`, a `fileId` that doesn't belong to the session). |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-17 (Phase 3 complete, mini-phase C)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-21 (Phase 4 complete, mini-phase H3)</sub></p>
