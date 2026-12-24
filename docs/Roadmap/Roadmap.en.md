@@ -31,7 +31,7 @@
 | 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | ✅ Done |
 | 3 | Catalog of ~33 Spanish services | ✅ Done |
 | 4 | Bank statement importer (Excel/CSV) | ✅ Done |
-| 5 | ICS calendar | 🔲 Not started |
+| 5 | ICS calendar | 🔄 In progress |
 | 6 | Backup (own JSON format) and Wallos import | 🔲 Not started |
 | 7 | Demo mode | 🔲 Not started |
 | 8 | Frontend (the prototype's 7 screens + the undesigned minimum) | 🔲 Not started |
@@ -106,7 +106,12 @@ Done. Excel/CSV reading, header and column detection, normalization, recurring-c
 
 ## 📅 Phase 5 — ICS Calendar
 
-Not started. `.ics` generator with charges, deadlines, and reminders (section 11.3).
+In progress. `.ics` generator with charges, deadlines, and reminders (section 11.3), split into 4 sub-steps:
+
+- [x] **A — Pure RFC 5545 formatting**: `Calendar/IcsFormatting.cs`. Escapes `\`, `;`, `,` and line breaks (the backslash first, so it doesn't double-escape the backslashes the other escapes introduce) and folds a content line to 75 octets — measured in UTF-8 bytes, not `string.Length` — without splitting a multi-byte character in half. Doesn't add the final CRLF of each physical line; that's the whole document's assembly step's job (mini-phase C).
+- [ ] **B — Event builders**: one ICS event per future charge, deadline, promo/trial/commitment end, reusing Phase 2's `Calculation/UpcomingEventCalculator` and `RecurringExpenseOccurrences` instead of recomputing dates on its own.
+- [ ] **C — Calendar assembly**: header + events + footer, for every expense or a single one, 12-month window.
+- [ ] **D — Endpoints**: `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics`.
 
 ## 💾 Phase 6 — Backup & Wallos
 
@@ -132,4 +137,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-21 (Phase 4 complete, mini-phase H3)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-24 (Phase 5, mini-phase A)</sub></p>

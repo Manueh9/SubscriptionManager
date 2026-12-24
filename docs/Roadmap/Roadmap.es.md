@@ -31,7 +31,7 @@
 | 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | ✅ Hecho |
 | 3 | Catálogo de ~33 servicios españoles | ✅ Hecho |
 | 4 | Importador de extractos bancarios (Excel/CSV) | ✅ Hecho |
-| 5 | Calendario ICS | 🔲 Sin empezar |
+| 5 | Calendario ICS | 🔄 En progreso |
 | 6 | Copia de seguridad (JSON propio) e importación desde Wallos | 🔲 Sin empezar |
 | 7 | Modo demo | 🔲 Sin empezar |
 | 8 | Frontend (7 pantallas del prototipo + lo mínimo sin diseño propio) | 🔲 Sin empezar |
@@ -106,7 +106,12 @@ Completa. Lectura de Excel/CSV, detección de cabecera y columnas, normalizació
 
 ## 📅 Fase 5 — Calendario ICS
 
-Sin empezar. Generador de `.ics` con cobros, fechas límite y avisos (apartado 11.3).
+En progreso. Generador de `.ics` con cobros, fechas límite y avisos (apartado 11.3), troceada en 4 mini-fases:
+
+- [x] **A — Formato RFC 5545 puro**: `Calendar/IcsFormatting.cs`. Escapa `\`, `;`, `,` y saltos de línea (la barra invertida primero, para no escapar dos veces las barras que los otros escapes introducen) y pliega una línea de contenido a 75 octetos — medidos en bytes UTF-8, no en `string.Length` — sin partir un carácter multibyte por la mitad. No añade el CRLF final de cada línea física; eso es cosa del ensamblado del documento completo (mini-fase C).
+- [ ] **B — Constructores de eventos**: un evento ICS por cobro futuro, fecha límite, fin de promoción/prueba/permanencia, reutilizando `Calculation/UpcomingEventCalculator` y `RecurringExpenseOccurrences` de la Fase 2 en vez de recalcular fechas por su cuenta.
+- [ ] **C — Ensamblado del calendario**: cabecera + eventos + pie, para todos los gastos o uno solo, ventana de 12 meses.
+- [ ] **D — Endpoints**: `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics`.
 
 ## 💾 Fase 6 — Copia de seguridad y Wallos
 
@@ -132,4 +137,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-21 (Fase 4 completa, mini-fase H3)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-24 (Fase 5, mini-fase A)</sub></p>
