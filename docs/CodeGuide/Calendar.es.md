@@ -64,3 +64,53 @@ Las dos únicas reglas de formato de RFC 5545 que pide el apartado 11.3, sin sab
 **`FoldLine` no añade el CRLF final de cada línea física.** Devuelve los fragmentos ya unidos por `"\r\n "` (el salto más el espacio de continuación), pero sin un último `\r\n` al final — ese terminador es una propiedad de cómo se unen varias líneas de contenido dentro de un documento entero, no de cómo se pliega una sola línea; lo añadirá quien ensamble el documento completo (mini-fase C).
 
 **Una línea que ya cabe en 75 octetos se devuelve exactamente igual, no con un pliegue de un solo segmento.** Así `FoldLine` es un *no-op* real para el caso común (la inmensa mayoría de `SUMMARY`/`DESCRIPTION` del calendario caben de sobra), y solo entra en juego de verdad para las líneas largas.
+
+---
+
+## `IcsEventBuilder.cs` — mini-fase B
+
+```csharp
+public static class IcsEventBuilder
+{
+    public static IReadOnlyList<string> BuildCharge(RecurringExpense expense, DateOnly chargeDate, EstimatedCharge charge, int reminderDaysBefore, int reminderHour, DateTimeOffset generatedAt)
+    {
+        var amountText = (charge.IsEstimate ? "≈" : "") + FormatAmount(charge.Amount);
+        var summary = $"Cobro: {expense.Name} · {amountText}";
+
+        return BuildEvent(uid: $"{expense.Id}-charge-{chargeDate:yyyyMMdd}", date: chargeDate, summary: summary,
+            description: null, hasAlarm: expense.RemindBeforeCharge, reminderDaysBefore, reminderHour, generatedAt);
+    }
+
+    public static IReadOnlyList<string> BuildUpcomingEvent(UpcomingEvent upcomingEvent, bool remindBeforeDeadline, int reminderDaysBefore, int reminderHour, DateTimeOffset generatedAt)
+    {
+        var (slug, summary, description) = upcomingEvent.Type switch
+        {
+            UpcomingEventType.CancellationDeadline => ("deadline", $"Fecha límite de baja: {upcomingEvent.ExpenseName}",
+                $"Si no quieres renovar, avisa antes de esta fecha. Renovación: {upcomingEvent.RenewalDate:dd/MM/yyyy}."),
+            UpcomingEventType.PromoEnd => ("promo-end", $"Fin de la promoción: {upcomingEvent.ExpenseName}", (string?)null),
+            UpcomingEventType.TrialEnd => ("trial-end", $"Fin de la prueba gratuita: {upcomingEvent.ExpenseName}", (string?)null),
+            UpcomingEventType.CommitmentEnd => ("commitment-end", $"Fin de la permanencia: {upcomingEvent.ExpenseName}", (string?)null),
+            _ => throw new ArgumentOutOfRangeException(...)
+        };
+
+        return BuildEvent(uid: $"{upcomingEvent.ExpenseId}-{slug}-{upcomingEvent.Date:yyyyMMdd}", date: upcomingEvent.Date,
+            summary: summary, description: description, hasAlarm: remindBeforeDeadline, reminderDaysBefore, reminderHour, generatedAt);
+    }
+}
+```
+
+**Por qué dos métodos, no uno con un `enum` más grande.** `BuildCharge` necesita un `RecurringExpense` de verdad (para `RemindBeforeCharge`) y un `EstimatedCharge` ya calculado; `BuildUpcomingEvent` necesita un `UpcomingEvent` ya ensamblado (que ya no conserva el `RecurringExpense` original, solo los campos planos que le interesan a la Fase 2) y un `bool remindBeforeDeadline` aparte, porque `UpcomingEvent` nunca guardó ese dato. Forzarlos a una firma común habría significado inventar un tipo de unión que no existe en ningún otro sitio del proyecto.
+
+**Ninguno de los dos recalcula ninguna fecha.** `chargeDate` viene de `RecurringExpenseOccurrences.FutureOccurrences` y `upcomingEvent` entero viene de `UpcomingEventCalculator.Calculate` — ambos de la Fase 2. Esta mini-fase solo decide cómo se *ve* un evento ya decidido, nunca cuándo ocurre.
+
+**`BuildCharge` reutiliza `IcsFormatting.Escape` en el `SUMMARY`, igual que `BuildUpcomingEvent` en `SUMMARY`/`DESCRIPTION`.** El nombre de un gasto es texto libre ("Movistar, fibra" es un nombre válido), así que el `·` y el `,` del importe (`14,99`) pasan igual por el escapado — una coma de verdad en mitad de un `SUMMARY` sale como `14\,99`, no como `14,99`; es el comportamiento correcto de RFC 5545, confirmado por los propios tests (`BuildCharge_ProducesTheExactSummaryLine_ForAFixedAmount` espera literalmente `14\,99 €`, no `14,99 €`).
+
+**Solo la fecha límite de baja lleva `DESCRIPTION`.** El apartado 11.3 da el texto exacto para ese caso ("Si no quieres renovar, avisa antes de esta fecha. Renovación: ...") pero no dice nada para fin de promoción/prueba/permanencia — así que esos tres se quedan solo con `SUMMARY`, en vez de inventar una descripción que la spec nunca pidió.
+
+**El `DESCRIPTION` del `VALARM` reutiliza el `SUMMARY` del evento, no un texto propio.** RFC 5545 exige que todo `VALARM` con `ACTION:DISPLAY` lleve su propio `DESCRIPTION` — el apartado 11.3 no dice qué texto ponerle, así que se reutiliza el mismo `SUMMARY` que ya describe el evento: no hay nada más que decir que no esté ya ahí.
+
+**`BuildTrigger` traduce "antelación" (días + hora) a una duración relativa a la medianoche del evento.** El ejemplo exacto de la spec — aviso a las 9:00 con 7 días de antelación → `TRIGGER:-P6DT15H` — no son "7 días antes" en sentido literal, sino "7×24 horas antes, menos las 9 horas que ya han pasado del día de aviso": 168 − 9 = 159 horas = 6 días y 15 horas. El método hace justo ese cálculo en minutos y lo parte en días/horas. Los rangos ya validados de `AppSettings` (`ReminderDaysBefore` 1-30, `ReminderHour` 0-23) garantizan que el resultado nunca sea cero o negativo, así que no hace falta ninguna comprobación extra para ese caso.
+
+**El formato de duración omite la parte que falte, no la deja en cero.** Con antelación exacta de días completos (`ReminderHour = 0`) el resultado es `-P7D`, sin ningún `T`; con menos de un día completo (p. ej. 1 día de antelación a las 23:00, solo 1 hora de diferencia) es `-PT1H`, sin ningún `D`. Ambas formas son duraciones válidas de RFC 5545 — la gramática permite una parte de fecha sola, una parte de hora sola, o las dos juntas.
+
+**`FormatAmount` es la primera vez que el backend convierte un `decimal` a texto para que lo lea una persona.** Hasta ahora el backend solo había *redondeado* importes para JSON (`ApiRounding`) o *parseado* texto hacia `decimal` (`Import/AmountParsing.cs`) — nunca al revés. `"0.00"` con `CultureInfo.InvariantCulture` fija siempre dos decimales (12 € sale como `12,00 €`, no `12 €`), y el `.Replace('.', ',')` final pasa del punto decimal invariante a la coma española que pide el ejemplo de la spec.

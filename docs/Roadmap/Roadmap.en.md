@@ -109,7 +109,7 @@ Done. Excel/CSV reading, header and column detection, normalization, recurring-c
 In progress. `.ics` generator with charges, deadlines, and reminders (section 11.3), split into 4 sub-steps:
 
 - [x] **A — Pure RFC 5545 formatting**: `Calendar/IcsFormatting.cs`. Escapes `\`, `;`, `,` and line breaks (the backslash first, so it doesn't double-escape the backslashes the other escapes introduce) and folds a content line to 75 octets — measured in UTF-8 bytes, not `string.Length` — without splitting a multi-byte character in half. Doesn't add the final CRLF of each physical line; that's the whole document's assembly step's job (mini-phase C).
-- [ ] **B — Event builders**: one ICS event per future charge, deadline, promo/trial/commitment end, reusing Phase 2's `Calculation/UpcomingEventCalculator` and `RecurringExpenseOccurrences` instead of recomputing dates on its own.
+- [x] **B — Event builders**: `Calendar/IcsEventBuilder.cs`. `BuildCharge` assembles a future charge's VEVENT (with "≈" right before the amount when it's an estimate); `BuildUpcomingEvent` assembles the one for Phase 2's four `Calculation/UpcomingEventCalculator` kinds (deadline, promo/trial/commitment end) — only the deadline carries a DESCRIPTION, since it's the only one the spec gives exact wording for. Neither recomputes any date: both receive dates already computed by `RecurringExpenseOccurrences`/`UpcomingEventCalculator`. The VALARM's trigger (`BuildTrigger`) translates days+hour of notice into a duration relative to the event's own midnight, reproducing the spec's own worked example (7 days at 9:00 → `TRIGGER:-P6DT15H`).
 - [ ] **C — Calendar assembly**: header + events + footer, for every expense or a single one, 12-month window.
 - [ ] **D — Endpoints**: `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics`.
 
@@ -137,4 +137,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-24 (Phase 5, mini-phase A)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-24 (Phase 5, mini-phase B)</sub></p>

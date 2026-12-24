@@ -109,7 +109,7 @@ Completa. Lectura de Excel/CSV, detección de cabecera y columnas, normalizació
 En progreso. Generador de `.ics` con cobros, fechas límite y avisos (apartado 11.3), troceada en 4 mini-fases:
 
 - [x] **A — Formato RFC 5545 puro**: `Calendar/IcsFormatting.cs`. Escapa `\`, `;`, `,` y saltos de línea (la barra invertida primero, para no escapar dos veces las barras que los otros escapes introducen) y pliega una línea de contenido a 75 octetos — medidos en bytes UTF-8, no en `string.Length` — sin partir un carácter multibyte por la mitad. No añade el CRLF final de cada línea física; eso es cosa del ensamblado del documento completo (mini-fase C).
-- [ ] **B — Constructores de eventos**: un evento ICS por cobro futuro, fecha límite, fin de promoción/prueba/permanencia, reutilizando `Calculation/UpcomingEventCalculator` y `RecurringExpenseOccurrences` de la Fase 2 en vez de recalcular fechas por su cuenta.
+- [x] **B — Constructores de eventos**: `Calendar/IcsEventBuilder.cs`. `BuildCharge` arma el `VEVENT` de un cobro futuro (con `≈` delante del importe si es estimado); `BuildUpcomingEvent` arma el de los cuatro tipos de `Calculation/UpcomingEventCalculator` (fecha límite, fin de promoción/prueba/permanencia) — solo la fecha límite lleva `DESCRIPTION`, porque es la única para la que la spec da texto exacto. Ninguno de los dos recalcula fechas: las reciben ya calculadas por `RecurringExpenseOccurrences`/`UpcomingEventCalculator` de la Fase 2. El disparador del `VALARM` (`BuildTrigger`) traduce días+hora de antelación a una duración relativa a la medianoche del evento, reproduciendo el ejemplo exacto de la spec (7 días a las 9:00 → `TRIGGER:-P6DT15H`).
 - [ ] **C — Ensamblado del calendario**: cabecera + eventos + pie, para todos los gastos o uno solo, ventana de 12 meses.
 - [ ] **D — Endpoints**: `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics`.
 
@@ -137,4 +137,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-24 (Fase 5, mini-fase A)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-24 (Fase 5, mini-fase B)</sub></p>
