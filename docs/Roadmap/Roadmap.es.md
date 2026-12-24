@@ -31,7 +31,7 @@
 | 2 | Motor de calendario y cálculos: resumen, previsión, nómina, hucha, fecha límite de baja | ✅ Hecho |
 | 3 | Catálogo de ~33 servicios españoles | ✅ Hecho |
 | 4 | Importador de extractos bancarios (Excel/CSV) | ✅ Hecho |
-| 5 | Calendario ICS | 🔄 En progreso |
+| 5 | Calendario ICS | ✅ Hecho |
 | 6 | Copia de seguridad (JSON propio) e importación desde Wallos | 🔲 Sin empezar |
 | 7 | Modo demo | 🔲 Sin empezar |
 | 8 | Frontend (7 pantallas del prototipo + lo mínimo sin diseño propio) | 🔲 Sin empezar |
@@ -106,12 +106,12 @@ Completa. Lectura de Excel/CSV, detección de cabecera y columnas, normalizació
 
 ## 📅 Fase 5 — Calendario ICS
 
-En progreso. Generador de `.ics` con cobros, fechas límite y avisos (apartado 11.3), troceada en 4 mini-fases:
+Completa. Generador de `.ics` con cobros, fechas límite y avisos (apartado 11.3), troceada en 4 mini-fases:
 
 - [x] **A — Formato RFC 5545 puro**: `Calendar/IcsFormatting.cs`. Escapa `\`, `;`, `,` y saltos de línea (la barra invertida primero, para no escapar dos veces las barras que los otros escapes introducen) y pliega una línea de contenido a 75 octetos — medidos en bytes UTF-8, no en `string.Length` — sin partir un carácter multibyte por la mitad. No añade el CRLF final de cada línea física; eso es cosa del ensamblado del documento completo (mini-fase C).
 - [x] **B — Constructores de eventos**: `Calendar/IcsEventBuilder.cs`. `BuildCharge` arma el `VEVENT` de un cobro futuro (con `≈` delante del importe si es estimado); `BuildUpcomingEvent` arma el de los cuatro tipos de `Calculation/UpcomingEventCalculator` (fecha límite, fin de promoción/prueba/permanencia) — solo la fecha límite lleva `DESCRIPTION`, porque es la única para la que la spec da texto exacto. Ninguno de los dos recalcula fechas: las reciben ya calculadas por `RecurringExpenseOccurrences`/`UpcomingEventCalculator` de la Fase 2. El disparador del `VALARM` (`BuildTrigger`) traduce días+hora de antelación a una duración relativa a la medianoche del evento, reproduciendo el ejemplo exacto de la spec (7 días a las 9:00 → `TRIGGER:-P6DT15H`).
 - [x] **C — Ensamblado del calendario**: `Calendar/IcsCalendarBuilder.cs`. Un único método sirve tanto "todos los gastos" como "un gasto solo" (mini-fase D) — la diferencia es solo cuántos elementos trae la lista que recibe. Ventana de 12 meses con `DateOnly.AddMonths(12)`, no un número fijo de días. `Calculation/UpcomingEventCalculator` ganó un parámetro `horizon` opcional (por defecto `hoy+90`, como siempre) para que este ensamblado pudiera pedirle la misma lógica de los cuatro tipos de evento con la ventana de 12 meses, sin duplicarla — los llamadores anteriores (resumen, detalle de gasto) no cambiaron.
-- [ ] **D — Endpoints**: `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics`.
+- [x] **D — Endpoints**, cierra la Fase 5 entera: `GET /api/calendar.ics` (`CalendarController.cs`, nuevo — "el calendario completo" no pertenece a ningún recurso existente) y `GET /api/expenses/{id}/calendar.ics` (`RecurringExpensesController.GetCalendar`, junto al resto de endpoints de ese recurso). Los dos llaman al mismo `IcsCalendarBuilder.Build`, solo cambia cuántos gastos trae la lista; `File(bytes, "text/calendar; charset=utf-8", "subscription-manager.ics")` deja que ASP.NET Core ponga `Content-Type` y `Content-Disposition: attachment` sin construirlos a mano.
 
 ## 💾 Fase 6 — Copia de seguridad y Wallos
 
@@ -137,4 +137,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-24 (Fase 5, mini-fase C)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-24 (Fase 5 completa, mini-fase D)</sub></p>

@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phases 2, 3 and 4 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete.
+> **Status (Phases 2, 3, 4 and 5 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete. From spec 11.3 (ICS calendar), `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics` — Phase 5 is now entirely complete too.
 
 ---
 
@@ -17,7 +17,8 @@
 5. [Forecast](#-forecast)
 6. [Catalog](#-catalog)
 7. [Imports](#-imports)
-8. [Status Code Reference](#-status-code-reference)
+8. [Calendar](#-calendar)
+9. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -239,6 +240,18 @@ Deletes a charge — only if it belongs to the `{id}` expense in the route.
 **`204 No Content` Response.**
 
 **`404 Not Found` Response** — no expense exists with that `id`, or no charge with that `chargeId` **belonging to that expense**.
+
+---
+
+### `GET /api/expenses/{id}/calendar.ics`
+
+Spec 11.3/7.4: just this expense's own events — cancellation deadline, promo/trial/commitment end, and its charges for the next 12 months. Feeds the "Add the deadline to my calendar" button.
+
+**`200 OK` Response** — a downloadable `.ics` file:
+- `Content-Type: text/calendar; charset=utf-8`
+- `Content-Disposition: attachment; filename="subscription-manager.ics"`
+
+**`404 Not Found` Response** — no expense exists with that `id`.
 
 ---
 
@@ -537,6 +550,22 @@ Cancels and deletes the session — no file and no detection survives. No need t
 
 ---
 
+## 📅 Calendar
+
+The `.ics` calendar (spec 11.3). A homegrown generator, no external libraries — see [Calendar.es.md](../CodeGuide/Calendar.es.md).
+
+### `GET /api/calendar.ics`
+
+The full calendar for the next 12 months: one event per future charge of every expense, its cancellation deadline, and the end of any promo/trial/commitment period.
+
+**`200 OK` Response** — a downloadable `.ics` file:
+- `Content-Type: text/calendar; charset=utf-8`
+- `Content-Disposition: attachment; filename="subscription-manager.ics"`
+
+The file doesn't auto-update — if an expense changes, it has to be regenerated.
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -550,4 +579,4 @@ Cancels and deletes the session — no file and no detection survives. No need t
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-21 (Phase 4 complete, mini-phase H3)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-24 (Phase 5 complete, mini-phase D)</sub></p>

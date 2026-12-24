@@ -137,6 +137,33 @@ El filtro comprueba **las dos cosas a la vez** (`chargeId` **y** que pertenezca 
 ### `Delete(int id)` — `DELETE /api/expenses/{id}`
 Igual que los controllers viejos — pero aquí nunca hace falta preocuparse por restricciones de clave foránea: tanto `ChargeRecord` como `PriceHistory` están configurados con `OnDelete(DeleteBehavior.Cascade)` hacia `RecurringExpense` (ver [Persistence.es.md](./Persistence.es.md)), así que borrar el gasto se lleva automáticamente sus cobros y su historial.
 
+### `GetCalendar(int id)` — `GET /api/expenses/{id}/calendar.ics` (Fase 5, mini-fase D)
+```csharp
+[HttpGet("{id:int}/calendar.ics")]
+public async Task<ActionResult> GetCalendar(int id)
+{
+    var expense = await dbContext.RecurringExpenses.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id);
+    if (expense is null) { return NotFound(); }
+
+    var chargesByExpense = (await dbContext.ChargeRecords.AsNoTracking()
+        .Where(charge => charge.RecurringExpenseId == id)
+        .ToListAsync())
+        .ToLookup(charge => charge.RecurringExpenseId);
+
+    var settings = await dbContext.AppSettings.AsNoTracking().FirstOrDefaultAsync() ?? new AppSettings();
+    var now = timeProvider.GetUtcNow();
+
+    var ics = IcsCalendarBuilder.Build([expense], chargesByExpense, DateOnly.FromDateTime(now.UtcDateTime), settings.ReminderDaysBefore, settings.ReminderHour, now);
+
+    return File(Encoding.UTF8.GetBytes(ics), "text/calendar; charset=utf-8", "subscription-manager.ics");
+}
+```
+Apartado 7.4: "solo los eventos de un gasto: fecha límite, fines de promoción, prueba y permanencia, y sus cobros de los próximos 12 meses" — literalmente `IcsCalendarBuilder.Build` (ver [Calendar.es.md](./Calendar.es.md)) con una lista de un único elemento, `[expense]`. Es la misma llamada que usa `CalendarController.Get` para "todos los gastos"; la única diferencia real entre los dos endpoints es cuántos elementos trae esa lista.
+
+**`File(byte[], contentType, fileDownloadName)` deja que ASP.NET Core ponga las dos cabeceras que pide el apartado 11.3.** `ContentType` pasa tal cual a la cabecera `Content-Type` (con el `charset=utf-8` incluido en el propio string, no como un parámetro aparte), y `fileDownloadName` hace que ASP.NET Core añada automáticamente `Content-Disposition: attachment; filename="subscription-manager.ics"` — nadie construye esa cabecera a mano.
+
+**Sin `AsNoTracking` en nada que se vaya a guardar** — todo este método es de solo lectura (`expense`, `chargesByExpense`, `settings`), igual que el resto de endpoints `GET` del controller.
+
 ### `CalculatedFields` y `Calculate` (privados)
 ```csharp
 private readonly record struct CalculatedFields(
@@ -509,3 +536,39 @@ public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitIm
 **`SaveChangesAsync` se llama una sola vez para todos los anuales, al final**, no uno por uno dentro del bucle — a diferencia de una detección nueva, aquí no hace falta `ChargeRecord` ninguno que necesite leer `expense.Id` antes de tiempo, así que basta con guardar la lista de gastos recién añadidos (`newAnnualExpenses`) y leer sus ids reales justo después de la única llamada a `SaveChangesAsync` de cierre.
 
 **El `ColumnMapping` que arma este método no lleva `DecimalSeparator` puesto a mano.** Se construye con `DecimalSeparator: null` y es `FileAnalysis.Analyze` quien lo rellena a partir del contenido (ver [Import.es.md](./Import.es.md), mini-fase G3) — el controller no necesita saber nada sobre separadores decimales, solo sobre qué columna es cuál. `Confidence` sí se fija aquí mismo, siempre en `High`: una asignación que acaba de corregir el propio usuario está, por definición, confirmada — `NeedsConfirmation` (que no es más que `Confidence == Low`) sale en `false` como consecuencia directa, sin necesitar su propio campo.
+
+---
+
+## `CalendarController.cs` (Fase 5, mini-fase D, apartado 11.3/7.4 — cierra la Fase 5 entera)
+
+```csharp
+[ApiController]
+[Route("api")]
+public class CalendarController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider) : ControllerBase
+{
+    [HttpGet("calendar.ics")]
+    public async Task<ActionResult> Get()
+    {
+        var expenses = await dbContext.RecurringExpenses.AsNoTracking().ToListAsync();
+        var expenseIds = expenses.Select(expense => expense.Id).ToList();
+
+        var chargesByExpense = (await dbContext.ChargeRecords.AsNoTracking()
+            .Where(charge => expenseIds.Contains(charge.RecurringExpenseId))
+            .ToListAsync())
+            .ToLookup(charge => charge.RecurringExpenseId);
+
+        var settings = await dbContext.AppSettings.AsNoTracking().FirstOrDefaultAsync() ?? new AppSettings();
+        var now = timeProvider.GetUtcNow();
+
+        var ics = IcsCalendarBuilder.Build(expenses, chargesByExpense, DateOnly.FromDateTime(now.UtcDateTime), settings.ReminderDaysBefore, settings.ReminderHour, now);
+
+        return File(Encoding.UTF8.GetBytes(ics), "text/calendar; charset=utf-8", "subscription-manager.ics");
+    }
+}
+```
+
+Un controller nuevo, pequeñísimo, solo para `GET /api/calendar.ics` — "el calendario completo" del apartado 7.4 no pertenece a ningún recurso concreto (no es "los gastos", no es "las importaciones"), así que no tenía sitio natural dentro de ningún controller ya existente; es la misma razón por la que `SummaryController`/`ForecastController` son controllers propios de una sola acción cada uno, en vez de métodos sueltos colgados de `RecurringExpensesController`.
+
+**La única diferencia real con `RecurringExpensesController.GetCalendar` es qué lista de gastos se pasa a `IcsCalendarBuilder.Build`.** Aquí es `dbContext.RecurringExpenses.AsNoTracking().ToListAsync()` entero, sin ningún filtro por `Status` — igual que ya hace `SummaryController.Get()` (ver más arriba): los gastos `Paused`/`Cancelled`/incompletos no quedan fuera a propósito, simplemente `RecurringExpenseOccurrences`/`UpcomingEventCalculator` ya no les generan cobros futuros, así que no aportan ningún `VEVENT` por su cuenta.
+
+**Mismo patrón de cabeceras de respuesta que `RecurringExpensesController.GetCalendar`**: `File(bytes, "text/calendar; charset=utf-8", "subscription-manager.ics")`, con el mismo nombre de fichero literal para los dos endpoints — el apartado 11.3 solo da un nombre de fichero, sin distinguir entre "completo" y "de un gasto".

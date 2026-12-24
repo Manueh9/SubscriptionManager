@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fases 2, 3 y 4 completas)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera.
+> **Estado (Fases 2, 3, 4 y 5 completas)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera. Del apartado 11.3 (calendario ICS), `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics` — con esto se cierra la Fase 5 entera.
 
 ---
 
@@ -17,7 +17,8 @@
 5. [Forecast](#-forecast)
 6. [Catalog](#-catalog)
 7. [Imports](#-imports)
-8. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+8. [Calendar](#-calendar)
+9. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -239,6 +240,18 @@ Borra un cobro — solo si pertenece al gasto `{id}` de la ruta.
 **Respuesta `204 No Content`.**
 
 **Respuesta `404 Not Found`** — no existe ningún gasto con ese `id`, o ningún cobro con ese `chargeId` **perteneciente a ese gasto**.
+
+---
+
+### `GET /api/expenses/{id}/calendar.ics`
+
+Spec 11.3/7.4: solo los eventos de este gasto — fecha límite de baja, fin de promoción/prueba/permanencia, y sus cobros de los próximos 12 meses. Alimenta el botón "Añadir el límite a mi calendario".
+
+**Respuesta `200 OK`** — fichero `.ics` descargable:
+- `Content-Type: text/calendar; charset=utf-8`
+- `Content-Disposition: attachment; filename="subscription-manager.ics"`
+
+**Respuesta `404 Not Found`** — no existe ningún gasto con ese `id`.
 
 ---
 
@@ -537,6 +550,22 @@ Cancela y borra la sesión — ningún fichero ni ninguna detección sobrevive. 
 
 ---
 
+## 📅 Calendar
+
+El calendario `.ics` (apartado 11.3). Generador propio, sin librerías externas — ver [Calendar.es.md](../CodeGuide/Calendar.es.md).
+
+### `GET /api/calendar.ics`
+
+Calendario completo de los próximos 12 meses: un evento por cada cobro futuro de cada gasto, su fecha límite de baja, y el fin de cualquier promoción/prueba/permanencia.
+
+**Respuesta `200 OK`** — fichero `.ics` descargable:
+- `Content-Type: text/calendar; charset=utf-8`
+- `Content-Disposition: attachment; filename="subscription-manager.ics"`
+
+El fichero no se actualiza solo — si cambia algún gasto, hay que volver a generarlo.
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -550,4 +579,4 @@ Cancela y borra la sesión — ningún fichero ni ninguna detección sobrevive. 
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-21 (Fase 4 completa, mini-fase H3)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-24 (Fase 5 completa, mini-fase D)</sub></p>
