@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SubscriptionManager.API.Calculation;
+using SubscriptionManager.API.Calendar;
 using SubscriptionManager.API.Catalog;
 using SubscriptionManager.API.DTO;
 using SubscriptionManager.API.Domain.Entities;
@@ -323,6 +325,39 @@ public class RecurringExpensesController(SubscriptionManagerDbContext dbContext,
         await dbContext.SaveChangesAsync();
 
         return NoContent();
+    }
+
+    #endregion
+
+    #region Calendar
+
+    /// <summary>
+    /// Spec 11.3/7.4 — this expense's own .ics calendar: its cancellation deadline, the end of
+    /// any promo/trial/commitment period, and its charges for the next 12 months.
+    /// </summary>
+    /// <param name="id">Expense id.</param>
+    /// <returns>A downloadable .ics file, or 404 if the expense doesn't exist.</returns>
+    [HttpGet("{id:int}/calendar.ics")]
+    public async Task<ActionResult> GetCalendar(int id)
+    {
+        var expense = await dbContext.RecurringExpenses.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id);
+
+        if (expense is null)
+        {
+            return NotFound();
+        }
+
+        var chargesByExpense = (await dbContext.ChargeRecords.AsNoTracking()
+            .Where(charge => charge.RecurringExpenseId == id)
+            .ToListAsync())
+            .ToLookup(charge => charge.RecurringExpenseId);
+
+        var settings = await dbContext.AppSettings.AsNoTracking().FirstOrDefaultAsync() ?? new AppSettings();
+        var now = timeProvider.GetUtcNow();
+
+        var ics = IcsCalendarBuilder.Build([expense], chargesByExpense, DateOnly.FromDateTime(now.UtcDateTime), settings.ReminderDaysBefore, settings.ReminderHour, now);
+
+        return File(Encoding.UTF8.GetBytes(ics), "text/calendar; charset=utf-8", "subscription-manager.ics");
     }
 
     #endregion

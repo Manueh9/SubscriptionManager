@@ -31,7 +31,7 @@
 | 2 | Calendar & calculation engine: summary, forecast, payday, savings bucket, cancellation deadline | ✅ Done |
 | 3 | Catalog of ~33 Spanish services | ✅ Done |
 | 4 | Bank statement importer (Excel/CSV) | ✅ Done |
-| 5 | ICS calendar | 🔲 Not started |
+| 5 | ICS calendar | ✅ Done |
 | 6 | Backup (own JSON format) and Wallos import | 🔲 Not started |
 | 7 | Demo mode | 🔲 Not started |
 | 8 | Frontend (the prototype's 7 screens + the undesigned minimum) | 🔲 Not started |
@@ -106,7 +106,12 @@ Done. Excel/CSV reading, header and column detection, normalization, recurring-c
 
 ## 📅 Phase 5 — ICS Calendar
 
-Not started. `.ics` generator with charges, deadlines, and reminders (section 11.3).
+Done. `.ics` generator with charges, deadlines, and reminders (section 11.3), split into 4 sub-steps:
+
+- [x] **A — Pure RFC 5545 formatting**: `Calendar/IcsFormatting.cs`. Escapes `\`, `;`, `,` and line breaks (the backslash first, so it doesn't double-escape the backslashes the other escapes introduce) and folds a content line to 75 octets — measured in UTF-8 bytes, not `string.Length` — without splitting a multi-byte character in half. Doesn't add the final CRLF of each physical line; that's the whole document's assembly step's job (mini-phase C).
+- [x] **B — Event builders**: `Calendar/IcsEventBuilder.cs`. `BuildCharge` assembles a future charge's VEVENT (with "≈" right before the amount when it's an estimate); `BuildUpcomingEvent` assembles the one for Phase 2's four `Calculation/UpcomingEventCalculator` kinds (deadline, promo/trial/commitment end) — only the deadline carries a DESCRIPTION, since it's the only one the spec gives exact wording for. Neither recomputes any date: both receive dates already computed by `RecurringExpenseOccurrences`/`UpcomingEventCalculator`. The VALARM's trigger (`BuildTrigger`) translates days+hour of notice into a duration relative to the event's own midnight, reproducing the spec's own worked example (7 days at 9:00 → `TRIGGER:-P6DT15H`).
+- [x] **C — Calendar assembly**: `Calendar/IcsCalendarBuilder.cs`. One single method serves both "every expense" and "a single one" (mini-phase D) — the difference is only how many items the list it receives has. A 12-month window via `DateOnly.AddMonths(12)`, not a fixed day count. `Calculation/UpcomingEventCalculator` gained an optional `horizon` parameter (defaulting to `today+90`, as always) so this assembly could ask it for the same four-event-kind logic with the 12-month window, without duplicating it — its earlier callers (summary, expense detail) didn't change.
+- [x] **D — Endpoints**, closing Phase 5 entirely: `GET /api/calendar.ics` (`CalendarController.cs`, new — "the full calendar" doesn't belong to any existing resource) and `GET /api/expenses/{id}/calendar.ics` (`RecurringExpensesController.GetCalendar`, alongside that resource's other endpoints). Both call the same `IcsCalendarBuilder.Build` — only how many expenses the list holds changes; `File(bytes, "text/calendar; charset=utf-8", "subscription-manager.ics")` lets ASP.NET Core set `Content-Type` and `Content-Disposition: attachment` without building them by hand.
 
 ## 💾 Phase 6 — Backup & Wallos
 
@@ -132,4 +137,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-21 (Phase 4 complete, mini-phase H3)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-24 (Phase 5 complete, mini-phase D)</sub></p>
