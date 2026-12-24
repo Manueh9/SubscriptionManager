@@ -114,3 +114,52 @@ public static class IcsEventBuilder
 **El formato de duración omite la parte que falte, no la deja en cero.** Con antelación exacta de días completos (`ReminderHour = 0`) el resultado es `-P7D`, sin ningún `T`; con menos de un día completo (p. ej. 1 día de antelación a las 23:00, solo 1 hora de diferencia) es `-PT1H`, sin ningún `D`. Ambas formas son duraciones válidas de RFC 5545 — la gramática permite una parte de fecha sola, una parte de hora sola, o las dos juntas.
 
 **`FormatAmount` es la primera vez que el backend convierte un `decimal` a texto para que lo lea una persona.** Hasta ahora el backend solo había *redondeado* importes para JSON (`ApiRounding`) o *parseado* texto hacia `decimal` (`Import/AmountParsing.cs`) — nunca al revés. `"0.00"` con `CultureInfo.InvariantCulture` fija siempre dos decimales (12 € sale como `12,00 €`, no `12 €`), y el `.Replace('.', ',')` final pasa del punto decimal invariante a la coma española que pide el ejemplo de la spec.
+
+---
+
+## `IcsCalendarBuilder.cs` — mini-fase C
+
+```csharp
+public static class IcsCalendarBuilder
+{
+    private const int WindowMonths = 12;
+
+    public static string Build(IReadOnlyList<RecurringExpense> expenses, ILookup<int, ChargeRecord> chargesByExpense, DateOnly today, int reminderDaysBefore, int reminderHour, DateTimeOffset generatedAt)
+    {
+        var horizon = today.AddMonths(WindowMonths);
+        var lines = new List<string> { "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Subscription Manager//ES", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Subscription Manager" };
+
+        foreach (var expense in expenses)
+        {
+            var charges = chargesByExpense[expense.Id].ToList();
+
+            foreach (var chargeDate in RecurringExpenseOccurrences.FutureOccurrences(expense, today).TakeWhile(date => date <= horizon))
+            {
+                var estimatedCharge = EstimatedChargeCalculator.Calculate(expense, chargeDate, charges);
+                lines.AddRange(IcsEventBuilder.BuildCharge(expense, chargeDate, estimatedCharge, reminderDaysBefore, reminderHour, generatedAt));
+            }
+
+            foreach (var upcomingEvent in UpcomingEventCalculator.Calculate(expense, today, charges, horizon))
+            {
+                lines.AddRange(IcsEventBuilder.BuildUpcomingEvent(upcomingEvent, expense.RemindBeforeDeadline, reminderDaysBefore, reminderHour, generatedAt));
+            }
+        }
+
+        lines.Add("END:VCALENDAR");
+
+        return string.Join("\r\n", lines.Select(IcsFormatting.FoldLine)) + "\r\n";
+    }
+}
+```
+
+**Un único método para los dos endpoints de la mini-fase D.** El apartado 7.4 pide `GET /api/calendar.ics` (todos los gastos) y `GET /api/expenses/{id}/calendar.ics` (uno solo) — la diferencia entera entre ambos es, literalmente, cuántos elementos trae `expenses`: una lista con todos los gastos activos, o una lista de un solo elemento. `Build` no sabe ni le importa cuál de los dos casos es; no hace falta ningún parámetro ni rama de código para distinguirlos.
+
+**`today.AddMonths(12)`, no `today.AddDays(365)`.** El apartado 11.3 dice "de hoy a hoy + 12 meses" tal cual — un salto de 12 meses de calendario, no un número fijo de días (que variaría según los años bisiestos o qué meses concretos caigan en la ventana). `AddMonths` conserva el mismo día del mes siempre que el mes destino lo tenga (y lo recorta al último día si no, como el resto de .NET).
+
+**Reutiliza el `UpcomingEventCalculator` de la Fase 2 con su nuevo parámetro `horizon`, no una copia con la ventana de 12 meses incrustada.** Ver la nota correspondiente en [Calculation.es.md](./Calculation.es.md) — ese método ganó un `horizon` opcional precisamente para que este `Build` pudiera pedirle la misma lógica de los cuatro tipos de evento con una ventana distinta, sin duplicar ni un `if`.
+
+**Ningún filtro de `Status`/`IsIncomplete` aquí tampoco.** Igual que en `UpcomingEventCalculator`, `RecurringExpenseOccurrences.FutureOccurrences` ya devuelve una secuencia vacía para un gasto `Paused`/`Cancelled`/incompleto — así que un gasto así, simplemente, no aporta ningún evento de cobro al calendario, sin que `IcsCalendarBuilder` tenga que comprobarlo por su cuenta.
+
+**Cada línea se pliega exactamente igual, venga de la cabecera, de un evento o del pie.** `lines.Select(IcsFormatting.FoldLine)` se aplica una sola vez, al final, sobre la lista entera ya completa — ninguna otra parte del código (ni `IcsEventBuilder`, ni las seis líneas de cabecera de aquí mismo) pliega nada por su cuenta; así el plegado es una propiedad de "cómo se serializa el documento completo", no de cada pieza que lo compone.
+
+**El CRLF final no es solo el que separa la penúltima línea de `END:VCALENDAR`.** `string.Join("\r\n", ...)` deja la última línea (`END:VCALENDAR`) sin terminador detrás; el `+ "\r\n"` de después se lo añade — sin él, el fichero entero terminaría con un `END:VCALENDAR` sin salto de línea propio, lo que algunos lectores de `.ics` no aceptan bien.

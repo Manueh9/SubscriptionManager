@@ -302,22 +302,24 @@ Las tres unidades de preaviso que admite `NoticeUnit` (no hay `Year` — un prea
 `UpcomingEvent` es un único `record` con un campo `Type` (`CancellationDeadline`/`PromoEnd`/`TrialEnd`/`CommitmentEnd`) y varios campos opcionales, en vez de cuatro `record` distintos — porque comparten lo esencial (`ExpenseId`, `ExpenseName`, `Kind`, `AccentColor`, `Type`, `Date`, `DaysLeft`) y solo difieren en 1-2 campos finales, cada uno `null` salvo para el `Type` al que pertenece.
 
 ```csharp
-public static IReadOnlyList<UpcomingEvent> Calculate(RecurringExpense expense, DateOnly today, IReadOnlyList<ChargeRecord> charges)
+public static IReadOnlyList<UpcomingEvent> Calculate(RecurringExpense expense, DateOnly today, IReadOnlyList<ChargeRecord> charges, DateOnly? horizon = null)
 {
-    var horizon = today.AddDays(90);
+    var effectiveHorizon = horizon ?? today.AddDays(90);
     var events = new List<UpcomingEvent>();
 
     var deadline = CancellationDeadlineCalculator.Calculate(expense, today);
-    if (deadline is not null && deadline.Date <= horizon) { events.Add(...); }
+    if (deadline is not null && deadline.Date <= effectiveHorizon) { events.Add(...); }
 
-    if (expense.PromoEndDate is { } promoEnd && promoEnd >= today && promoEnd <= horizon) { events.Add(...); }
-    if (expense.TrialEndDate is { } trialEnd && trialEnd >= today && trialEnd <= horizon) { events.Add(...); }
-    if (expense.CommitmentEndDate is { } commitmentEnd && commitmentEnd >= today && commitmentEnd <= horizon) { events.Add(...); }
+    if (expense.PromoEndDate is { } promoEnd && promoEnd >= today && promoEnd <= effectiveHorizon) { events.Add(...); }
+    if (expense.TrialEndDate is { } trialEnd && trialEnd >= today && trialEnd <= effectiveHorizon) { events.Add(...); }
+    if (expense.CommitmentEndDate is { } commitmentEnd && commitmentEnd >= today && commitmentEnd <= effectiveHorizon) { events.Add(...); }
 
     return events.OrderBy(e => e.Date).ToList();
 }
 ```
-Cuatro bloques independientes, uno por tipo de evento, cada uno comprobando si su propia fecha cae dentro de la ventana `[hoy, hoy+90]` (apartado 5.5). El resultado se ordena por fecha antes de devolverlo — pero esto es solo el orden **dentro de los eventos de un gasto**; el resumen (apartado 5.7, mini-fase G) es quien junta los eventos de **todos** los gastos y los reordena de verdad por fecha y luego por nombre, como pide la especificación.
+Cuatro bloques independientes, uno por tipo de evento, cada uno comprobando si su propia fecha cae dentro de la ventana `[hoy, horizonte]` (apartado 5.5, horizonte por defecto `hoy+90`). El resultado se ordena por fecha antes de devolverlo — pero esto es solo el orden **dentro de los eventos de un gasto**; el resumen (apartado 5.7, mini-fase G) es quien junta los eventos de **todos** los gastos y los reordena de verdad por fecha y luego por nombre, como pide la especificación.
+
+**El parámetro `horizon` es opcional, añadido en la Fase 5 (mini-fase C) sin tocar ningún llamador existente.** Hasta entonces, `90` estaba escrito directamente dentro del método (`const int HorizonDays = 90`); el calendario `.ics` (apartado 11.3) necesita la misma lógica de los cuatro eventos pero con una ventana de 12 meses, no de 90 días — en vez de duplicar los cuatro bloques en `Calendar/IcsCalendarBuilder.cs`, el método admite ahora un `horizon` explícito, con `null` cayendo al `hoy+90` de siempre. `ExpensesSummaryCalculator` y `RecurringExpensesController` (los dos llamadores de antes) no cambiaron ni una línea — sencillamente nunca pasan ese argumento.
 
 Dos detalles de cálculo, por tipo:
 - **`PromoEnd`**: el "importe actual por cobro" se calcula con `EstimatedChargeCalculator.Calculate(expense, promoEnd.AddDays(-1), charges)` — un día **antes** de que acabe la promo, a propósito: si se pasara `promoEnd` tal cual, el propio `EstimatedChargeCalculator` ya aplicaría su regla de "promoción terminada" (apartado 5.2) y devolvería el precio **después** de la promo, justo lo contrario de lo que este evento quiere mostrar.

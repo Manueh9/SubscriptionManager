@@ -108,6 +108,22 @@ public class UpcomingEventCalculatorTests
     }
 
     [Fact]
+    public void Calculate_IncludesAnEventBeyondTheDefault90DayHorizon_WhenGivenAWiderHorizonExplicitly()
+    {
+        var expense = new RecurringExpense(
+            $"Expense-{Guid.NewGuid()}", ExpenseKind.Insurance,
+            intervalUnit: IntervalUnit.Year, anchorDate: new DateOnly(2026, 1, 15),
+            noticeAmount: 1, noticeUnit: NoticeUnit.Month, amount: 100m);
+
+        // Same deadline as the test above (far past the default 90-day horizon) — but this
+        // time with an explicit, much wider horizon (spec 11.3's calendar passes +12 months).
+        var events = UpcomingEventCalculator.Calculate(expense, new DateOnly(2026, 1, 1), [], horizon: new DateOnly(2027, 1, 1));
+
+        var deadlineEvent = Assert.Single(events);
+        Assert.Equal(UpcomingEventType.CancellationDeadline, deadlineEvent.Type);
+    }
+
+    [Fact]
     public void Calculate_SortsMultipleEventsByDate()
     {
         var expense = new RecurringExpense(

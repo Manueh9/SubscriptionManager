@@ -16,20 +16,22 @@ namespace SubscriptionManager.API.Calculation;
 /// turns out to be the wrong call once the API/frontend actually show this.
 /// Combining and re-sorting (by date, then by expense name) across every expense is the
 /// summary's job (spec 5.7, mini-phase G) — this only returns one expense's own events,
-/// already in date order.
+/// already in date order. <paramref name="horizon"/> defaults to today+90 days (spec 5.5);
+/// the ICS calendar (spec 11.3, Fase 5) passes its own 12-month window instead — the four
+/// event kinds themselves never change, only how far ahead to look for them.
 /// </summary>
 public static class UpcomingEventCalculator
 {
-    private const int HorizonDays = 90;
+    private const int DefaultHorizonDays = 90;
 
-    public static IReadOnlyList<UpcomingEvent> Calculate(RecurringExpense expense, DateOnly today, IReadOnlyList<ChargeRecord> charges)
+    public static IReadOnlyList<UpcomingEvent> Calculate(RecurringExpense expense, DateOnly today, IReadOnlyList<ChargeRecord> charges, DateOnly? horizon = null)
     {
-        var horizon = today.AddDays(HorizonDays);
+        var effectiveHorizon = horizon ?? today.AddDays(DefaultHorizonDays);
         var events = new List<UpcomingEvent>();
 
         var deadline = CancellationDeadlineCalculator.Calculate(expense, today);
 
-        if (deadline is not null && deadline.Date <= horizon)
+        if (deadline is not null && deadline.Date <= effectiveHorizon)
         {
             events.Add(new UpcomingEvent(
                 expense.Id,
@@ -44,7 +46,7 @@ public static class UpcomingEventCalculator
                 NoticeUnit: expense.NoticeUnit));
         }
 
-        if (expense.PromoEndDate is { } promoEnd && promoEnd >= today && promoEnd <= horizon)
+        if (expense.PromoEndDate is { } promoEnd && promoEnd >= today && promoEnd <= effectiveHorizon)
         {
             // The amount charged right up until the promo ends — a day before, so the
             // PromoEndDate override inside EstimatedChargeCalculator doesn't kick in yet.
@@ -62,7 +64,7 @@ public static class UpcomingEventCalculator
                 PriceAfterPromo: expense.PriceAfterPromo));
         }
 
-        if (expense.TrialEndDate is { } trialEnd && trialEnd >= today && trialEnd <= horizon)
+        if (expense.TrialEndDate is { } trialEnd && trialEnd >= today && trialEnd <= effectiveHorizon)
         {
             // The first real charge is the first occurrence on/after TrialEndDate itself
             // (spec 5.1: a charge landing exactly on TrialEndDate is still charged).
@@ -82,7 +84,7 @@ public static class UpcomingEventCalculator
                 FirstChargeAfterTrialAmount: firstChargeAmount));
         }
 
-        if (expense.CommitmentEndDate is { } commitmentEnd && commitmentEnd >= today && commitmentEnd <= horizon)
+        if (expense.CommitmentEndDate is { } commitmentEnd && commitmentEnd >= today && commitmentEnd <= effectiveHorizon)
         {
             events.Add(new UpcomingEvent(
                 expense.Id,
