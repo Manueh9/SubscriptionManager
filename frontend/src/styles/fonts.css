@@ -1,0 +1,15 @@
+/*
+ * Self-hosted fonts, imported from npm packages instead of a Google Fonts <link>.
+ * Spec 14: "la app no hace ninguna petición de red saliente" — a CDN font link would
+ * violate that at the first paint of every screen, so both typefaces ship as local
+ * files via their own packages instead.
+ */
+
+/* Geist (sans) — official package, raw @font-face CSS entry point (the JS entry points
+   under geist/font/* are next/font-oriented and don't apply outside Next.js). */
+@import "geist/css/sans.css";
+
+/* Fraunces (serif) — variable font, "standard" axis set (weight + optical size, upright
+   only); we don't need the italic or soft/wonk variants this package also offers.
+   The package registers the family as "Fraunces Variable" (see tokens.css --font-serif). */
+@import "@fontsource-variable/fraunces/standard.css";

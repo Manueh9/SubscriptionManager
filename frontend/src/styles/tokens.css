@@ -1,0 +1,31 @@
+/*
+ * Design tokens — "medianoche" theme (docs/Design/Dashboard.es.md, section 2).
+ * Only this one theme ships in v1; the other three ("esmeralda", "burdeos", "marfil")
+ * are documented there too, for a possible future theme switcher, but aren't wired up here.
+ */
+:root {
+  /* Color */
+  --color-page: #070b14;
+  --color-page-glow: rgba(180, 195, 220, 0.08);
+  --color-text: #e9edf4;
+  --color-muted: #8f99aa;
+  --color-line: #1b2333;
+  --color-accent: #c9d3e2;
+  --gradient-pill: linear-gradient(180deg, #f6f8fb, #b7c2d3);
+  --color-pill-ink: #070b14;
+  --gradient-card-base: linear-gradient(135deg, #191a20, #0d0e12);
+
+  /* Chart colors, most-to-least spend */
+  --chart-color-1: rgb(238, 242, 248);
+  --chart-color-2: rgb(201, 211, 226);
+  --chart-color-3: rgb(148, 162, 184);
+  --chart-color-4: rgb(95, 110, 134);
+
+  /* Typography — font files loaded in fonts.css; family names as each package registers them */
+  --font-serif: "Fraunces Variable", serif;
+  --font-sans: "Geist", sans-serif;
+
+  /* Layout */
+  --layout-max-width: 1220px;
+  --layout-padding-inline: clamp(20px, 4vw, 64px);
+}

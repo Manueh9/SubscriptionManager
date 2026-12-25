@@ -132,7 +132,9 @@ Completa. Modo demo con el juego de datos de prueba, fechas desplazadas a "hoy" 
 
 ## 🖥 Fase 8 — Frontend
 
-Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resumen, Detalle, Previsión, Nuevo gasto) más lo que no está dibujado (menú de ajustes, gastos pausados/incompletos, banda de demo). El [diseño del Dashboard](../Design/Dashboard.es.md) se adapta aquí con los cambios del apartado 12.3 (Gasto en vez de Suscripción, grabado por tipo en vez de por categoría, etc.) — no se descarta.
+En curso. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resumen, Detalle, Previsión, Nuevo gasto) más lo que no está dibujado (menú de ajustes, gastos pausados/incompletos, banda de demo). El [diseño del Dashboard](../Design/Dashboard.es.md) se adapta aquí con los cambios del apartado 12.3 (Gasto en vez de Suscripción, grabado por tipo en vez de por categoría, etc.) — no se descarta. Troceada en 9 mini-fases: **A** cimientos, **B** a **H** las 7 pantallas en el orden exacto del apartado 13 (Resumen, Detalle, Nuevo gasto/Editar, Previsión, Importar, Tu foto, Bienvenida), **I** lo mínimo del apartado 12.2.
+
+- [x] **A — Cimientos**: React 19 + Vite 8 + TypeScript 7 (`npm create vite@latest`), CSS plano (sin Tailwind) y GSAP — sin librería de animación con capa de abstracción propia, igual decisión que el resto del proyecto de evitar dependencias que no hagan falta. `src/styles/tokens.css` recoge los tokens de diseño del tema "medianoche" (único que sale en v1 — los otros tres de `Dashboard.es.md` quedan documentados pero sin cablear), `src/styles/global.css` el reset y las utilidades compartidas (`.tabular-nums`, `.label`, el bloqueo de animación de `prefers-reduced-motion` como red de seguridad además del `gsap.matchMedia()` que hará cada componente). Las dos tipografías (Fraunces, Geist) se autoalojan vía paquetes npm (`@fontsource-variable/fraunces`, `geist`) en vez de un enlace a Google Fonts — el apartado 14 exige que la app no haga ninguna petición de red saliente, y un CDN de fuentes la rompería en el primer pintado de cada pantalla. `src/api/` es el cliente tipado contra `docs/Api/Api.es.md` entero (un `fetch` propio sin librería, con `ApiError` consciente del `ProblemDetails`/`ValidationProblemDetails` en español que ya devuelve el backend) y `src/routes/` lleva un componente vacío por pantalla con el enrutado básico ya montado (`react-router` 7). En el backend, `Program.cs` gana una política de CORS (`AddCors`/`UseCors`, solo en `Development`) para el origen del servidor de desarrollo de Vite (`http://localhost:5173`) — aplazada desde la Fase 0 a propósito, hasta que existiera un frontend real contra el que configurarla.
 
 ---
 
@@ -146,4 +148,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-25 (Fase 7 completa, mini-fase C)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 8, mini-fase A)</sub></p>

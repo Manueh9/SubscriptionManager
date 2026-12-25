@@ -132,7 +132,9 @@ Done. Demo mode using the test dataset, with dates shifted to "today" (section 1
 
 ## 🖥 Phase 8 — Frontend
 
-Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, Detail, Forecast, New Expense) plus what isn't drawn (settings menu, paused/incomplete expenses, demo banner). The [Dashboard design](../Design/Dashboard.es.md) gets adapted here with section 12.3's changes (Expense instead of Subscription, engraving by type instead of by category, etc.) — not discarded.
+In progress. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, Detail, Forecast, New Expense) plus what isn't drawn (settings menu, paused/incomplete expenses, demo banner). The [Dashboard design](../Design/Dashboard.es.md) gets adapted here with section 12.3's changes (Expense instead of Subscription, engraving by type instead of by category, etc.) — not discarded. Split into 9 sub-steps: **A** foundations, **B** through **H** the 7 screens in section 13's exact order (Summary, Detail, New Expense/Edit, Forecast, Import, Your Picture, Welcome), **I** section 12.2's minimum.
+
+- [x] **A — Foundations**: React 19 + Vite 8 + TypeScript 7 (`npm create vite@latest`), plain CSS (no Tailwind) and GSAP — no animation library with its own abstraction layer, the same call the rest of the project has made against dependencies that aren't needed. `src/styles/tokens.css` holds the "medianoche" theme's design tokens (the only one shipping in v1 — the other three from `Dashboard.es.md` stay documented but unwired), `src/styles/global.css` the reset and shared utilities (`.tabular-nums`, `.label`, a `prefers-reduced-motion` animation lockdown as a safety net alongside the `gsap.matchMedia()` each component will add). Both typefaces (Fraunces, Geist) are self-hosted via npm packages (`@fontsource-variable/fraunces`, `geist`) instead of a Google Fonts link — section 14 requires the app make no outbound network request, and a font CDN would break that on every screen's first paint. `src/api/` is the typed client against the whole of `docs/Api/Api.es.md` (a plain `fetch` wrapper, no library, with an `ApiError` aware of the backend's Spanish `ProblemDetails`/`ValidationProblemDetails`) and `src/routes/` carries one empty component per screen with basic routing already wired (`react-router` 7). On the backend, `Program.cs` gains a CORS policy (`AddCors`/`UseCors`, `Development` only) for Vite's dev server origin (`http://localhost:5173`) — deliberately deferred since Phase 0, until a real frontend existed to configure it against.
 
 ---
 
@@ -146,4 +148,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-25 (Phase 7 complete, mini-phase C)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 8, mini-phase A)</sub></p>

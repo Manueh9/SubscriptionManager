@@ -8,6 +8,12 @@ using SubscriptionManager.API.Imports;
 using SubscriptionManager.API.Infrastructure;
 using SubscriptionManager.API.Infrastructure.Persistence;
 
+// Vite's dev server origin (spec 14's "no outbound network requests" is about the app's own
+// calls out, not about the browser's same-origin policy — the frontend still needs CORS to
+// reach the API from a different port during development).
+const string FrontendDevCorsPolicy = "FrontendDev";
+const string FrontendDevOrigin = "http://localhost:5173";
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.ConfigureKestrel(options =>
@@ -24,6 +30,9 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
+
+builder.Services.AddCors(options => options.AddPolicy(FrontendDevCorsPolicy, policy =>
+    policy.WithOrigins(FrontendDevOrigin).AllowAnyMethod().AllowAnyHeader()));
 
 builder.Services.AddExceptionHandler<ArgumentExceptionHandler>();
 builder.Services.AddExceptionHandler<DbUpdateExceptionHandler>();
@@ -55,6 +64,7 @@ app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.UseCors(FrontendDevCorsPolicy);
 }
 
 app.UseHttpsRedirection();
