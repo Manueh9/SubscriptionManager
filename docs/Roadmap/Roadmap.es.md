@@ -118,7 +118,7 @@ Completa. Generador de `.ics` con cobros, fechas límite y avisos (apartado 11.3
 En progreso. Exportar/restaurar copia JSON propia e importar desde Wallos (apartados 11.1 y 11.2), troceada en 4 mini-fases:
 
 - [x] **A — Exportar backup**: `Backup/BackupDocument.cs`/`BackupBuilder.cs` (puros, sin acceso a la base de datos) arman la copia de seguridad entera — ajustes, cada gasto con todos sus campos propios y sus cobros/historial de precios anidados, perfiles de importación guardados — excluyendo todo lo `IsDemo`. Ningún campo calculado de la Fase 2 viaja en el backup, a propósito: una copia restaurada más tarde debe recalcularlos frescos, no resucitar los de cuando se exportó. `GET /api/backup` (`BackupController.cs`, nuevo) la descarga como `.json` con nombre fechado (`subscription-manager-2026-11-20.json`), serializando a mano con la misma configuración JSON (camelCase, enums como su nombre) que usa el resto de la API — inyectada vía `IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>`, no reconstruida aparte.
-- [ ] **B — Restaurar backup**: validar `format`/`version`; copiar el `.db` a `backups/`; borrar todo y cargar la copia dentro de una transacción, sin tocar nada si algo falla; `POST /api/backup/restore` (multipart).
+- [x] **B — Restaurar backup**: `POST /api/backup/restore` (multipart). Valida `format`/`version` antes de cualquier efecto secundario; fuerza un `PRAGMA wal_checkpoint(FULL)` y copia el `.db` a `backups/` (`DatabaseMigrationService.BackUpNow`, extraído del arranque y ahora público, reutilizado tal cual); dentro de una transacción, `ExecuteDeleteAsync` por tabla (hijos antes que padres) y recarga cada fila desde la copia — los ids nacen nuevos, pero `PriceHistory.ChangedAt` se restaura exacto (su constructor `internal`, porque es un dato real del corte de 12 meses del apartado 5.6, no metadatos); el estado de cada gasto se restaura con `ChangeStatus` cuando no es `Active` (el constructor siempre arranca ahí). Si algo falla, la transacción se deshace sola y no cambia nada.
 - [ ] **C — Motor de mapeo de Wallos**: parseo de los dos formatos de JSON de Wallos, extracción de nombre/importe/ciclo/fecha/estado/descripción/tipo con sus avisos.
 - [ ] **D — Endpoints de Wallos**: `POST /api/import/wallos/preview` y `POST /api/import/wallos/commit`.
 
@@ -142,4 +142,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6, mini-fase A)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6, mini-fase B)</sub></p>

@@ -610,3 +610,14 @@ Ver [Backup.es.md](./Backup.es.md) para el detalle de `BackupBuilder`/`BackupDoc
 **`IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>` inyectado en vez de construir un `JsonSerializerOptions` a mano.** `File(byte[], ...)` no pasa por el formateador de salida normal (el que aplicaría solo, sin pedírselo, las convenciones JSON de `Program.cs`: camelCase, enums como su nombre de miembro) — hay que serializar a mano con `JsonSerializer.SerializeToUtf8Bytes`, y la única forma de no duplicar esa configuración (con el riesgo de que las dos diverjan algún día) es inyectar la instancia que ASP.NET Core ya configuró.
 
 **`exportedAt` se lee una sola vez y se usa dos veces**: como el `ExportedAt` del documento y como la fecha del nombre del fichero — tienen que ser el mismo instante exacto, no dos llamadas distintas a "qué hora es ahora".
+
+### `Restore(IFormFile file)` — `POST /api/backup/restore` (Fase 6, mini-fase B)
+
+Ver [Backup.es.md](./Backup.es.md) para el detalle línea a línea de los cuatro pasos del apartado 11.1 (validar, copiar el `.db`, borrar y recargar en una transacción, deshacer todo si algo falla). Resumen de las decisiones propias de este endpoint:
+
+- **La validación de `format`/`version` va antes que cualquier efecto secundario** — un fichero corrupto o de otra versión se rechaza con `400` sin haber tocado el disco ni la base de datos.
+- **`PRAGMA wal_checkpoint(FULL)` antes de la copia de seguridad**, porque SQLite en modo WAL puede tener escrituras recientes solo en el fichero `-wal` — sin este paso, la copia de seguridad podría no ser completa.
+- **`DatabaseMigrationService.BackUpNow`**, el mismo método que ya usaba el arranque de la app antes de una migración pendiente, ahora público y reutilizado aquí.
+- **`ExecuteDeleteAsync` por tabla**, en orden hijos-antes-que-padres, en vez de cargar y borrar entidad a entidad.
+- **Los ids nacen nuevos**; `PriceHistory.ChangedAt` es la única marca de tiempo que sí se restaura exacta (vía su constructor `internal`), porque es un dato real (el corte de 12 meses del apartado 5.6), no solo metadatos de administración como `CreatedAt`/`UpdatedAt`/`LastUsedAt`.
+- **El estado de cada gasto se restaura con `ChangeStatus`** después de construirlo, porque el constructor siempre empieza en `Active` — y solo cuando el estado de la copia es distinto de `Active`, porque `ChangeStatus` rechaza pedir el mismo estado que ya hay.

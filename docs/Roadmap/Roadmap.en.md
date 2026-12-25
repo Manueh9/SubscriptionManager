@@ -118,7 +118,7 @@ Done. `.ics` generator with charges, deadlines, and reminders (section 11.3), sp
 In progress. Export/restore of the own JSON backup, and import from Wallos (sections 11.1 and 11.2), split into 4 sub-steps:
 
 - [x] **A — Export the backup**: `Backup/BackupDocument.cs`/`BackupBuilder.cs` (pure, no database access) assemble the whole backup — settings, each expense with all its own fields and its charges/price history nested underneath, saved import profiles — excluding anything `IsDemo`. No Phase 2 calculated field travels in the backup, on purpose: a backup restored later should recompute them fresh, not resurrect the ones from export time. `GET /api/backup` (`BackupController.cs`, new) downloads it as a dated `.json` file (`subscription-manager-2026-11-20.json`), serialized by hand with the same JSON conventions (camelCase, enums as their member name) the rest of the API already uses — injected via `IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>`, not rebuilt separately.
-- [ ] **B — Restore the backup**: validate `format`/`version`; back up the `.db` file to `backups/`; wipe everything and load the copy inside a transaction, touching nothing if anything fails; `POST /api/backup/restore` (multipart).
+- [x] **B — Restore the backup**: `POST /api/backup/restore` (multipart). Validates `format`/`version` before any side effect; forces a `PRAGMA wal_checkpoint(FULL)` and backs up the `.db` to `backups/` (`DatabaseMigrationService.BackUpNow`, extracted from startup and now public, reused as-is); inside a transaction, `ExecuteDeleteAsync` per table (children before parents) and reloads every row from the backup — rows get fresh ids, but `PriceHistory.ChangedAt` is restored exactly (its `internal` constructor, since it's real data for spec 5.6's 12-month cutoff, not bookkeeping); each expense's status is restored via `ChangeStatus` when it isn't `Active` (the constructor always starts there). If anything fails, the transaction rolls itself back and nothing changes.
 - [ ] **C — Wallos mapping engine**: parsing both of Wallos's JSON formats, extracting name/amount/cycle/date/status/description/kind with their warnings.
 - [ ] **D — Wallos endpoints**: `POST /api/import/wallos/preview` and `POST /api/import/wallos/commit`.
 
@@ -142,4 +142,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-25 (Phase 6, mini-phase A)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 6, mini-phase B)</sub></p>

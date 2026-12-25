@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fases 2, 3, 4 y 5 completas, Fase 6 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera. Del apartado 11.3 (calendario ICS), `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics` — con esto se cierra la Fase 5 entera. Del apartado 11.1 (copia de seguridad), ya implementado `GET /api/backup` (mini-fase A); faltan `POST /api/backup/restore` y los dos endpoints de importación desde Wallos (mini-fases B a D).
+> **Estado (Fases 2, 3, 4 y 5 completas, Fase 6 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera. Del apartado 11.3 (calendario ICS), `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics` — con esto se cierra la Fase 5 entera. Del apartado 11.1 (copia de seguridad), ya implementados `GET /api/backup` y `POST /api/backup/restore` (mini-fases A y B); faltan los dos endpoints de importación desde Wallos (mini-fases C y D).
 
 ---
 
@@ -598,6 +598,18 @@ Exporta todo: ajustes, gastos con sus cobros e historial de precios, y perfiles 
 
 ---
 
+### `POST /api/backup/restore`
+
+Spec 11.1: restaura una copia de seguridad (multipart, campo `file`). Valida `format`/`version`, copia el `.db` actual a `backups/` por seguridad, y **sustituye todos los datos actuales** por los de la copia, dentro de una transacción — si algo falla, no se cambia nada. Los ids de cada fila nacen nuevos al restaurar (no se reutilizan los del fichero); el historial de precios conserva su fecha exacta.
+
+**La interfaz debe pedir confirmación antes de llamar a este endpoint**: "Se sustituirán todos tus datos actuales".
+
+**Respuesta `204 No Content`.**
+
+**Respuesta `400 Bad Request`** — el fichero no es un JSON válido, no es una copia de seguridad reconocida (`format` no coincide), o su `version` no está soportada.
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -611,4 +623,4 @@ Exporta todo: ajustes, gastos con sus cobros e historial de precios, y perfiles 
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6, mini-fase A)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6, mini-fase B)</sub></p>

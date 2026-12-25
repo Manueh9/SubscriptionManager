@@ -59,6 +59,43 @@ public class DatabaseMigrationServiceTests : IDisposable
     }
 
     [Fact]
+    public void BackUpNow_CopiesTheDatabaseFile_AndPrunesOldBackups()
+    {
+        var databaseFilePath = Path.Combine(_tempDirectory, "data.db");
+        var connectionString = $"Data Source={databaseFilePath}";
+        File.WriteAllText(databaseFilePath, "current-data");
+
+        var backupDirectory = Path.Combine(_tempDirectory, "backups");
+        Directory.CreateDirectory(backupDirectory);
+        for (var i = 0; i < 10; i++)
+        {
+            File.WriteAllText(Path.Combine(backupDirectory, $"data-2020010100000{i}.db"), "old-backup");
+        }
+
+        var timeProvider = new FixedTimeProvider(new DateTimeOffset(2027, 1, 10, 18, 0, 0, TimeSpan.Zero));
+
+        // Fase 6 mini-fase B's restore endpoint calls this same entry point before wiping
+        // anything — same backup, same 10-copy retention as a pending migration's.
+        DatabaseMigrationService.BackUpNow(connectionString, timeProvider);
+
+        var backupFiles = Directory.GetFiles(backupDirectory, "data-*.db");
+        Assert.Equal(10, backupFiles.Length);
+        Assert.Contains(backupFiles, f => f.Contains("20270110180000"));
+        Assert.DoesNotContain(backupFiles, f => f.Contains("data-20200101000000.db"));
+    }
+
+    [Fact]
+    public void BackUpNow_DoesNothing_WhenTheDatabaseFileDoesNotExistYet()
+    {
+        var connectionString = $"Data Source={Path.Combine(_tempDirectory, "data.db")}";
+        var timeProvider = new FixedTimeProvider(new DateTimeOffset(2027, 1, 10, 18, 0, 0, TimeSpan.Zero));
+
+        DatabaseMigrationService.BackUpNow(connectionString, timeProvider);
+
+        Assert.False(Directory.Exists(Path.Combine(_tempDirectory, "backups")));
+    }
+
+    [Fact]
     public void ApplyPendingMigrations_DoesNothing_WhenNoMigrationIsPending()
     {
         var databaseFilePath = Path.Combine(_tempDirectory, "data.db");

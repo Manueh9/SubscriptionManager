@@ -32,9 +32,12 @@ public sealed record BackupSettings(
 
 /// <summary>
 /// Every <c>RecurringExpense</c> column, plus its own <see cref="Charges"/>/<see cref="PriceHistory"/>
-/// nested right underneath — spec 11.1's own example shape. <see cref="Id"/> is kept (not
-/// reassigned) so a restore reproduces the exact same database a later export would show,
-/// including anything that references an expense by id (the ICS calendar's event UIDs, for one).
+/// nested right underneath — spec 11.1's own example shape. <see cref="Id"/> travels along for
+/// reference (so the JSON itself stays legible/diffable against the live database), but
+/// restoring (mini-fase B) doesn't try to reproduce it: a restore gives every row a fresh id,
+/// same as any other "create" in this app. Nothing today keeps an id alive across a restore
+/// (the ICS calendar is generated on demand, not subscribed to), so there's no correctness
+/// reason to fight EF Core's normal id generation for this.
 /// </summary>
 public sealed record BackupExpense(
     int Id,

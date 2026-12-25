@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phases 2, 3, 4 and 5 complete, Phase 6 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete. From spec 11.3 (ICS calendar), `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics` — Phase 5 is now entirely complete too. From spec 11.1 (backup), `GET /api/backup` is already implemented (mini-phase A); `POST /api/backup/restore` and the two Wallos import endpoints are still missing (mini-phases B to D).
+> **Status (Phases 2, 3, 4 and 5 complete, Phase 6 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete. From spec 11.3 (ICS calendar), `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics` — Phase 5 is now entirely complete too. From spec 11.1 (backup), `GET /api/backup` and `POST /api/backup/restore` are already implemented (mini-phases A and B); the two Wallos import endpoints are still missing (mini-phases C and D).
 
 ---
 
@@ -598,6 +598,18 @@ Exports everything: settings, expenses with their charges and price history, and
 
 ---
 
+### `POST /api/backup/restore`
+
+Spec 11.1: restores a backup (multipart, `file` field). Validates `format`/`version`, backs up the current `.db` to `backups/` first, and **replaces all current data** with the backup's, inside a transaction — if anything fails, nothing changes. Every row gets a fresh id on restore (the file's own ids aren't reused); price history keeps its exact date.
+
+**The UI must ask for confirmation before calling this endpoint**: "This will replace all your current data".
+
+**`204 No Content` Response.**
+
+**`400 Bad Request` Response** — the file isn't valid JSON, isn't a recognized backup (`format` doesn't match), or its `version` isn't supported.
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -611,4 +623,4 @@ Exports everything: settings, expenses with their charges and price history, and
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-25 (Phase 6, mini-phase A)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 6, mini-phase B)</sub></p>
