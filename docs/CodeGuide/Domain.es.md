@@ -440,7 +440,38 @@ if (paymentsPerYear == 14 && BitOperations.PopCount((uint)extraPayMonths) != 2)
 ```
 La regla "solo con 14 pagas" del apartado 4.7, literal: con 12 pagas, `ExtraPayMonths` no se valida en absoluto (su valor no se usa para nada con 12 pagas); con 14, tiene que marcar **exactamente** dos meses — ni uno, ni tres. Mismo `BitOperations.PopCount` que ya se usó en `RecurringExpense.ChargesPerYear` para contar meses activos.
 
-El resto de la clase es idéntico en forma a `RecurringExpense`: constructor con valores por defecto, `EnsureIsValid` compartida entre el constructor y `UpdateSettings`, constructor privado para EF Core. Un detalle a propósito: `UpdateSettings` no recibe `isDemo` — activar o desactivar el modo demo es una funcionalidad propia de la Fase 7, que todavía no existe; añadirle ya un parámetro para algo que nada más puede llamar todavía sería construir por adelantado.
+El resto de la clase es idéntico en forma a `RecurringExpense`: constructor con valores por defecto, `EnsureIsValid` compartida entre el constructor y `UpdateSettings`, constructor privado para EF Core. Un detalle a propósito: `UpdateSettings` no recibe `isDemo` — activar o desactivar el modo demo es cosa de `EnableDemo`/`DisableDemo`, no de una edición normal de ajustes.
+
+```csharp
+public void EnableDemo()
+{
+    const int paydayDay = 28;
+    const int paymentsPerYear = 14;
+
+    EnsureIsValid(paydayDay, paymentsPerYear, DefaultExtraPayMonths, ReminderDaysBefore, ReminderHour);
+
+    PaydayDay = paydayDay;
+    PaymentsPerYear = paymentsPerYear;
+    ExtraPayMonths = DefaultExtraPayMonths;
+    IsDemo = true;
+}
+
+public void DisableDemo()
+{
+    PaydayDay = null;
+    PaymentsPerYear = 12;
+    ExtraPayMonths = DefaultExtraPayMonths;
+    ReminderDaysBefore = 7;
+    ReminderHour = 9;
+    IsDemo = false;
+}
+```
+
+Fase 7, mini-fase B (apartado 11.4). **`EnableDemo` fija la nómina (día 28, 14 pagas) y la pone a `true` — nada más.** El apartado 11.4 solo menciona esos tres campos ("Pone `AppSettings.IsDemo = true`, nómina el día 28 y 14 pagas") — `ReminderDaysBefore`/`ReminderHour` se quedan exactamente como estaban, nunca se tocan aquí.
+
+**`DisableDemo` sí toca todos los campos, no solo los que `EnableDemo` cambió.** El apartado 11.4 pide "devuelve los ajustes a sus valores por defecto" sin matizar cuáles — una restauración completa a los mismos literales que ya usa el constructor por defecto (`null`, `12`, `DefaultExtraPayMonths`, `7`, `9`, `false`), para que desactivar la demo deje los ajustes exactamente como estarían en una instalación nueva, no a medio camino entre "los de la demo" y "los que hubiera antes de activarla" (el apartado no pide conservar lo que había antes).
+
+**`EnableDemo` sigue llamando a `EnsureIsValid`, aunque sus valores son literales ya conocidos como válidos.** Es el mismo hábito defensivo que ya sigue cada mutador de esta clase (`UpdateSettings` también valida sus propios parámetros) — barato de mantener, y evita que una futura modificación de `EnsureIsValid` (una regla nueva, por ejemplo) se salte silenciosamente este único camino de código. `DisableDemo`, en cambio, no la llama: sus valores son los defaults de siempre, ya probados por los propios tests del constructor.
 
 ---
 

@@ -46,6 +46,45 @@ public class AppSettingsTests
         Assert.True(settings.IsDemo);
     }
 
+    [Fact]
+    public void EnableDemo_SetsPayrollToTheSpecsExactValues_AndTheFlag()
+    {
+        var settings = new AppSettings(paydayDay: 1, paymentsPerYear: 12, reminderDaysBefore: 3, reminderHour: 20);
+
+        settings.EnableDemo();
+
+        Assert.Equal(28, settings.PaydayDay);
+        Assert.Equal(14, settings.PaymentsPerYear);
+        Assert.Equal((1 << 5) | (1 << 11), settings.ExtraPayMonths); // June + December
+        Assert.True(settings.IsDemo);
+    }
+
+    [Fact]
+    public void EnableDemo_LeavesTheReminderSettingsUntouched()
+    {
+        var settings = new AppSettings(reminderDaysBefore: 3, reminderHour: 20);
+
+        settings.EnableDemo();
+
+        Assert.Equal(3, settings.ReminderDaysBefore);
+        Assert.Equal(20, settings.ReminderHour);
+    }
+
+    [Fact]
+    public void DisableDemo_ResetsEveryFieldToTheConstructorsOwnDefaults()
+    {
+        var settings = new AppSettings(paydayDay: 28, paymentsPerYear: 14, reminderDaysBefore: 1, reminderHour: 0, isDemo: true);
+
+        settings.DisableDemo();
+
+        Assert.Null(settings.PaydayDay);
+        Assert.Equal(12, settings.PaymentsPerYear);
+        Assert.Equal((1 << 5) | (1 << 11), settings.ExtraPayMonths);
+        Assert.Equal(7, settings.ReminderDaysBefore);
+        Assert.Equal(9, settings.ReminderHour);
+        Assert.False(settings.IsDemo);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(32)]

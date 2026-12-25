@@ -52,6 +52,31 @@ public class AppSettings
         ReminderHour = reminderHour;
     }
 
+    /// <summary>Spec 11.4: "Pone AppSettings.IsDemo = true, nomina el dia 28 y 14 pagas." Leaves the reminder settings untouched — the spec only calls out payroll and the flag itself.</summary>
+    public void EnableDemo()
+    {
+        const int paydayDay = 28;
+        const int paymentsPerYear = 14;
+
+        EnsureIsValid(paydayDay, paymentsPerYear, DefaultExtraPayMonths, ReminderDaysBefore, ReminderHour);
+
+        PaydayDay = paydayDay;
+        PaymentsPerYear = paymentsPerYear;
+        ExtraPayMonths = DefaultExtraPayMonths;
+        IsDemo = true;
+    }
+
+    /// <summary>Spec 11.4: "DELETE /api/demo... devuelve los ajustes a sus valores por defecto" — every field, not just the ones <see cref="EnableDemo"/> touched, back to exactly what the constructor's own defaults are.</summary>
+    public void DisableDemo()
+    {
+        PaydayDay = null;
+        PaymentsPerYear = 12;
+        ExtraPayMonths = DefaultExtraPayMonths;
+        ReminderDaysBefore = 7;
+        ReminderHour = 9;
+        IsDemo = false;
+    }
+
     private static void EnsureIsValid(int? paydayDay, int paymentsPerYear, int extraPayMonths, int reminderDaysBefore, int reminderHour)
     {
         if (paydayDay is < 1 or > 31)

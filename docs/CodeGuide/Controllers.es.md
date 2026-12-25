@@ -645,3 +645,13 @@ Ver [Wallos.es.md](./Wallos.es.md) para el detalle línea a línea de los dos en
 - **`Preview` sube el fichero como `multipart/form-data`**, igual que `POST /api/imports` y `POST /api/backup/restore` — un único patrón para "sube un fichero" en todo el proyecto.
 - **`Commit` nunca crea ningún `ChargeRecord`** (Wallos no da historial de cobros, solo una fecha de referencia) **ni fusiona con un gasto ya existente** (el apartado 11.2 no lo pide, a diferencia del importador bancario).
 - **`AmountMode.Fixed` se fija a mano**, no es un campo de la respuesta de `Preview` — Wallos solo da un precio único, nunca una variación que justificara otro modo.
+
+---
+
+## `DemoController.cs` (Fase 7, mini-fase B, apartado 11.4/7.4)
+
+Ver [Demo.es.md](./Demo.es.md) para el detalle línea a línea de `Post`/`Delete` y de `DemoDataset`/`DemoSeeder` (mini-fase A). Resumen de las decisiones clave:
+
+- **`Post` exige que no exista ningún gasto**, de cualquier tipo — `409 Conflict`, no `400`, porque el problema es el estado del servidor, no el cuerpo de la petición (que no tiene).
+- **`Delete` solo borra `RecurringExpenses.Where(IsDemo)`**, sin ningún segundo borrado de `ChargeRecord` aparte — el `ON DELETE CASCADE` real del esquema SQLite (ver [Persistence.es.md](./Persistence.es.md)) ya se encarga del resto.
+- **`EnableDemo()`/`DisableDemo()`** (nuevos en `AppSettings`, ver [Domain.es.md](./Domain.es.md)) mutan la fila de ajustes existente, nunca la sustituyen.

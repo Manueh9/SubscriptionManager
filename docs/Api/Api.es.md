@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fases 2, 3, 4 y 5 completas, Fase 6 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera. Del apartado 11.3 (calendario ICS), `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics` — con esto se cierra la Fase 5 entera. Del apartado 11.1 (copia de seguridad), ya implementados `GET /api/backup` y `POST /api/backup/restore` (mini-fases A y B). Del apartado 11.2 (Wallos), ya implementados `POST /api/import/wallos/preview` y `POST /api/import/wallos/commit` (mini-fases C y D) — con esto se cierra la Fase 6 entera (pendiente de verificar el mapeo contra un export real de Wallos, ver el CodeGuide).
+> **Estado (Fases 2, 3, 4 y 5 completas, Fase 6 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera. Del apartado 11.3 (calendario ICS), `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics` — con esto se cierra la Fase 5 entera. Del apartado 11.1 (copia de seguridad), ya implementados `GET /api/backup` y `POST /api/backup/restore` (mini-fases A y B). Del apartado 11.2 (Wallos), ya implementados `POST /api/import/wallos/preview` y `POST /api/import/wallos/commit` (mini-fases C y D) — con esto se cierra la Fase 6 entera (pendiente de verificar el mapeo contra un export real de Wallos, ver el CodeGuide). Del apartado 11.4 (modo demo), ya implementados `POST /api/demo` y `DELETE /api/demo` (mini-fases A y B); falta que lo que el usuario cree mientras dura la demo se marque también `IsDemo` (mini-fase C).
 
 ---
 
@@ -20,7 +20,8 @@
 8. [Calendar](#-calendar)
 9. [Backup](#-backup)
 10. [Wallos](#-wallos)
-11. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+11. [Demo](#-demo)
+12. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -29,7 +30,7 @@
 - URL base (desarrollo local): `http://localhost:<puerto>/api` (el puerto sale de `Properties/launchSettings.json`).
 - Todas las peticiones/respuestas usan `Content-Type: application/json`.
 - Actualmente **no hay autenticación** — la app es local-first y mono-usuario (ver [Alcance del Proyecto](../ProjectScope/ProjectScope.es.md)).
-- ✅ Dos manejadores globales de excepciones (registrados vía `app.UseExceptionHandler()`) convierten los fallos esperados en códigos de estado correctos en vez de un `500` sin control: `ArgumentExceptionHandler` traduce los fallos de las validaciones del dominio (`ArgumentException`/`ArgumentOutOfRangeException` — un `name` vacío, un `amount` que no cuadra con `amountMode`, un cambio de estado al mismo valor...) en `400 Bad Request`. `DbUpdateExceptionHandler` (violaciones reales de restricciones de base de datos → `409 Conflict`) sigue registrado, pero `RecurringExpensesController` no tiene hoy ninguna escritura que pueda chocar con una restricción única — a diferencia del modelo viejo, `RecurringExpense.Name` no tiene ninguna restricción de unicidad (decidido con Manuel, apartado 4.3) — así que, de los endpoints de abajo, ninguno devuelve `409` en la práctica todavía.
+- ✅ Dos manejadores globales de excepciones (registrados vía `app.UseExceptionHandler()`) convierten los fallos esperados en códigos de estado correctos en vez de un `500` sin control: `ArgumentExceptionHandler` traduce los fallos de las validaciones del dominio (`ArgumentException`/`ArgumentOutOfRangeException` — un `name` vacío, un `amount` que no cuadra con `amountMode`, un cambio de estado al mismo valor...) en `400 Bad Request`. `DbUpdateExceptionHandler` (violaciones reales de restricciones de base de datos → `409 Conflict`) sigue registrado, pero `RecurringExpensesController` no tiene hoy ninguna escritura que pueda chocar con una restricción única — a diferencia del modelo viejo, `RecurringExpense.Name` no tiene ninguna restricción de unicidad (decidido con Manuel, apartado 4.3). `POST /api/demo` (Fase 7) sí devuelve `409` en la práctica, pero por su cuenta, con `Problem(statusCode: 409, ...)` — no a través de ninguno de estos dos manejadores.
 - ✅ `kind`, `intervalUnit`, `amountMode`, `noticeUnit` y `status` se validan contra los valores definidos de su enum (vía `[EnumDataType]`). Un valor no definido (p. ej. `"kind": 999`) se rechaza con `400 Bad Request` por la validación de modelo integrada de `[ApiController]` de ASP.NET Core — nunca llega a la capa de dominio ni se guarda. Esta respuesta tiene una forma algo distinta a la de un `ArgumentException`: `{"title": "Petición no válida.", "status": 400, "errors": {"kind": ["El tipo de gasto indicado no es válido."]}}` (un `ValidationProblemDetails`, no el `ProblemDetails` simple que devuelven los manejadores de excepciones). El título, el mensaje y la clave del diccionario `errors` (en camelCase) se personalizan en `Program.cs`, vía `SpanishProblemDetails.Customize`.
 - El filtro `status` de `GET /api/expenses` es distinto: es un `string` normal (admite `"all"`, que no es ningún valor del enum), validado a mano en el controller, no con `[EnumDataType]`.
 - ✅ Los enums se serializan como su nombre en C# (`"status": "Active"`, no `"status": 0`) — un `JsonStringEnumConverter` registrado en `Program.cs` vía `AddJsonOptions`. Al deserializar, un valor numérico no definido (`"kind": 999`) todavía se acepta en este paso (`AllowIntegerValues` por defecto) y lo rechaza después `[EnumDataType]`, igual que antes de este converter.
@@ -667,6 +668,28 @@ Crea un gasto por cada candidato que trae el cuerpo (los que el usuario eligió 
 
 ---
 
+## 🎭 Demo
+
+El modo demo (apartado 11.4) — ver [Demo.es.md](../CodeGuide/Demo.es.md).
+
+### `POST /api/demo`
+
+Carga el juego de datos de prueba del apartado 6 (14 gastos), con `IsDemo = true` y todas sus fechas desplazadas para que siempre parezca actual. Pone `AppSettings.IsDemo = true`, nómina el día 28, 14 pagas.
+
+**Respuesta `204 No Content`.**
+
+**Respuesta `409 Conflict`** — ya existe al menos un gasto (de cualquier tipo). El modo demo solo se puede activar con la lista de gastos vacía.
+
+---
+
+### `DELETE /api/demo`
+
+Borra todos los gastos (y sus cobros/historial, en cascada) marcados `IsDemo`, y devuelve los ajustes a sus valores por defecto.
+
+**Respuesta `204 No Content`.**
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -676,8 +699,9 @@ Crea un gasto por cada candidato que trae el cuerpo (los que el usuario eligió 
 | `204 No Content` | Éxito, sin cuerpo | `DELETE` exitoso (del gasto, de un cobro, o de una sesión de importación). |
 | `400 Bad Request` | Fallo de validación del dominio, o de un enum | Una regla del apartado 4.3, un `status` de filtro no reconocido, un cambio de estado al mismo valor, un `amount` de cobro no positivo, una regla del apartado 4.7 de `PUT /api/settings`, un `days` fuera de 1-365 en `GET /api/forecast`, o un valor de enum no definido. |
 | `404 Not Found` | El recurso no existe | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` con un `id` (o `chargeId`) que no existe; `GET /api/catalog/{id}` con un `id` de catálogo que no existe; o cualquier endpoint de `/api/imports` que necesite una sesión (`POST .../files`, `PUT .../mapping`, `GET .../detections`, `POST .../commit`, `DELETE`) con una que no existe o ha caducado (o, en `PUT .../mapping`, un `fileId` que no pertenece a la sesión). |
+| `409 Conflict` | El estado actual del servidor impide la operación, no el cuerpo de la petición | `POST /api/demo` cuando ya existe al menos un gasto. |
 | `500 Internal Server Error` | Excepción realmente sin manejar | No se espera en uso normal. |
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6 completa, mini-fase D)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 7, mini-fase B)</sub></p>

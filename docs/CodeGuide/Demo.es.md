@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El modo demo (apartado 11.4) — Fase 7, mini-fase A. El dataset de 14 gastos del apartado 6 ("Juego de datos de prueba (y de la demo)"), con sus fechas desplazadas para que siempre parezca actual. Sin endpoints todavía (eso es la mini-fase B); esta carpeta solo sabe **construir y guardar** el dataset.
+El modo demo (apartado 11.4) — Fase 7, mini-fases A y B. El dataset de 14 gastos del apartado 6 ("Juego de datos de prueba (y de la demo)"), con sus fechas desplazadas para que siempre parezca actual, y los dos endpoints que lo activan/desactivan. Falta la mini-fase C: que lo que el usuario cree mientras dura la demo se marque también `IsDemo`.
 
 ---
 
@@ -73,8 +73,66 @@ public static class DemoSeeder
 
 ---
 
+## `DemoController.cs` — mini-fase B
+
+```csharp
+[ApiController]
+[Route("api/demo")]
+public class DemoController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider, CatalogService catalogService) : ControllerBase
+{
+    [HttpPost]
+    public async Task<ActionResult> Post()
+    {
+        if (await dbContext.RecurringExpenses.AnyAsync())
+        {
+            return Problem(statusCode: StatusCodes.Status409Conflict, detail: "El modo demo solo se puede activar si no hay ningún gasto.");
+        }
+
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+        await DemoSeeder.SeedAsync(dbContext, today, catalogService.Document);
+
+        var settings = await dbContext.AppSettings.FirstOrDefaultAsync();
+        if (settings is null) { settings = new AppSettings(); dbContext.AppSettings.Add(settings); }
+        settings.EnableDemo();
+
+        await dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return NoContent();
+    }
+
+    [HttpDelete]
+    public async Task<ActionResult> Delete()
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+        await dbContext.RecurringExpenses.Where(expense => expense.IsDemo).ExecuteDeleteAsync();
+
+        var settings = await dbContext.AppSettings.FirstOrDefaultAsync();
+        if (settings is not null) { settings.DisableDemo(); await dbContext.SaveChangesAsync(); }
+
+        await transaction.CommitAsync();
+
+        return NoContent();
+    }
+}
+```
+
+**`Post` comprueba "¿hay algún gasto?" antes de hacer nada más** — el apartado 11.4 lo deja explícito ("`POST /api/demo` solo funciona si no hay ningún gasto"), sin distinguir `IsDemo` o no: con cualquier gasto ya presente, real o de una demo anterior sin desactivar del todo, la petición se rechaza con `409 Conflict` (el primer uso de ese código en todo el proyecto vía `Problem(...)`, que por eso ganó su propia traducción en `SpanishProblemDetails`, ver [Infrastructure.es.md](./Infrastructure.es.md)) — nunca con `400`, porque no hay nada malo en el cuerpo de la petición (no tiene cuerpo), es el **estado** del servidor el que no lo permite todavía.
+
+**`Delete` solo borra `RecurringExpenses.Where(IsDemo)` — sin ningún segundo borrado de `ChargeRecords` por su cuenta.** A diferencia del doble filtro defensivo de `BackupBuilder` (Fase 6, un filtro en memoria, prácticamente gratis), aquí un segundo `ExecuteDeleteAsync` sería una ida y vuelta real a la base de datos para un caso que no puede ocurrir de verdad: el único sitio que crea un `ChargeRecord` con `IsDemo = true` es `DemoSeeder`, y siempre lo hace colgado de un `RecurringExpense` que también nace `IsDemo`. El borrado en cascada configurado de verdad a nivel de base de datos (`ON DELETE CASCADE`, confirmado en la migración inicial — ver [Persistence.es.md](./Persistence.es.md)) ya se encarga de los `ChargeRecord`/`PriceHistory` de cada gasto borrado, sin que EF Core necesite tenerlos cargados en memoria para ello — `ExecuteDeleteAsync` nunca los carga, pero el `ON DELETE CASCADE` del esquema SQLite actúa igual.
+
+**`EnableDemo()`/`DisableDemo()` se llaman sobre la fila de ajustes que ya hubiera (o una nueva, si todavía no existía ninguna) — nunca se sustituye el objeto `AppSettings` entero.** Ninguno de los dos borra la fila; mutan sus campos in situ, igual que cualquier otro mutador de la clase (ver [Domain.es.md](./Domain.es.md)).
+
+---
+
 ## `DemoDatasetTests.cs` / `DemoDatasetBuildTests.cs` — el test de aceptación más fuerte del proyecto
 
 `DemoDatasetTests` siembra el dataset de verdad contra una base de datos SQLite real en memoria (no objetos sueltos: `ChargeCycleCalculator` y compañía agrupan por el id real, generado por la base de datos, de cada gasto — construir los 14 `RecurringExpense` a mano sin guardarlos los dejaría a todos con `Id == 0`, mezclando los cobros de unos con otros en cualquier `ILookup`), con "hoy" fijado exactamente al 20 de noviembre de 2026 del propio dataset — desplazamiento cero — y después llama a todos los calculadores de la Fase 2/3 (`ExpensesSummaryCalculator`, `ForecastCalculator`, `CancellationDeadlineCalculator`, `ExpensePriceInfoCalculator`, `ChargeCycleCalculator`) para comprobar, cifra por cifra, la tabla de "Resultados esperados" del apartado 6 entera: total anual y mensual, totales por tipo, la hucha (total y los 6 elementos detallados), los próximos 30 días, las cifras de nómina, los 4 meses de la previsión, las dos fechas límite de los seguros, la subida de precio y el total pagado del seguro de hogar, y el anillo de días de Agua/Comunidad/IBI/Seguro de hogar. Las 15 comprobaciones pasaron a la primera, sin ningún ajuste — la validación más fuerte que ha tenido el motor de cálculo hasta ahora, porque cada número esperado viene literalmente de la especificación, no de volver a derivar la misma fórmula que se está probando.
 
 `DemoDatasetBuildTests` cubre, aparte y de forma pura (sin base de datos), lo que un desplazamiento cero no puede demostrar por sí solo: que `Build` con un desplazamiento real (+10 días en los tests) mueve de verdad la fecha de referencia, el fin de promoción de Fibra y móvil, y las 4 fechas de cobro histórico más el `ChangedAt` del cambio de precio de Seguro de hogar — todas por igual, el mismo número de días.
+
+`DemoEndpointsTests` (mini-fase B) cubre los dos endpoints a nivel HTTP: que `POST` siembra los 14 gastos y activa los ajustes de la demo; el `409` cuando ya existe un gasto; que `DELETE` borra todo lo `IsDemo` y devuelve los ajustes a sus valores por defecto; y que un gasto real, no demo, sobrevive a un `DELETE /api/demo`. `AppSettingsTests` (Fase 1, ampliado aquí) cubre `EnableDemo`/`DisableDemo` directamente sobre la entidad: la nómina exacta que fija `EnableDemo`, que deja los avisos tal cual estaban, y que `DisableDemo` repone de verdad cada campo a su valor por defecto.

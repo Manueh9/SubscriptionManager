@@ -127,7 +127,7 @@ Completa. Exportar/restaurar copia JSON propia e importar desde Wallos (apartado
 En progreso. Modo demo con el juego de datos de prueba, fechas desplazadas a "hoy" (apartado 11.4), troceada en 3 mini-fases:
 
 - [x] **A — El dataset con fechas desplazadas**: `Demo/DemoDataset.cs` (puro) construye los 14 gastos del apartado 6 — el mismo juego de datos, doble propósito: datos de prueba del motor y datos de la demo — con color/icono/`catalogId` del catálogo real, y todas las fechas (referencia, fin de promoción, cobros históricos, cambio de precio) desplazadas por la diferencia entre "hoy" y el 20-nov-2026 fijo del dataset. `Demo/DemoSeeder.cs` lo guarda de verdad (un `SaveChangesAsync` por gasto antes de construir sus cobros, igual que el resto de commits del proyecto; `ChargeSource.Demo`, reservado desde la Fase 1 sin usar hasta ahora). Validado cifra por cifra contra la tabla de "resultados esperados" del apartado 6 entera, reutilizando los calculadores reales de la Fase 2/3 — las 15 comprobaciones pasaron a la primera, el test de aceptación más fuerte del proyecto hasta ahora.
-- [ ] **B — Los dos endpoints**: `POST /api/demo` (solo si no hay ningún gasto; `AppSettings.EnableDemo()` nuevo — nómina día 28, 14 pagas) y `DELETE /api/demo` (borra todo lo `IsDemo`; `AppSettings.DisableDemo()` nuevo — vuelve a los valores por defecto).
+- [x] **B — Los dos endpoints**: `POST /api/demo` (`409 Conflict` si ya existe algún gasto — el primer uso de ese código en todo el proyecto, con su propia traducción nueva en `SpanishProblemDetails`; si no, siembra el dataset y llama a `AppSettings.EnableDemo()` nuevo) y `DELETE /api/demo` (borra `RecurringExpenses.Where(IsDemo)` — sin ningún segundo borrado de `ChargeRecord`, el `ON DELETE CASCADE` real del esquema ya se encarga; `AppSettings.DisableDemo()` nuevo, repone de verdad cada campo a su valor por defecto, no solo los que `EnableDemo` había cambiado).
 - [ ] **C — Propagar `IsDemo` a lo que cree el usuario mientras dura la demo**: tocar `RecurringExpensesController` (crear gasto, registrar cobro), `ImportsController.Commit` y `WallosImportController.Commit` para que lean `AppSettings.IsDemo` y lo pasen a los `RecurringExpense`/`ChargeRecord` que creen.
 
 ## 🖥 Fase 8 — Frontend
@@ -146,4 +146,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-25 (Fase 7, mini-fase A)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 7, mini-fase B)</sub></p>

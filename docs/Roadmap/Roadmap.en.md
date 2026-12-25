@@ -127,7 +127,7 @@ Done. Export/restore of the own JSON backup, and import from Wallos (sections 11
 In progress. Demo mode using the test dataset, with dates shifted to "today" (section 11.4), split into 3 sub-steps:
 
 - [x] **A — The dataset with shifted dates**: `Demo/DemoDataset.cs` (pure) builds section 6's 14 expenses — the same dataset, doing double duty as the engine's test data and the demo's — with color/icon/`catalogId` from the real catalog, and every date (reference, promo end, historical charges, price change) shifted by the difference between "today" and the dataset's own fixed 2026-11-20. `Demo/DemoSeeder.cs` actually persists it (one `SaveChangesAsync` per expense before building its charges, same as every other commit in the project; `ChargeSource.Demo`, reserved since Phase 1 and unused until now). Validated figure by figure against section 6's entire "expected results" table, reusing Phase 2/3's real calculators — all 15 checks passed on the first try, the strongest acceptance test the project has had so far.
-- [ ] **B — The two endpoints**: `POST /api/demo` (only if no expense exists; a new `AppSettings.EnableDemo()` — payday the 28th, 14 payments) and `DELETE /api/demo` (deletes everything `IsDemo`; a new `AppSettings.DisableDemo()` — back to the defaults).
+- [x] **B — The two endpoints**: `POST /api/demo` (`409 Conflict` if an expense already exists — the first use of that code in the whole project, with its own new translation in `SpanishProblemDetails`; otherwise seeds the dataset and calls a new `AppSettings.EnableDemo()`) and `DELETE /api/demo` (deletes `RecurringExpenses.Where(IsDemo)` — no second `ChargeRecord` delete, the schema's real `ON DELETE CASCADE` already handles it; a new `AppSettings.DisableDemo()` genuinely resets every field to its default, not just the ones `EnableDemo` had changed).
 - [ ] **C — Propagating `IsDemo` to whatever the user creates while the demo lasts**: touching `RecurringExpensesController` (create expense, register charge), `ImportsController.Commit` and `WallosImportController.Commit` so they read `AppSettings.IsDemo` and pass it to the `RecurringExpense`/`ChargeRecord`s they create.
 
 ## 🖥 Phase 8 — Frontend
@@ -146,4 +146,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-25 (Phase 7, mini-phase A)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 7, mini-phase B)</sub></p>
