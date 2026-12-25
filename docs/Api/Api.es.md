@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fases 2, 3, 4 y 5 completas)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera. Del apartado 11.3 (calendario ICS), `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics` — con esto se cierra la Fase 5 entera.
+> **Estado (Fases 2, 3, 4 y 5 completas, Fase 6 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera. Del apartado 11.3 (calendario ICS), `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics` — con esto se cierra la Fase 5 entera. Del apartado 11.1 (copia de seguridad), ya implementado `GET /api/backup` (mini-fase A); faltan `POST /api/backup/restore` y los dos endpoints de importación desde Wallos (mini-fases B a D).
 
 ---
 
@@ -18,7 +18,8 @@
 6. [Catalog](#-catalog)
 7. [Imports](#-imports)
 8. [Calendar](#-calendar)
-9. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+9. [Backup](#-backup)
+10. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -566,6 +567,37 @@ El fichero no se actualiza solo — si cambia algún gasto, hay que volver a gen
 
 ---
 
+## 💾 Backup
+
+La copia de seguridad en un JSON propio (apartado 11.1) — ver [Backup.es.md](../CodeGuide/Backup.es.md).
+
+### `GET /api/backup`
+
+Exporta todo: ajustes, gastos con sus cobros e historial de precios, y perfiles de importación guardados. Excluye cualquier dato `IsDemo`. Ningún campo calculado (los de la Fase 2: `nextChargeDate`, `cycleProgress`...) viaja en el backup — solo las columnas que de verdad se guardan.
+
+**Respuesta `200 OK`** — fichero `.json` descargable:
+- `Content-Type: application/json; charset=utf-8`
+- `Content-Disposition: attachment; filename="subscription-manager-2026-11-20.json"` (la fecha es la del momento de la exportación)
+
+```json
+{
+  "format": "subscription-manager-backup",
+  "version": 1,
+  "exportedAt": "2026-11-20T18:00:00Z",
+  "settings": { "paydayDay": 25, "paymentsPerYear": 12, "extraPayMonths": 2080, "reminderDaysBefore": 7, "reminderHour": 9, "isDemo": false },
+  "expenses": [
+    {
+      "id": 42, "name": "Netflix", "kind": "Subscription", "amountMode": "Fixed", "amount": 14.99,
+      "charges": [{ "id": 101, "date": "2026-11-15", "amount": 14.99, "source": "Manual" }],
+      "priceHistory": []
+    }
+  ],
+  "importProfiles": []
+}
+```
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -579,4 +611,4 @@ El fichero no se actualiza solo — si cambia algún gasto, hay que volver a gen
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-24 (Fase 5 completa, mini-fase D)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6, mini-fase A)</sub></p>

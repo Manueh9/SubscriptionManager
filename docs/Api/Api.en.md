@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phases 2, 3, 4 and 5 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete. From spec 11.3 (ICS calendar), `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics` — Phase 5 is now entirely complete too.
+> **Status (Phases 2, 3, 4 and 5 complete, Phase 6 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete. From spec 11.3 (ICS calendar), `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics` — Phase 5 is now entirely complete too. From spec 11.1 (backup), `GET /api/backup` is already implemented (mini-phase A); `POST /api/backup/restore` and the two Wallos import endpoints are still missing (mini-phases B to D).
 
 ---
 
@@ -18,7 +18,8 @@
 6. [Catalog](#-catalog)
 7. [Imports](#-imports)
 8. [Calendar](#-calendar)
-9. [Status Code Reference](#-status-code-reference)
+9. [Backup](#-backup)
+10. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -566,6 +567,37 @@ The file doesn't auto-update — if an expense changes, it has to be regenerated
 
 ---
 
+## 💾 Backup
+
+The app's own JSON backup format (spec 11.1) — see [Backup.es.md](../CodeGuide/Backup.es.md).
+
+### `GET /api/backup`
+
+Exports everything: settings, expenses with their charges and price history, and saved import profiles. Excludes any `IsDemo` data. No calculated field (Phase 2's `nextChargeDate`, `cycleProgress`...) travels in the backup — only the columns that are actually stored.
+
+**`200 OK` Response** — a downloadable `.json` file:
+- `Content-Type: application/json; charset=utf-8`
+- `Content-Disposition: attachment; filename="subscription-manager-2026-11-20.json"` (the date is the export's own moment)
+
+```json
+{
+  "format": "subscription-manager-backup",
+  "version": 1,
+  "exportedAt": "2026-11-20T18:00:00Z",
+  "settings": { "paydayDay": 25, "paymentsPerYear": 12, "extraPayMonths": 2080, "reminderDaysBefore": 7, "reminderHour": 9, "isDemo": false },
+  "expenses": [
+    {
+      "id": 42, "name": "Netflix", "kind": "Subscription", "amountMode": "Fixed", "amount": 14.99,
+      "charges": [{ "id": 101, "date": "2026-11-15", "amount": 14.99, "source": "Manual" }],
+      "priceHistory": []
+    }
+  ],
+  "importProfiles": []
+}
+```
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -579,4 +611,4 @@ The file doesn't auto-update — if an expense changes, it has to be regenerated
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-24 (Phase 5 complete, mini-phase D)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 6, mini-phase A)</sub></p>

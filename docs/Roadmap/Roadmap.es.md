@@ -32,7 +32,7 @@
 | 3 | Catálogo de ~33 servicios españoles | ✅ Hecho |
 | 4 | Importador de extractos bancarios (Excel/CSV) | ✅ Hecho |
 | 5 | Calendario ICS | ✅ Hecho |
-| 6 | Copia de seguridad (JSON propio) e importación desde Wallos | 🔲 Sin empezar |
+| 6 | Copia de seguridad (JSON propio) e importación desde Wallos | 🔄 En progreso |
 | 7 | Modo demo | 🔲 Sin empezar |
 | 8 | Frontend (7 pantallas del prototipo + lo mínimo sin diseño propio) | 🔲 Sin empezar |
 
@@ -115,7 +115,12 @@ Completa. Generador de `.ics` con cobros, fechas límite y avisos (apartado 11.3
 
 ## 💾 Fase 6 — Copia de seguridad y Wallos
 
-Sin empezar. Exportar/restaurar copia JSON propia e importar desde Wallos (apartados 11.1 y 11.2).
+En progreso. Exportar/restaurar copia JSON propia e importar desde Wallos (apartados 11.1 y 11.2), troceada en 4 mini-fases:
+
+- [x] **A — Exportar backup**: `Backup/BackupDocument.cs`/`BackupBuilder.cs` (puros, sin acceso a la base de datos) arman la copia de seguridad entera — ajustes, cada gasto con todos sus campos propios y sus cobros/historial de precios anidados, perfiles de importación guardados — excluyendo todo lo `IsDemo`. Ningún campo calculado de la Fase 2 viaja en el backup, a propósito: una copia restaurada más tarde debe recalcularlos frescos, no resucitar los de cuando se exportó. `GET /api/backup` (`BackupController.cs`, nuevo) la descarga como `.json` con nombre fechado (`subscription-manager-2026-11-20.json`), serializando a mano con la misma configuración JSON (camelCase, enums como su nombre) que usa el resto de la API — inyectada vía `IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>`, no reconstruida aparte.
+- [ ] **B — Restaurar backup**: validar `format`/`version`; copiar el `.db` a `backups/`; borrar todo y cargar la copia dentro de una transacción, sin tocar nada si algo falla; `POST /api/backup/restore` (multipart).
+- [ ] **C — Motor de mapeo de Wallos**: parseo de los dos formatos de JSON de Wallos, extracción de nombre/importe/ciclo/fecha/estado/descripción/tipo con sus avisos.
+- [ ] **D — Endpoints de Wallos**: `POST /api/import/wallos/preview` y `POST /api/import/wallos/commit`.
 
 ## 🎭 Fase 7 — Demo
 
@@ -137,4 +142,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-24 (Fase 5 completa, mini-fase D)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6, mini-fase A)</sub></p>

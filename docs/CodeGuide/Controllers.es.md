@@ -572,3 +572,41 @@ Un controller nuevo, pequeñísimo, solo para `GET /api/calendar.ics` — "el ca
 **La única diferencia real con `RecurringExpensesController.GetCalendar` es qué lista de gastos se pasa a `IcsCalendarBuilder.Build`.** Aquí es `dbContext.RecurringExpenses.AsNoTracking().ToListAsync()` entero, sin ningún filtro por `Status` — igual que ya hace `SummaryController.Get()` (ver más arriba): los gastos `Paused`/`Cancelled`/incompletos no quedan fuera a propósito, simplemente `RecurringExpenseOccurrences`/`UpcomingEventCalculator` ya no les generan cobros futuros, así que no aportan ningún `VEVENT` por su cuenta.
 
 **Mismo patrón de cabeceras de respuesta que `RecurringExpensesController.GetCalendar`**: `File(bytes, "text/calendar; charset=utf-8", "subscription-manager.ics")`, con el mismo nombre de fichero literal para los dos endpoints — el apartado 11.3 solo da un nombre de fichero, sin distinguir entre "completo" y "de un gasto".
+
+---
+
+## `BackupController.cs` (Fase 6, mini-fase A, apartado 11.1/7.4)
+
+```csharp
+[ApiController]
+[Route("api/backup")]
+public class BackupController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider, IOptions<JsonOptions> jsonOptions) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult> Get()
+    {
+        var settings = await dbContext.AppSettings.AsNoTracking().FirstOrDefaultAsync() ?? new AppSettings();
+        var expenses = await dbContext.RecurringExpenses.AsNoTracking().ToListAsync();
+        var expenseIds = expenses.Select(expense => expense.Id).ToList();
+
+        var chargesByExpense = (await dbContext.ChargeRecords.AsNoTracking().Where(charge => expenseIds.Contains(charge.RecurringExpenseId)).ToListAsync())
+            .ToLookup(charge => charge.RecurringExpenseId);
+        var priceHistoryByExpense = (await dbContext.PriceHistories.AsNoTracking().Where(history => expenseIds.Contains(history.RecurringExpenseId)).ToListAsync())
+            .ToLookup(history => history.RecurringExpenseId);
+        var importProfiles = await dbContext.ImportProfiles.AsNoTracking().ToListAsync();
+
+        var exportedAt = timeProvider.GetUtcNow().UtcDateTime;
+        var document = BackupBuilder.Build(settings, expenses, chargesByExpense, priceHistoryByExpense, importProfiles, exportedAt);
+
+        var json = JsonSerializer.SerializeToUtf8Bytes(document, jsonOptions.Value.JsonSerializerOptions);
+
+        return File(json, "application/json; charset=utf-8", $"subscription-manager-{exportedAt:yyyy-MM-dd}.json");
+    }
+}
+```
+
+Ver [Backup.es.md](./Backup.es.md) para el detalle de `BackupBuilder`/`BackupDocument`. Dos cosas propias de este controller, no de ese módulo puro:
+
+**`IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>` inyectado en vez de construir un `JsonSerializerOptions` a mano.** `File(byte[], ...)` no pasa por el formateador de salida normal (el que aplicaría solo, sin pedírselo, las convenciones JSON de `Program.cs`: camelCase, enums como su nombre de miembro) — hay que serializar a mano con `JsonSerializer.SerializeToUtf8Bytes`, y la única forma de no duplicar esa configuración (con el riesgo de que las dos diverjan algún día) es inyectar la instancia que ASP.NET Core ya configuró.
+
+**`exportedAt` se lee una sola vez y se usa dos veces**: como el `ExportedAt` del documento y como la fecha del nombre del fichero — tienen que ser el mismo instante exacto, no dos llamadas distintas a "qué hora es ahora".

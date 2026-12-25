@@ -32,7 +32,7 @@
 | 3 | Catalog of ~33 Spanish services | ✅ Done |
 | 4 | Bank statement importer (Excel/CSV) | ✅ Done |
 | 5 | ICS calendar | ✅ Done |
-| 6 | Backup (own JSON format) and Wallos import | 🔲 Not started |
+| 6 | Backup (own JSON format) and Wallos import | 🔄 In progress |
 | 7 | Demo mode | 🔲 Not started |
 | 8 | Frontend (the prototype's 7 screens + the undesigned minimum) | 🔲 Not started |
 
@@ -115,7 +115,12 @@ Done. `.ics` generator with charges, deadlines, and reminders (section 11.3), sp
 
 ## 💾 Phase 6 — Backup & Wallos
 
-Not started. Export/restore of the own JSON backup, and import from Wallos (sections 11.1 and 11.2).
+In progress. Export/restore of the own JSON backup, and import from Wallos (sections 11.1 and 11.2), split into 4 sub-steps:
+
+- [x] **A — Export the backup**: `Backup/BackupDocument.cs`/`BackupBuilder.cs` (pure, no database access) assemble the whole backup — settings, each expense with all its own fields and its charges/price history nested underneath, saved import profiles — excluding anything `IsDemo`. No Phase 2 calculated field travels in the backup, on purpose: a backup restored later should recompute them fresh, not resurrect the ones from export time. `GET /api/backup` (`BackupController.cs`, new) downloads it as a dated `.json` file (`subscription-manager-2026-11-20.json`), serialized by hand with the same JSON conventions (camelCase, enums as their member name) the rest of the API already uses — injected via `IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>`, not rebuilt separately.
+- [ ] **B — Restore the backup**: validate `format`/`version`; back up the `.db` file to `backups/`; wipe everything and load the copy inside a transaction, touching nothing if anything fails; `POST /api/backup/restore` (multipart).
+- [ ] **C — Wallos mapping engine**: parsing both of Wallos's JSON formats, extracting name/amount/cycle/date/status/description/kind with their warnings.
+- [ ] **D — Wallos endpoints**: `POST /api/import/wallos/preview` and `POST /api/import/wallos/commit`.
 
 ## 🎭 Phase 7 — Demo Mode
 
@@ -137,4 +142,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-24 (Phase 5 complete, mini-phase D)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 6, mini-phase A)</sub></p>
