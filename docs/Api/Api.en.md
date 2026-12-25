@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phases 2, 3, 4 and 5 complete, Phase 6 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete. From spec 11.3 (ICS calendar), `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics` — Phase 5 is now entirely complete too. From spec 11.1 (backup), `GET /api/backup` and `POST /api/backup/restore` are already implemented (mini-phases A and B). From spec 11.2 (Wallos), `POST /api/import/wallos/preview` and `POST /api/import/wallos/commit` are already implemented (mini-phases C and D) — Phase 6 is now entirely complete (pending verification of the mapping against a real Wallos export — see the CodeGuide).
+> **Status (Phases 2, 3, 4 and 5 complete, Phase 6 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete. From spec 11.3 (ICS calendar), `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics` — Phase 5 is now entirely complete too. From spec 11.1 (backup), `GET /api/backup` and `POST /api/backup/restore` are already implemented (mini-phases A and B). From spec 11.2 (Wallos), `POST /api/import/wallos/preview` and `POST /api/import/wallos/commit` are already implemented (mini-phases C and D) — Phase 6 is now entirely complete (pending verification of the mapping against a real Wallos export — see the CodeGuide). From spec 11.4 (demo mode), `POST /api/demo` and `DELETE /api/demo` are already implemented (mini-phases A and B); still missing is marking whatever the user creates while the demo lasts as `IsDemo` too (mini-phase C).
 
 ---
 
@@ -20,7 +20,8 @@
 8. [Calendar](#-calendar)
 9. [Backup](#-backup)
 10. [Wallos](#-wallos)
-11. [Status Code Reference](#-status-code-reference)
+11. [Demo](#-demo)
+12. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -29,7 +30,7 @@
 - Base URL (local dev): `http://localhost:<port>/api` (the port comes from `Properties/launchSettings.json`).
 - All requests/responses use `Content-Type: application/json`.
 - There's currently **no authentication** — the app is local-first and single-user (see [Project Scope](../ProjectScope/ProjectScope.en.md)).
-- ✅ Two global exception handlers (registered via `app.UseExceptionHandler()`) turn expected failures into the right status code instead of an uncontrolled `500`: `ArgumentExceptionHandler` translates domain-validation failures (`ArgumentException`/`ArgumentOutOfRangeException` — an empty `name`, an `amount` that doesn't fit `amountMode`, changing the status to the same value...) into `400 Bad Request`. `DbUpdateExceptionHandler` (real database-constraint violations → `409 Conflict`) is still registered, but `RecurringExpensesController` has no write today that could hit a unique constraint — unlike the old model, `RecurringExpense.Name` has no uniqueness constraint at all (decided with Manuel, spec 4.3) — so none of the endpoints below actually return `409` in practice yet.
+- ✅ Two global exception handlers (registered via `app.UseExceptionHandler()`) turn expected failures into the right status code instead of an uncontrolled `500`: `ArgumentExceptionHandler` translates domain-validation failures (`ArgumentException`/`ArgumentOutOfRangeException` — an empty `name`, an `amount` that doesn't fit `amountMode`, changing the status to the same value...) into `400 Bad Request`. `DbUpdateExceptionHandler` (real database-constraint violations → `409 Conflict`) is still registered, but `RecurringExpensesController` has no write today that could hit a unique constraint — unlike the old model, `RecurringExpense.Name` has no uniqueness constraint at all (decided with Manuel, spec 4.3). `POST /api/demo` (Phase 7) does return `409` in practice, but on its own, with `Problem(statusCode: 409, ...)` — not through either of these two handlers.
 - ✅ `kind`, `intervalUnit`, `amountMode`, `noticeUnit` and `status` are validated against their enum's defined values (via `[EnumDataType]`). An undefined value (e.g. `"kind": 999`) is rejected with `400 Bad Request` by ASP.NET Core's built-in `[ApiController]` model validation — it never reaches the domain layer or gets saved. This response has a somewhat different shape from an `ArgumentException`'s: `{"title": "Petición no válida.", "status": 400, "errors": {"kind": ["El tipo de gasto indicado no es válido."]}}` (a `ValidationProblemDetails`, not the plain `ProblemDetails` the exception handlers return). The title, message and the `errors` dictionary's keys (camelCase) are customized in `Program.cs`, via `SpanishProblemDetails.Customize`.
 - `GET /api/expenses`'s `status` filter is different: it's a plain `string` (accepts `"all"`, which isn't an enum value), validated by hand in the controller, not with `[EnumDataType]`.
 - ✅ Enums serialize as their C# member name (`"status": "Active"`, not `"status": 0`) — a `JsonStringEnumConverter` registered in `Program.cs` via `AddJsonOptions`. On deserialization, an undefined numeric value (`"kind": 999`) is still accepted at this step (`AllowIntegerValues` defaults to true) and rejected afterward by `[EnumDataType]`, same as before this converter existed.
@@ -667,6 +668,28 @@ Creates one expense per candidate the body carries (whichever the user chose to 
 
 ---
 
+## 🎭 Demo
+
+Demo mode (spec 11.4) — see [Demo.es.md](../CodeGuide/Demo.es.md).
+
+### `POST /api/demo`
+
+Loads spec 6's test dataset (14 expenses), with `IsDemo = true` and every date shifted so it always looks current. Sets `AppSettings.IsDemo = true`, payday the 28th, 14 payments.
+
+**`204 No Content` Response.**
+
+**`409 Conflict` Response** — at least one expense already exists (of any kind). Demo mode can only be turned on with an empty expense list.
+
+---
+
+### `DELETE /api/demo`
+
+Deletes every expense (and its charges/history, cascading) marked `IsDemo`, and resets settings to their defaults.
+
+**`204 No Content` Response.**
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -676,8 +699,9 @@ Creates one expense per candidate the body carries (whichever the user chose to 
 | `204 No Content` | Success, no body | A successful `DELETE` (of the expense, a charge, or an import session). |
 | `400 Bad Request` | Domain-validation failure, or an enum's | A spec 4.3 rule, an unrecognized filter `status`, changing the status to the same value, a non-positive charge `amount`, a spec 4.7 rule on `PUT /api/settings`, a `days` outside 1-365 on `GET /api/forecast`, or an undefined enum value. |
 | `404 Not Found` | The resource doesn't exist | `GET`/`PUT`/`DELETE`/`POST /status`/`POST /charges`/`DELETE /charges/{chargeId}` with an `id` (or `chargeId`) that doesn't exist; `GET /api/catalog/{id}` with a catalog `id` that doesn't exist; or any `/api/imports` endpoint that needs a session (`POST .../files`, `PUT .../mapping`, `GET .../detections`, `POST .../commit`, `DELETE`) with one that doesn't exist or has expired (or, for `PUT .../mapping`, a `fileId` that doesn't belong to the session). |
+| `409 Conflict` | The server's current state blocks the operation, not the request body | `POST /api/demo` when at least one expense already exists. |
 | `500 Internal Server Error` | A genuinely unhandled exception | Not expected in normal use. |
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-25 (Phase 6 complete, mini-phase D)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 7, mini-phase B)</sub></p>

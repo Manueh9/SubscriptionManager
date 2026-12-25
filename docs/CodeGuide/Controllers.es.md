@@ -91,6 +91,10 @@ private static RecurringExpense NewExpenseFrom(RecurringExpenseCreateRequest req
 
 `CatalogItemFor` busca el elemento del catálogo una sola vez por petición, antes de llamar a `NewExpenseFrom` — así `NewExpenseFrom` sigue siendo un método `static` puro (no necesita `catalogService`, solo el resultado ya resuelto). Si `request.CatalogId` es `null`, ni se llama a `CatalogService.FindById` — devuelve `null` directamente. Si `CatalogId` no es `null` pero no coincide con ningún elemento real, `FindById` ya devuelve `null` por su cuenta (ver [Catalog.es.md](./Catalog.es.md)): no hay ninguna rama especial aquí para "catalogId desconocido", simplemente `catalogItem` sale `null` y todos los `??` siguientes caen al último valor de la cadena, exactamente como si no hubiera `catalogId` en absoluto. Decisión deliberada: la especificación no dice que haya que rechazar un `catalogId` que no existe, así que no se rechaza — se guarda tal cual en `CatalogId` igualmente.
 
+#### `IsDemo` (Fase 7, mini-fase C, apartado 11.4)
+
+`NewExpenseFrom` ganó un parámetro `isDemo = false` con valor por defecto — `Create` calcula `var isDemo = await dbContext.IsDemoActiveAsync();` (ver [Persistence.es.md](./Persistence.es.md)) y se lo pasa; `Preview` nunca lo pasa, porque no guarda nada y el valor nunca llegaría a usarse. `RegisterCharge` hace la misma pregunta por su cuenta, para el `ChargeRecord` que registra a mano.
+
 Cada campo sigue la misma cadena de tres eslabones, `request.Campo ?? catalogItem?.Campo ?? <valor por defecto de siempre>` — el último eslabón es, en cada caso, el literal que el DTO tenía como valor por defecto **antes** de esta mini-fase (`ExpenseKind.Subscription`, `1`, `IntervalUnit.Month`, `AmountMode.Fixed`, o simplemente `null` para los que ya eran anulables) — así que una petición sin `catalogId` se comporta exactamente igual que antes de que esto existiera. `AccentColor`/`Icon`, si ni la petición ni el catálogo los dan, se quedan en `null` — y es la propia `RecurringExpense` quien, con su `kind` ya resuelto, les pone el color/icono por defecto de ese tipo (ver [Domain.es.md](./Domain.es.md)); no hace falta repetir esa lógica aquí.
 
 ### `Update(int id, RecurringExpenseUpdateRequest request)` — `PUT /api/expenses/{id}`
@@ -535,6 +539,8 @@ public async Task<ActionResult<CommitImportResponse>> Commit(string id, CommitIm
 
 **`SaveChangesAsync` se llama una sola vez para todos los anuales, al final**, no uno por uno dentro del bucle — a diferencia de una detección nueva, aquí no hace falta `ChargeRecord` ninguno que necesite leer `expense.Id` antes de tiempo, así que basta con guardar la lista de gastos recién añadidos (`newAnnualExpenses`) y leer sus ids reales justo después de la única llamada a `SaveChangesAsync` de cierre.
 
+**`IsDemo` (Fase 7, mini-fase C, apartado 11.4)**: una sola llamada a `dbContext.IsDemoActiveAsync()` (ver [Persistence.es.md](./Persistence.es.md)) al principio del método entero, reutilizada en los tres sitios que crean algo nuevo — el gasto sin fusionar (más arriba), `AddNewChargesAsync` (que ganó un parámetro `isDemo`, aplicado igual se fusione o no) y `NewExpenseFromCatalog` — porque "¿está la demo activa?" no puede cambiar a mitad de la misma petición.
+
 **El `ColumnMapping` que arma este método no lleva `DecimalSeparator` puesto a mano.** Se construye con `DecimalSeparator: null` y es `FileAnalysis.Analyze` quien lo rellena a partir del contenido (ver [Import.es.md](./Import.es.md), mini-fase G3) — el controller no necesita saber nada sobre separadores decimales, solo sobre qué columna es cuál. `Confidence` sí se fija aquí mismo, siempre en `High`: una asignación que acaba de corregir el propio usuario está, por definición, confirmada — `NeedsConfirmation` (que no es más que `Confidence == Low`) sale en `false` como consecuencia directa, sin necesitar su propio campo.
 
 ---
@@ -645,3 +651,14 @@ Ver [Wallos.es.md](./Wallos.es.md) para el detalle línea a línea de los dos en
 - **`Preview` sube el fichero como `multipart/form-data`**, igual que `POST /api/imports` y `POST /api/backup/restore` — un único patrón para "sube un fichero" en todo el proyecto.
 - **`Commit` nunca crea ningún `ChargeRecord`** (Wallos no da historial de cobros, solo una fecha de referencia) **ni fusiona con un gasto ya existente** (el apartado 11.2 no lo pide, a diferencia del importador bancario).
 - **`AmountMode.Fixed` se fija a mano**, no es un campo de la respuesta de `Preview` — Wallos solo da un precio único, nunca una variación que justificara otro modo.
+- **`IsDemo` (Fase 7, mini-fase C)**: `dbContext.IsDemoActiveAsync()` una sola vez al principio de `Commit`, pasado a cada `RecurringExpense` del bucle — el mismo patrón que `ImportsController.Commit`.
+
+---
+
+## `DemoController.cs` (Fase 7, mini-fase B, apartado 11.4/7.4)
+
+Ver [Demo.es.md](./Demo.es.md) para el detalle línea a línea de `Post`/`Delete` y de `DemoDataset`/`DemoSeeder` (mini-fase A). Resumen de las decisiones clave:
+
+- **`Post` exige que no exista ningún gasto**, de cualquier tipo — `409 Conflict`, no `400`, porque el problema es el estado del servidor, no el cuerpo de la petición (que no tiene).
+- **`Delete` solo borra `RecurringExpenses.Where(IsDemo)`**, sin ningún segundo borrado de `ChargeRecord` aparte — el `ON DELETE CASCADE` real del esquema SQLite (ver [Persistence.es.md](./Persistence.es.md)) ya se encarga del resto.
+- **`EnableDemo()`/`DisableDemo()`** (nuevos en `AppSettings`, ver [Domain.es.md](./Domain.es.md)) mutan la fila de ajustes existente, nunca la sustituyen.

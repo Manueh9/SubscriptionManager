@@ -21,6 +21,7 @@ public static class SpanishProblemDetails
         {
             StatusCodes.Status400BadRequest => "Petición no válida.",
             StatusCodes.Status404NotFound => "No encontrado.",
+            StatusCodes.Status409Conflict => "Conflicto.",
             _ => context.ProblemDetails.Title
         };
 

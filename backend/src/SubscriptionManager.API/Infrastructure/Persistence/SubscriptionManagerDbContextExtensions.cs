@@ -25,4 +25,14 @@ public static class SubscriptionManagerDbContextExtensions
             return false;
         }
     }
+
+    /// <summary>
+    /// Spec 11.4 (Fase 7, mini-fase C): "mientras dure la demo, todo lo que cree el usuario se
+    /// marca tambien IsDemo" — every place that creates a RecurringExpense/ChargeRecord calls
+    /// this once to know whether to tag what it's about to create. False when there's no
+    /// AppSettings row yet (FirstOrDefaultAsync on an empty bool projection returns the type's
+    /// own default, false — the same "not in demo mode" answer a real but disabled row would give).
+    /// </summary>
+    public static Task<bool> IsDemoActiveAsync(this SubscriptionManagerDbContext dbContext) =>
+        dbContext.AppSettings.AsNoTracking().Select(settings => settings.IsDemo).FirstOrDefaultAsync();
 }

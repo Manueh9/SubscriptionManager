@@ -200,6 +200,15 @@ Otro método de extensión, esta vez sobre el propio `DbContext`. Lo interesante
 
 **Por qué existe, si ya está `DbUpdateExceptionHandler` para lo mismo**: este helper cubre una **carrera** (*race condition*) que el manejador global, por sí solo, no evita de forma elegante. Ejemplo: dos peticiones llegan casi a la vez para crear una categoría llamada `"Streaming"`. Las dos comprueban primero "¿existe ya este nombre?" (`dbContext.Categories.AnyAsync(...)`) y las dos ven que no, todavía, porque ninguna ha guardado aún. Las dos construyen la entidad y llaman a guardar. Solo una de las dos consigue escribir primero; la segunda choca contra el índice único de SQLite en el momento de `SaveChangesAsync()`, no antes. Sin `TrySaveChangesAsync`, esa segunda petición lanzaría una excepción sin control hasta el manejador global, que **sí** la convertiría en `409` igualmente — pero el controller, al no capturarla él mismo, no tendría ocasión de responder con el mensaje específico ("ya existe una categoría llamada...") en el mismo sitio que ya usa para el caso normal (cuando la comprobación previa detecta el duplicado a tiempo). Con `TrySaveChangesAsync`, el controller trata los dos caminos — "lo detecté yo antes de guardar" y "lo detectó la base de datos al guardar, por una carrera" — con el mismo bloque `if (!await dbContext.TrySaveChangesAsync()) return Conflict(...)`, en vez de tener dos formas distintas de llegar a la misma respuesta.
 
+```csharp
+public static Task<bool> IsDemoActiveAsync(this SubscriptionManagerDbContext dbContext) =>
+    dbContext.AppSettings.AsNoTracking().Select(settings => settings.IsDemo).FirstOrDefaultAsync();
+```
+
+**Añadido en la Fase 7 (mini-fase C, apartado 11.4)**: "mientras dure la demo, todo lo que cree el usuario se marca también `IsDemo`" toca cuatro sitios distintos — `RecurringExpensesController` (`Create`, `RegisterCharge`), `ImportsController.Commit` y `WallosImportController.Commit` — y los cuatro necesitan exactamente la misma pregunta de un solo valor: "¿está la demo activa ahora mismo?". En vez de repetir la misma consulta `AppSettings.FirstOrDefaultAsync()` seguida de `?.IsDemo ?? false` cuatro veces, este método de extensión la deja en un único sitio, igual que `TrySaveChangesAsync` ya hacía para su propio patrón repetido.
+
+**`Select(settings => settings.IsDemo).FirstOrDefaultAsync()`, no `FirstOrDefaultAsync()` seguido de `?.IsDemo`.** Proyectar el `bool` *antes* de materializar significa que EF Core genera un `SELECT IsDemo FROM AppSettings LIMIT 1` — nunca trae el resto de columnas de la fila para tirarlas. Y como `bool` es un tipo valor no anulable, `FirstOrDefaultAsync()` sobre una secuencia vacía (todavía no existe la fila de ajustes) devuelve su propio valor por defecto, `false` — exactamente la respuesta correcta ("no, no está en modo demo") sin necesitar ningún `?? false` aparte.
+
 ---
 
 ## `DatabaseConnectionStringProvider.cs`

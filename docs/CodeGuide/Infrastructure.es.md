@@ -86,6 +86,7 @@ public static class SpanishProblemDetails
         {
             StatusCodes.Status400BadRequest => "Petición no válida.",
             StatusCodes.Status404NotFound => "No encontrado.",
+            StatusCodes.Status409Conflict => "Conflicto.",
             _ => context.ProblemDetails.Title
         };
 
@@ -102,7 +103,7 @@ public static class SpanishProblemDetails
 ```
 Se registra en `Program.cs` como `options.CustomizeProblemDetails = SpanishProblemDetails.Customize;` — ASP.NET Core llama a este método justo antes de escribir **cualquier** `ProblemDetails` que genere él mismo (nunca los que escriben a mano los dos manejadores de arriba, que no pasan por aquí). Dos cosas distintas, ambas necesarias porque el framework genera sus propios textos en inglés y en PascalCase por defecto:
 
-- **El `Title`**, con un `switch` sobre el código de estado — solo traduce los dos que de verdad puede generar la app (`400` de la validación automática de modelo, `404` de un `NotFound()` sin cuerpo); cualquier otro código deja el `Title` tal cual venía (la rama `_ => context.ProblemDetails.Title`).
+- **El `Title`**, con un `switch` sobre el código de estado — traduce los que de verdad puede generar la app (`400` de la validación automática de modelo, `404` de un `NotFound()` sin cuerpo, `409` desde la Fase 7 — `DemoController.Post` es el primer `Problem(statusCode: 409, ...)` de todo el proyecto que pasa por aquí); cualquier otro código deja el `Title` tal cual venía (la rama `_ => context.ProblemDetails.Title`).
 - **Las claves del diccionario `Errors`**, solo cuando el `ProblemDetails` es en realidad un `ValidationProblemDetails` (el patrón `is ValidationProblemDetails validationProblemDetails` de nuevo). Por defecto, esas claves son el nombre del parámetro C# tal cual (`"BillingCycle"`, en PascalCase) — inconsistente con el resto del JSON de la API, que es camelCase. `ToDictionary(...)` reconstruye el diccionario entero con las mismas claves pasadas por `ToCamelCase` (bajar la primera letra); hace falta reconstruirlo porque no se pueden renombrar las claves de un diccionario ya existente una a una, solo quitar y volver a poner.
 - `ToCamelCase` es deliberadamente simple (solo baja la primera letra) — suficiente para los nombres de campo de este proyecto (`BillingCycle`, `NewStatus`...), sin intentar replicar toda la lógica de la política de nombres de System.Text.Json para casos más raros (siglas, etc.) que aquí no se dan.
 

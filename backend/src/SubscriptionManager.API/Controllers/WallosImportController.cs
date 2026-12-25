@@ -52,6 +52,9 @@ public class WallosImportController(SubscriptionManagerDbContext dbContext, Cata
     {
         var newExpenses = new List<RecurringExpense>();
 
+        // Spec 11.4: "mientras dure la demo, todo lo que cree el usuario se marca tambien IsDemo".
+        var isDemo = await dbContext.IsDemoActiveAsync();
+
         await using var transaction = await dbContext.Database.BeginTransactionAsync();
 
         foreach (var candidate in request.Candidates)
@@ -67,7 +70,8 @@ public class WallosImportController(SubscriptionManagerDbContext dbContext, Cata
                 amount: candidate.Amount,
                 accentColor: candidate.AccentColor,
                 icon: candidate.Icon,
-                catalogId: candidate.CatalogId);
+                catalogId: candidate.CatalogId,
+                isDemo: isDemo);
 
             // The constructor always starts an expense off Active — restore whatever status
             // the Wallos subscription actually had.
