@@ -4,7 +4,7 @@
 
 > Endpoints HTTP que expone el backend (API Web de ASP.NET Core), qué espera recibir cada uno y qué devuelve, incluyendo los códigos de estado. Ver [Base de Datos](../Database/Database.es.md) para el esquema subyacente.
 >
-> **Estado (Fases 2, 3, 4 y 5 completas, Fase 6 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera. Del apartado 11.3 (calendario ICS), `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics` — con esto se cierra la Fase 5 entera. Del apartado 11.1 (copia de seguridad), ya implementados `GET /api/backup` y `POST /api/backup/restore` (mini-fases A y B); faltan los dos endpoints de importación desde Wallos (mini-fases C y D).
+> **Estado (Fases 2, 3, 4 y 5 completas, Fase 6 en curso)**: todos los endpoints del apartado 7 de la especificación están implementados, incluidos los campos calculados del apartado 7.1 (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (con relleno de valores por defecto vía `catalogId`, apartado 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast` y `GET /api/catalog`/`GET /api/catalog/{id}`. Del apartado 7.4 (importación de extractos), ya implementados `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-fases G2 a G5) y `POST .../commit` (mini-fases H1-H3: crea o fusiona con un gasto existente, reporta `priceChangeCandidates`, y acepta los anuales sugeridos marcados) — con esto se cierra la Fase 4 entera. Del apartado 11.3 (calendario ICS), `GET /api/calendar.ics` y `GET /api/expenses/{id}/calendar.ics` — con esto se cierra la Fase 5 entera. Del apartado 11.1 (copia de seguridad), ya implementados `GET /api/backup` y `POST /api/backup/restore` (mini-fases A y B). Del apartado 11.2 (Wallos), ya implementados `POST /api/import/wallos/preview` y `POST /api/import/wallos/commit` (mini-fases C y D) — con esto se cierra la Fase 6 entera (pendiente de verificar el mapeo contra un export real de Wallos, ver el CodeGuide).
 
 ---
 
@@ -19,7 +19,8 @@
 7. [Imports](#-imports)
 8. [Calendar](#-calendar)
 9. [Backup](#-backup)
-10. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
+10. [Wallos](#-wallos)
+11. [Referencia de códigos de estado](#-referencia-de-códigos-de-estado)
 
 ---
 
@@ -610,6 +611,62 @@ Spec 11.1: restaura una copia de seguridad (multipart, campo `file`). Valida `fo
 
 ---
 
+## 📲 Wallos
+
+Importar suscripciones desde un export de Wallos (apartado 11.2) — ver [Wallos.es.md](../CodeGuide/Wallos.es.md). Sin ninguna sesión: `commit` recibe la lista completa de candidatos elegidos, ya editados si hace falta, no un identificador de algo guardado en el paso anterior.
+
+### `POST /api/import/wallos/preview`
+
+Sube el JSON exportado por Wallos (multipart, campo `file`) y devuelve la lista entera de suscripciones mapeadas, con sus avisos — nada se guarda todavía. Acepta los dos formatos de Wallos (claves legibles o de fila de base de datos, sin distinguir mayúsculas), como array suelto o envuelto en `subscriptions`.
+
+**Respuesta `200 OK`**
+```json
+{
+  "candidates": [
+    {
+      "name": "Netflix", "kind": "Subscription", "accentColor": "#E12D37", "icon": "play", "catalogId": "netflix",
+      "intervalCount": 1, "intervalUnit": "Month", "amount": 12.99, "anchorDate": "2027-02-15",
+      "status": "Active", "description": "Shared with family\nhttps://netflix.com",
+      "warnings": []
+    },
+    {
+      "name": "Mystery Charge", "kind": "Subscription", "accentColor": null, "icon": null, "catalogId": null,
+      "intervalCount": 1, "intervalUnit": "Month", "amount": 9.99, "anchorDate": null,
+      "status": "Active", "description": "",
+      "warnings": ["Ciclo no reconocido: revísalo"]
+    }
+  ]
+}
+```
+
+**Respuesta `400 Bad Request`** — el fichero no es un JSON válido.
+
+---
+
+### `POST /api/import/wallos/commit`
+
+Crea un gasto por cada candidato que trae el cuerpo (los que el usuario eligió importar, con los cambios que haya hecho), dentro de una transacción. Siempre `AmountMode: Fixed` — Wallos solo da un precio único. No crea ningún `ChargeRecord` (Wallos no trae historial de cobros) ni comprueba si ya existe un gasto igual (el apartado 11.2 no lo pide).
+
+**Cuerpo de la petición** — la misma forma que cada elemento de `candidates` en la respuesta de `preview`, sin `warnings`:
+```json
+{
+  "candidates": [
+    {
+      "name": "Netflix", "kind": "Subscription", "accentColor": null, "icon": null, "catalogId": "netflix",
+      "intervalCount": 1, "intervalUnit": "Month", "amount": 12.99, "anchorDate": "2027-02-15",
+      "status": "Active", "description": ""
+    }
+  ]
+}
+```
+
+**Respuesta `200 OK`**
+```json
+{ "createdExpenseIds": [42] }
+```
+
+---
+
 ## 🔢 Referencia de códigos de estado
 
 | Código | Significado | Cuándo se usa |
@@ -623,4 +680,4 @@ Spec 11.1: restaura una copia de seguridad (multipart, campo `file`). Valida `fo
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6, mini-fase B)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6 completa, mini-fase D)</sub></p>

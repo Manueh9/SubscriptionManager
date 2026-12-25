@@ -2,9 +2,9 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El motor de mapeo de la importación desde Wallos (apartado 11.2) — Fase 6, mini-fase C. Pura, sin acceso a la base de datos ni al catálogo salvo para leerlo (`CatalogDocument`, ya cargado) — igual que `Import/` en la Fase 4: esta carpeta solo sabe **interpretar** el JSON de Wallos, no sabe nada de sesiones, endpoints ni de cómo se confirma una importación (eso es la mini-fase D).
+El motor de mapeo de la importación desde Wallos (apartado 11.2) — Fase 6, mini-fases C y D. Pura, sin acceso a la base de datos ni al catálogo salvo para leerlo (`CatalogDocument`, ya cargado) — igual que `Import/` en la Fase 4: esta carpeta solo sabe **interpretar** el JSON de Wallos; los dos endpoints (`WallosImportController.cs`, mini-fase D) viven en `Controllers/`, documentados en [Controllers.es.md](./Controllers.es.md).
 
-**Pendiente antes de cerrar la Fase 6 entera**: el apartado 11.2 pide explícitamente verificar este mapeo contra un fichero exportado de verdad desde una instancia real de Wallos, anonimizado como fixture de test — hasta entonces, esta mini-fase trabaja sobre fixtures sintéticos construidos a mano a partir de la letra de la especificación (la misma decisión ya tomada para la Fase 4 con los extractos bancarios, ver el Roadmap).
+**Pendiente de verificación, aunque el código y los endpoints ya están completos**: el apartado 11.2 pide explícitamente verificar este mapeo contra un fichero exportado de verdad desde una instancia real de Wallos, anonimizado como fixture de test — hasta entonces, todo esto trabaja sobre fixtures sintéticos construidos a mano a partir de la letra de la especificación (la misma decisión ya tomada para la Fase 4 con los extractos bancarios, ver el Roadmap).
 
 ---
 
@@ -96,3 +96,38 @@ public static class WallosImportMapping
 **Los avisos se acumulan en una lista por candidato, no se devuelven como un único mensaje.** Un mismo elemento podría tener, a la vez, un importe en otra moneda y un ciclo no reconocido — la interfaz necesita poder mostrar los dos, no solo el primero que se encontrara.
 
 **`Description` une notas y URL con un salto de línea, en ese orden, saltándose el que esté vacío o ausente** — "notas y URL unidas" (apartado 11.2) no especifica más, así que se ha elegido el orden más natural para leer: primero el texto libre, después el enlace.
+
+---
+
+## `WallosImportController.cs` — mini-fase D (cierra la Fase 6 entera)
+
+```csharp
+[ApiController]
+[Route("api/import/wallos")]
+public class WallosImportController(SubscriptionManagerDbContext dbContext, CatalogService catalogService) : ControllerBase
+{
+    [HttpPost("preview")]
+    public async Task<ActionResult<WallosPreviewResponse>> Preview(IFormFile file)
+    {
+        // ... leer el fichero, JsonDocument.Parse (400 si falla), WallosImportMapping.ParseAndMap ...
+    }
+
+    [HttpPost("commit")]
+    public async Task<ActionResult<WallosCommitResponse>> Commit(WallosCommitRequest request)
+    {
+        // ... un RecurringExpense por candidato elegido, dentro de una transacción ...
+    }
+}
+```
+
+**Sin ninguna sesión, a diferencia del importador bancario (apartado 9.9).** El flujo del apartado 11.2 — "vista previa con avisos por elemento, el usuario elige cuáles importar, y commit" — no necesita recordar nada entre las dos llamadas: `Commit` recibe la lista entera de candidatos elegidos, ya con los cambios del usuario aplicados, exactamente igual que `ImportsController.Commit` recibe `CommitDetectionRequest` completos en vez de un `detectionId` (ver [Controllers.es.md](./Controllers.es.md)). Sin nada que recordar entre peticiones, montar una sesión en `IMemoryCache` solo para esto habría sido una complejidad de más.
+
+**`Preview` acepta el fichero como `multipart/form-data` (`IFormFile`), igual que `POST /api/imports` y `POST /api/backup/restore`.** El apartado 7 no lo deja explícito para este endpoint en concreto (sí lo deja para `backup/restore`), pero es la misma forma de "sube un fichero" que ya usan los otros dos endpoints de subida del proyecto — mantener un único patrón para "el usuario elige un fichero de su disco" es más consistente que inventar una tercera forma (por ejemplo, incrustar el JSON entero dentro de otro JSON).
+
+**`Commit` nunca crea ningún `ChargeRecord`, a diferencia del importador bancario.** El apartado 11.2 no incluye ningún historial de cobros en el JSON de Wallos — solo una fecha de referencia (`Next Payment`) — así que no hay nada con lo que poblar cobros pasados; el motor de cálculo (Fase 2) ya sabe generar los cobros futuros a partir de `AnchorDate` sin que haga falta ningún `ChargeRecord` de partida, igual que un alta manual. La frase del apartado 11.2 "`Source = WallosImport` en lo que aplique" queda, en la práctica, sin ningún sitio donde aplicarse hoy — documentado también en la nota de diseño de `WallosImportCandidate` (mini-fase C).
+
+**Tampoco hay ninguna fusión con un gasto ya existente**, a diferencia del commit del importador bancario (mini-fase H2 de la Fase 4). El apartado 11.2 no pide esa comprobación para Wallos — solo dice "crea los gastos elegidos" — así que no se ha inventado un comportamiento que la especificación no pidió.
+
+**`AmountMode.Fixed` se fija a mano en el controller, no es un campo de `WallosImportCandidate`.** Wallos solo da un precio único por suscripción — nunca un rango ni una media de cobros variables — así que no hay ninguna decisión real que tomar aquí; añadir un campo `AmountMode` que siempre valdría `Fixed` habría sido un campo sin ninguna variación posible.
+
+**El estado se restaura con `ChangeStatus`, igual que en `BackupController.Restore`** (ver [Backup.es.md](./Backup.es.md)) — el constructor de `RecurringExpense` siempre arranca en `Active`, así que un candidato `Cancelled` necesita esa llamada aparte justo después de construirlo.

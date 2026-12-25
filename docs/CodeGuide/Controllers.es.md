@@ -621,3 +621,27 @@ Ver [Backup.es.md](./Backup.es.md) para el detalle línea a línea de los cuatro
 - **`ExecuteDeleteAsync` por tabla**, en orden hijos-antes-que-padres, en vez de cargar y borrar entidad a entidad.
 - **Los ids nacen nuevos**; `PriceHistory.ChangedAt` es la única marca de tiempo que sí se restaura exacta (vía su constructor `internal`), porque es un dato real (el corte de 12 meses del apartado 5.6), no solo metadatos de administración como `CreatedAt`/`UpdatedAt`/`LastUsedAt`.
 - **El estado de cada gasto se restaura con `ChangeStatus`** después de construirlo, porque el constructor siempre empieza en `Active` — y solo cuando el estado de la copia es distinto de `Active`, porque `ChangeStatus` rechaza pedir el mismo estado que ya hay.
+
+---
+
+## `WallosImportController.cs` (Fase 6, mini-fase D, apartado 11.2/7.4 — cierra la Fase 6 entera)
+
+```csharp
+[ApiController]
+[Route("api/import/wallos")]
+public class WallosImportController(SubscriptionManagerDbContext dbContext, CatalogService catalogService) : ControllerBase
+{
+    [HttpPost("preview")]
+    public async Task<ActionResult<WallosPreviewResponse>> Preview(IFormFile file) { ... }
+
+    [HttpPost("commit")]
+    public async Task<ActionResult<WallosCommitResponse>> Commit(WallosCommitRequest request) { ... }
+}
+```
+
+Ver [Wallos.es.md](./Wallos.es.md) para el detalle línea a línea de los dos endpoints y de todo el motor de mapeo que `Preview` llama (`WallosImportMapping.ParseAndMap`). Resumen de las decisiones clave:
+
+- **Sin ninguna sesión** (a diferencia de `ImportsController`, apartado 9.9): `Commit` recibe la lista entera de candidatos elegidos, ya editados, igual que `ImportsController.Commit` recibe detecciones completas en vez de un id a buscar.
+- **`Preview` sube el fichero como `multipart/form-data`**, igual que `POST /api/imports` y `POST /api/backup/restore` — un único patrón para "sube un fichero" en todo el proyecto.
+- **`Commit` nunca crea ningún `ChargeRecord`** (Wallos no da historial de cobros, solo una fecha de referencia) **ni fusiona con un gasto ya existente** (el apartado 11.2 no lo pide, a diferencia del importador bancario).
+- **`AmountMode.Fixed` se fija a mano**, no es un campo de la respuesta de `Preview` — Wallos solo da un precio único, nunca una variación que justificara otro modo.

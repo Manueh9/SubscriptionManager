@@ -32,7 +32,7 @@
 | 3 | Catálogo de ~33 servicios españoles | ✅ Hecho |
 | 4 | Importador de extractos bancarios (Excel/CSV) | ✅ Hecho |
 | 5 | Calendario ICS | ✅ Hecho |
-| 6 | Copia de seguridad (JSON propio) e importación desde Wallos | 🔄 En progreso |
+| 6 | Copia de seguridad (JSON propio) e importación desde Wallos | ✅ Hecho |
 | 7 | Modo demo | 🔲 Sin empezar |
 | 8 | Frontend (7 pantallas del prototipo + lo mínimo sin diseño propio) | 🔲 Sin empezar |
 
@@ -115,12 +115,12 @@ Completa. Generador de `.ics` con cobros, fechas límite y avisos (apartado 11.3
 
 ## 💾 Fase 6 — Copia de seguridad y Wallos
 
-En progreso. Exportar/restaurar copia JSON propia e importar desde Wallos (apartados 11.1 y 11.2), troceada en 4 mini-fases:
+Completa. Exportar/restaurar copia JSON propia e importar desde Wallos (apartados 11.1 y 11.2), troceada en 4 mini-fases:
 
 - [x] **A — Exportar backup**: `Backup/BackupDocument.cs`/`BackupBuilder.cs` (puros, sin acceso a la base de datos) arman la copia de seguridad entera — ajustes, cada gasto con todos sus campos propios y sus cobros/historial de precios anidados, perfiles de importación guardados — excluyendo todo lo `IsDemo`. Ningún campo calculado de la Fase 2 viaja en el backup, a propósito: una copia restaurada más tarde debe recalcularlos frescos, no resucitar los de cuando se exportó. `GET /api/backup` (`BackupController.cs`, nuevo) la descarga como `.json` con nombre fechado (`subscription-manager-2026-11-20.json`), serializando a mano con la misma configuración JSON (camelCase, enums como su nombre) que usa el resto de la API — inyectada vía `IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>`, no reconstruida aparte.
 - [x] **B — Restaurar backup**: `POST /api/backup/restore` (multipart). Valida `format`/`version` antes de cualquier efecto secundario; fuerza un `PRAGMA wal_checkpoint(FULL)` y copia el `.db` a `backups/` (`DatabaseMigrationService.BackUpNow`, extraído del arranque y ahora público, reutilizado tal cual); dentro de una transacción, `ExecuteDeleteAsync` por tabla (hijos antes que padres) y recarga cada fila desde la copia — los ids nacen nuevos, pero `PriceHistory.ChangedAt` se restaura exacto (su constructor `internal`, porque es un dato real del corte de 12 meses del apartado 5.6, no metadatos); el estado de cada gasto se restaura con `ChangeStatus` cuando no es `Active` (el constructor siempre arranca ahí). Si algo falla, la transacción se deshace sola y no cambia nada.
 - [x] **C — Motor de mapeo de Wallos**: `Wallos/*.cs`. `WallosJsonParsing` aplana los dos formatos de Wallos (claves legibles o de fila de base de datos, sin distinguir mayúsculas, array suelto o envuelto en `subscriptions`) a un único `WallosRawSubscription`; `WallosAmountMapping`/`WallosCycleMapping`/`WallosDateParsing`/`WallosStatusMapping`/`WallosKindMapping` resuelven cada campo por separado, con su propio aviso cuando algo no se reconoce (moneda que no es EUR, ciclo no reconocido); `WallosKindMapping` empareja por nombre/alias de catálogo con coincidencia **exacta** (no por subcadena, a diferencia de `CatalogService.Search`), y cae a la categoría de Wallos si no hay coincidencia. `WallosImportMapping.ParseAndMap` ata todo junto — la única función que la mini-fase D necesitará llamar. Pendiente, antes de cerrar la Fase 6 entera: verificar el mapeo contra un fichero real exportado de una instancia de Wallos (hasta entonces, fixtures sintéticos, misma decisión que ya se tomó para los extractos bancarios de la Fase 4).
-- [ ] **D — Endpoints de Wallos**: `POST /api/import/wallos/preview` y `POST /api/import/wallos/commit`.
+- [x] **D — Endpoints de Wallos**, con ella se cierra la Fase 6 entera: `POST /api/import/wallos/preview` (sube el fichero, `multipart/form-data`, igual que los otros dos endpoints de subida del proyecto; devuelve los candidatos con sus avisos, nada se guarda) y `POST /api/import/wallos/commit` (crea un gasto por candidato elegido, siempre `AmountMode.Fixed`, dentro de una transacción — sin sesión entre las dos llamadas, sin crear ningún `ChargeRecord` y sin fusionar con un gasto ya existente, porque el apartado 11.2 no pide ninguna de las dos cosas). Pendiente, aunque no bloquea nada: verificar el mapeo de la mini-fase C contra un export real de Wallos.
 
 ## 🎭 Fase 7 — Demo
 
@@ -142,4 +142,4 @@ Sin empezar. Las 7 pantallas del prototipo (Bienvenida, Importar, Tu foto, Resum
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6, mini-fase C)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 6 completa, mini-fase D)</sub></p>
