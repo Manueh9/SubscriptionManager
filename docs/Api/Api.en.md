@@ -4,7 +4,7 @@
 
 > HTTP endpoints exposed by the backend (ASP.NET Core Web API), what each one expects and returns, including status codes. See [Database](../Database/Database.en.md) for the underlying schema.
 >
-> **Status (Phases 2, 3, 4 and 5 complete)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete. From spec 11.3 (ICS calendar), `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics` — Phase 5 is now entirely complete too.
+> **Status (Phases 2, 3, 4 and 5 complete, Phase 6 in progress)**: every endpoint from spec section 7 is implemented, including spec 7.1's calculated fields (`nextChargeDate`, `cycleProgress`, `cancellationDeadline`, `priceChange`, `totalPaid`, `upcomingEvents`...), `POST /api/expenses/preview` (with `catalogId` filling in defaults, spec 10.4), `GET`/`PUT /api/settings`, `GET /api/summary`, `GET /api/forecast`, and `GET /api/catalog`/`GET /api/catalog/{id}`. From spec 7.4 (statement import), already implemented: `POST /api/imports`, `POST /api/imports/{id}/files`, `PUT .../mapping`, `GET .../detections`, `DELETE /api/imports/{id}` (mini-phases G2 to G5) and `POST .../commit` (mini-phases H1-H3: creates or merges with an existing expense, reports `priceChangeCandidates`, and accepts checked annual suggestions) — Phase 4 is now entirely complete. From spec 11.3 (ICS calendar), `GET /api/calendar.ics` and `GET /api/expenses/{id}/calendar.ics` — Phase 5 is now entirely complete too. From spec 11.1 (backup), `GET /api/backup` and `POST /api/backup/restore` are already implemented (mini-phases A and B). From spec 11.2 (Wallos), `POST /api/import/wallos/preview` and `POST /api/import/wallos/commit` are already implemented (mini-phases C and D) — Phase 6 is now entirely complete (pending verification of the mapping against a real Wallos export — see the CodeGuide).
 
 ---
 
@@ -18,7 +18,9 @@
 6. [Catalog](#-catalog)
 7. [Imports](#-imports)
 8. [Calendar](#-calendar)
-9. [Status Code Reference](#-status-code-reference)
+9. [Backup](#-backup)
+10. [Wallos](#-wallos)
+11. [Status Code Reference](#-status-code-reference)
 
 ---
 
@@ -566,6 +568,105 @@ The file doesn't auto-update — if an expense changes, it has to be regenerated
 
 ---
 
+## 💾 Backup
+
+The app's own JSON backup format (spec 11.1) — see [Backup.es.md](../CodeGuide/Backup.es.md).
+
+### `GET /api/backup`
+
+Exports everything: settings, expenses with their charges and price history, and saved import profiles. Excludes any `IsDemo` data. No calculated field (Phase 2's `nextChargeDate`, `cycleProgress`...) travels in the backup — only the columns that are actually stored.
+
+**`200 OK` Response** — a downloadable `.json` file:
+- `Content-Type: application/json; charset=utf-8`
+- `Content-Disposition: attachment; filename="subscription-manager-2026-11-20.json"` (the date is the export's own moment)
+
+```json
+{
+  "format": "subscription-manager-backup",
+  "version": 1,
+  "exportedAt": "2026-11-20T18:00:00Z",
+  "settings": { "paydayDay": 25, "paymentsPerYear": 12, "extraPayMonths": 2080, "reminderDaysBefore": 7, "reminderHour": 9, "isDemo": false },
+  "expenses": [
+    {
+      "id": 42, "name": "Netflix", "kind": "Subscription", "amountMode": "Fixed", "amount": 14.99,
+      "charges": [{ "id": 101, "date": "2026-11-15", "amount": 14.99, "source": "Manual" }],
+      "priceHistory": []
+    }
+  ],
+  "importProfiles": []
+}
+```
+
+---
+
+### `POST /api/backup/restore`
+
+Spec 11.1: restores a backup (multipart, `file` field). Validates `format`/`version`, backs up the current `.db` to `backups/` first, and **replaces all current data** with the backup's, inside a transaction — if anything fails, nothing changes. Every row gets a fresh id on restore (the file's own ids aren't reused); price history keeps its exact date.
+
+**The UI must ask for confirmation before calling this endpoint**: "This will replace all your current data".
+
+**`204 No Content` Response.**
+
+**`400 Bad Request` Response** — the file isn't valid JSON, isn't a recognized backup (`format` doesn't match), or its `version` isn't supported.
+
+---
+
+## 📲 Wallos
+
+Importing subscriptions from a Wallos export (spec 11.2) — see [Wallos.es.md](../CodeGuide/Wallos.es.md). No session at all: `commit` receives the full list of chosen candidates, already edited if needed, not an id pointing at something saved from the previous step.
+
+### `POST /api/import/wallos/preview`
+
+Uploads the JSON Wallos exported (multipart, `file` field) and returns the whole list of mapped subscriptions, with their warnings — nothing is saved yet. Accepts both of Wallos's formats (human-readable or database-row keys, case-insensitive), as a bare array or one wrapped in `subscriptions`.
+
+**`200 OK` Response**
+```json
+{
+  "candidates": [
+    {
+      "name": "Netflix", "kind": "Subscription", "accentColor": "#E12D37", "icon": "play", "catalogId": "netflix",
+      "intervalCount": 1, "intervalUnit": "Month", "amount": 12.99, "anchorDate": "2027-02-15",
+      "status": "Active", "description": "Shared with family\nhttps://netflix.com",
+      "warnings": []
+    },
+    {
+      "name": "Mystery Charge", "kind": "Subscription", "accentColor": null, "icon": null, "catalogId": null,
+      "intervalCount": 1, "intervalUnit": "Month", "amount": 9.99, "anchorDate": null,
+      "status": "Active", "description": "",
+      "warnings": ["Ciclo no reconocido: revísalo"]
+    }
+  ]
+}
+```
+
+**`400 Bad Request` Response** — the file isn't valid JSON.
+
+---
+
+### `POST /api/import/wallos/commit`
+
+Creates one expense per candidate the body carries (whichever the user chose to import, with any edits applied), inside a transaction. Always `AmountMode: Fixed` — Wallos only gives a single price. Creates no `ChargeRecord` (Wallos carries no charge history) and doesn't check for an already-existing matching expense (spec 11.2 doesn't ask for that).
+
+**Request body** — the same shape as each item in `preview`'s `candidates`, minus `warnings`:
+```json
+{
+  "candidates": [
+    {
+      "name": "Netflix", "kind": "Subscription", "accentColor": null, "icon": null, "catalogId": "netflix",
+      "intervalCount": 1, "intervalUnit": "Month", "amount": 12.99, "anchorDate": "2027-02-15",
+      "status": "Active", "description": ""
+    }
+  ]
+}
+```
+
+**`200 OK` Response**
+```json
+{ "createdExpenseIds": [42] }
+```
+
+---
+
 ## 🔢 Status Code Reference
 
 | Code | Meaning | When it's used |
@@ -579,4 +680,4 @@ The file doesn't auto-update — if an expense changes, it has to be regenerated
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-24 (Phase 5 complete, mini-phase D)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 6 complete, mini-phase D)</sub></p>

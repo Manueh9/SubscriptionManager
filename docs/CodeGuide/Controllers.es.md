@@ -572,3 +572,76 @@ Un controller nuevo, pequeñísimo, solo para `GET /api/calendar.ics` — "el ca
 **La única diferencia real con `RecurringExpensesController.GetCalendar` es qué lista de gastos se pasa a `IcsCalendarBuilder.Build`.** Aquí es `dbContext.RecurringExpenses.AsNoTracking().ToListAsync()` entero, sin ningún filtro por `Status` — igual que ya hace `SummaryController.Get()` (ver más arriba): los gastos `Paused`/`Cancelled`/incompletos no quedan fuera a propósito, simplemente `RecurringExpenseOccurrences`/`UpcomingEventCalculator` ya no les generan cobros futuros, así que no aportan ningún `VEVENT` por su cuenta.
 
 **Mismo patrón de cabeceras de respuesta que `RecurringExpensesController.GetCalendar`**: `File(bytes, "text/calendar; charset=utf-8", "subscription-manager.ics")`, con el mismo nombre de fichero literal para los dos endpoints — el apartado 11.3 solo da un nombre de fichero, sin distinguir entre "completo" y "de un gasto".
+
+---
+
+## `BackupController.cs` (Fase 6, mini-fase A, apartado 11.1/7.4)
+
+```csharp
+[ApiController]
+[Route("api/backup")]
+public class BackupController(SubscriptionManagerDbContext dbContext, TimeProvider timeProvider, IOptions<JsonOptions> jsonOptions) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult> Get()
+    {
+        var settings = await dbContext.AppSettings.AsNoTracking().FirstOrDefaultAsync() ?? new AppSettings();
+        var expenses = await dbContext.RecurringExpenses.AsNoTracking().ToListAsync();
+        var expenseIds = expenses.Select(expense => expense.Id).ToList();
+
+        var chargesByExpense = (await dbContext.ChargeRecords.AsNoTracking().Where(charge => expenseIds.Contains(charge.RecurringExpenseId)).ToListAsync())
+            .ToLookup(charge => charge.RecurringExpenseId);
+        var priceHistoryByExpense = (await dbContext.PriceHistories.AsNoTracking().Where(history => expenseIds.Contains(history.RecurringExpenseId)).ToListAsync())
+            .ToLookup(history => history.RecurringExpenseId);
+        var importProfiles = await dbContext.ImportProfiles.AsNoTracking().ToListAsync();
+
+        var exportedAt = timeProvider.GetUtcNow().UtcDateTime;
+        var document = BackupBuilder.Build(settings, expenses, chargesByExpense, priceHistoryByExpense, importProfiles, exportedAt);
+
+        var json = JsonSerializer.SerializeToUtf8Bytes(document, jsonOptions.Value.JsonSerializerOptions);
+
+        return File(json, "application/json; charset=utf-8", $"subscription-manager-{exportedAt:yyyy-MM-dd}.json");
+    }
+}
+```
+
+Ver [Backup.es.md](./Backup.es.md) para el detalle de `BackupBuilder`/`BackupDocument`. Dos cosas propias de este controller, no de ese módulo puro:
+
+**`IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>` inyectado en vez de construir un `JsonSerializerOptions` a mano.** `File(byte[], ...)` no pasa por el formateador de salida normal (el que aplicaría solo, sin pedírselo, las convenciones JSON de `Program.cs`: camelCase, enums como su nombre de miembro) — hay que serializar a mano con `JsonSerializer.SerializeToUtf8Bytes`, y la única forma de no duplicar esa configuración (con el riesgo de que las dos diverjan algún día) es inyectar la instancia que ASP.NET Core ya configuró.
+
+**`exportedAt` se lee una sola vez y se usa dos veces**: como el `ExportedAt` del documento y como la fecha del nombre del fichero — tienen que ser el mismo instante exacto, no dos llamadas distintas a "qué hora es ahora".
+
+### `Restore(IFormFile file)` — `POST /api/backup/restore` (Fase 6, mini-fase B)
+
+Ver [Backup.es.md](./Backup.es.md) para el detalle línea a línea de los cuatro pasos del apartado 11.1 (validar, copiar el `.db`, borrar y recargar en una transacción, deshacer todo si algo falla). Resumen de las decisiones propias de este endpoint:
+
+- **La validación de `format`/`version` va antes que cualquier efecto secundario** — un fichero corrupto o de otra versión se rechaza con `400` sin haber tocado el disco ni la base de datos.
+- **`PRAGMA wal_checkpoint(FULL)` antes de la copia de seguridad**, porque SQLite en modo WAL puede tener escrituras recientes solo en el fichero `-wal` — sin este paso, la copia de seguridad podría no ser completa.
+- **`DatabaseMigrationService.BackUpNow`**, el mismo método que ya usaba el arranque de la app antes de una migración pendiente, ahora público y reutilizado aquí.
+- **`ExecuteDeleteAsync` por tabla**, en orden hijos-antes-que-padres, en vez de cargar y borrar entidad a entidad.
+- **Los ids nacen nuevos**; `PriceHistory.ChangedAt` es la única marca de tiempo que sí se restaura exacta (vía su constructor `internal`), porque es un dato real (el corte de 12 meses del apartado 5.6), no solo metadatos de administración como `CreatedAt`/`UpdatedAt`/`LastUsedAt`.
+- **El estado de cada gasto se restaura con `ChangeStatus`** después de construirlo, porque el constructor siempre empieza en `Active` — y solo cuando el estado de la copia es distinto de `Active`, porque `ChangeStatus` rechaza pedir el mismo estado que ya hay.
+
+---
+
+## `WallosImportController.cs` (Fase 6, mini-fase D, apartado 11.2/7.4 — cierra la Fase 6 entera)
+
+```csharp
+[ApiController]
+[Route("api/import/wallos")]
+public class WallosImportController(SubscriptionManagerDbContext dbContext, CatalogService catalogService) : ControllerBase
+{
+    [HttpPost("preview")]
+    public async Task<ActionResult<WallosPreviewResponse>> Preview(IFormFile file) { ... }
+
+    [HttpPost("commit")]
+    public async Task<ActionResult<WallosCommitResponse>> Commit(WallosCommitRequest request) { ... }
+}
+```
+
+Ver [Wallos.es.md](./Wallos.es.md) para el detalle línea a línea de los dos endpoints y de todo el motor de mapeo que `Preview` llama (`WallosImportMapping.ParseAndMap`). Resumen de las decisiones clave:
+
+- **Sin ninguna sesión** (a diferencia de `ImportsController`, apartado 9.9): `Commit` recibe la lista entera de candidatos elegidos, ya editados, igual que `ImportsController.Commit` recibe detecciones completas en vez de un id a buscar.
+- **`Preview` sube el fichero como `multipart/form-data`**, igual que `POST /api/imports` y `POST /api/backup/restore` — un único patrón para "sube un fichero" en todo el proyecto.
+- **`Commit` nunca crea ningún `ChargeRecord`** (Wallos no da historial de cobros, solo una fecha de referencia) **ni fusiona con un gasto ya existente** (el apartado 11.2 no lo pide, a diferencia del importador bancario).
+- **`AmountMode.Fixed` se fija a mano**, no es un campo de la respuesta de `Preview` — Wallos solo da un precio único, nunca una variación que justificara otro modo.

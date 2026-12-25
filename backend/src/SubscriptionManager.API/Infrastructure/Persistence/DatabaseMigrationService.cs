@@ -8,7 +8,9 @@ namespace SubscriptionManager.API.Infrastructure.Persistence;
 
 /// <summary>
 /// Backs up the SQLite file before applying any pending migration, so a failed or
-/// unwanted schema change can be rolled back by restoring the copy by hand.
+/// unwanted schema change can be rolled back by restoring the copy by hand. Spec 11.1 (Fase 6
+/// mini-fase B) reuses the exact same <see cref="BackUpNow"/> before restoring a JSON backup —
+/// same safety net, same 10-copy retention, just triggered by a different caller.
 /// </summary>
 public static class DatabaseMigrationService
 {
@@ -24,14 +26,19 @@ public static class DatabaseMigrationService
             return;
         }
 
+        BackUpNow(connectionString, timeProvider);
+        context.Database.Migrate();
+    }
+
+    /// <summary>Copies the SQLite file this <paramref name="connectionString"/> points at into <c>backups/</c>, pruning down to the 10 most recent. A no-op if the file doesn't exist yet.</summary>
+    public static void BackUpNow(string connectionString, TimeProvider timeProvider)
+    {
         var databaseFilePath = new SqliteConnectionStringBuilder(connectionString).DataSource;
 
         if (File.Exists(databaseFilePath))
         {
             BackUp(databaseFilePath, timeProvider);
         }
-
-        context.Database.Migrate();
     }
 
     private static void BackUp(string databaseFilePath, TimeProvider timeProvider)

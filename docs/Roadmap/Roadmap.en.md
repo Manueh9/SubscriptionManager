@@ -32,7 +32,7 @@
 | 3 | Catalog of ~33 Spanish services | ✅ Done |
 | 4 | Bank statement importer (Excel/CSV) | ✅ Done |
 | 5 | ICS calendar | ✅ Done |
-| 6 | Backup (own JSON format) and Wallos import | 🔲 Not started |
+| 6 | Backup (own JSON format) and Wallos import | ✅ Done |
 | 7 | Demo mode | 🔲 Not started |
 | 8 | Frontend (the prototype's 7 screens + the undesigned minimum) | 🔲 Not started |
 
@@ -115,7 +115,12 @@ Done. `.ics` generator with charges, deadlines, and reminders (section 11.3), sp
 
 ## 💾 Phase 6 — Backup & Wallos
 
-Not started. Export/restore of the own JSON backup, and import from Wallos (sections 11.1 and 11.2).
+Done. Export/restore of the own JSON backup, and import from Wallos (sections 11.1 and 11.2), split into 4 sub-steps:
+
+- [x] **A — Export the backup**: `Backup/BackupDocument.cs`/`BackupBuilder.cs` (pure, no database access) assemble the whole backup — settings, each expense with all its own fields and its charges/price history nested underneath, saved import profiles — excluding anything `IsDemo`. No Phase 2 calculated field travels in the backup, on purpose: a backup restored later should recompute them fresh, not resurrect the ones from export time. `GET /api/backup` (`BackupController.cs`, new) downloads it as a dated `.json` file (`subscription-manager-2026-11-20.json`), serialized by hand with the same JSON conventions (camelCase, enums as their member name) the rest of the API already uses — injected via `IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>`, not rebuilt separately.
+- [x] **B — Restore the backup**: `POST /api/backup/restore` (multipart). Validates `format`/`version` before any side effect; forces a `PRAGMA wal_checkpoint(FULL)` and backs up the `.db` to `backups/` (`DatabaseMigrationService.BackUpNow`, extracted from startup and now public, reused as-is); inside a transaction, `ExecuteDeleteAsync` per table (children before parents) and reloads every row from the backup — rows get fresh ids, but `PriceHistory.ChangedAt` is restored exactly (its `internal` constructor, since it's real data for spec 5.6's 12-month cutoff, not bookkeeping); each expense's status is restored via `ChangeStatus` when it isn't `Active` (the constructor always starts there). If anything fails, the transaction rolls itself back and nothing changes.
+- [x] **C — Wallos mapping engine**: `Wallos/*.cs`. `WallosJsonParsing` flattens Wallos's two formats (human-readable or database-row keys, case-insensitive, a bare array or one wrapped in `subscriptions`) into a single `WallosRawSubscription`; `WallosAmountMapping`/`WallosCycleMapping`/`WallosDateParsing`/`WallosStatusMapping`/`WallosKindMapping` each resolve one field, with its own warning when something isn't recognized (a non-EUR currency, an unrecognized cycle); `WallosKindMapping` matches by catalog name/alias with an **exact** match (not a substring one, unlike `CatalogService.Search`), falling back to Wallos's own category otherwise. `WallosImportMapping.ParseAndMap` ties it all together — the one function mini-phase D will need to call. Still pending before Phase 6 as a whole can close: verifying the mapping against a real file exported from an actual Wallos instance (synthetic fixtures until then, the same call already made for Phase 4's bank statements).
+- [x] **D — Wallos endpoints**, closing Phase 6 entirely: `POST /api/import/wallos/preview` (uploads the file, `multipart/form-data`, same as the project's other two upload endpoints; returns the candidates with their warnings, nothing saved) and `POST /api/import/wallos/commit` (creates one expense per chosen candidate, always `AmountMode.Fixed`, inside a transaction — no session between the two calls, no `ChargeRecord` ever created, and no merging with an already-existing expense, since spec 11.2 asks for neither). Still pending, though nothing is blocked on it: verifying mini-phase C's mapping against a real Wallos export.
 
 ## 🎭 Phase 7 — Demo Mode
 
@@ -137,4 +142,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-24 (Phase 5 complete, mini-phase D)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 6 complete, mini-phase D)</sub></p>

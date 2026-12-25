@@ -252,19 +252,24 @@ public static class DatabaseMigrationService
             return;
         }
 
+        BackUpNow(connectionString, timeProvider);
+        context.Database.Migrate();
+    }
+
+    public static void BackUpNow(string connectionString, TimeProvider timeProvider)
+    {
         var databaseFilePath = new SqliteConnectionStringBuilder(connectionString).DataSource;
 
         if (File.Exists(databaseFilePath))
         {
             BackUp(databaseFilePath, timeProvider);
         }
-
-        context.Database.Migrate();
     }
 ```
 - `context.Database.GetPendingMigrations()` — le pregunta a EF Core: de todas las migraciones que existen en el código (`Migrations/*.cs`), ¿cuáles **no** están todavía registradas como aplicadas en la tabla interna `__EFMigrationsHistory` de esta base de datos concreta? Devuelve una lista de nombres; `.Any()` solo comprueba si hay al menos una.
 - Si no hay ninguna pendiente, `return;` inmediato — no hay nada que hacer, ni copia de seguridad ni migración.
 - `new SqliteConnectionStringBuilder(connectionString).DataSource` — en vez de intentar "adivinar" la ruta del fichero recortando el string a mano (`connectionString.Replace("Data Source=", "")`, frágil ante mayúsculas, espacios, u otros parámetros en la cadena), se usa la clase oficial de parseo de cadenas de conexión de SQLite, que entiende el formato completo y expone `.DataSource` ya separado.
+- **`BackUpNow` es público desde la Fase 6 (mini-fase B), antes era el cuerpo privado de `ApplyPendingMigrations`.** `BackupController.Restore` (apartado 11.1) necesita exactamente la misma copia de seguridad — antes de restaurar, no antes de migrar — así que, en vez de duplicar "comprobar si el fichero existe, copiarlo, podar las antiguas", `ApplyPendingMigrations` se dividió para que ambos llamadores compartan este único método. Ningún comportamiento cambió para quien ya lo llamaba: `ApplyPendingMigrations` sigue haciendo exactamente lo mismo, en el mismo orden.
 - `if (File.Exists(databaseFilePath))` — solo se hace copia de seguridad si el fichero **ya existe**. La primera vez que arranca la app (instalación nueva), no hay nada que respaldar — se migra directamente sobre una base de datos que todavía no tiene datos.
 - `context.Database.Migrate()` — el método de EF Core que aplica, en orden, todas las migraciones pendientes (y ninguna más) a la base de datos real, creando además la tabla `__EFMigrationsHistory` si es la primera vez.
 
