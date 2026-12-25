@@ -33,7 +33,7 @@
 | 4 | Bank statement importer (Excel/CSV) | ✅ Done |
 | 5 | ICS calendar | ✅ Done |
 | 6 | Backup (own JSON format) and Wallos import | ✅ Done |
-| 7 | Demo mode | 🔲 Not started |
+| 7 | Demo mode | 🔄 In progress |
 | 8 | Frontend (the prototype's 7 screens + the undesigned minimum) | 🔲 Not started |
 
 ---
@@ -124,7 +124,11 @@ Done. Export/restore of the own JSON backup, and import from Wallos (sections 11
 
 ## 🎭 Phase 7 — Demo Mode
 
-Not started. Demo mode using the test dataset, with dates shifted to "today" (section 11.4).
+In progress. Demo mode using the test dataset, with dates shifted to "today" (section 11.4), split into 3 sub-steps:
+
+- [x] **A — The dataset with shifted dates**: `Demo/DemoDataset.cs` (pure) builds section 6's 14 expenses — the same dataset, doing double duty as the engine's test data and the demo's — with color/icon/`catalogId` from the real catalog, and every date (reference, promo end, historical charges, price change) shifted by the difference between "today" and the dataset's own fixed 2026-11-20. `Demo/DemoSeeder.cs` actually persists it (one `SaveChangesAsync` per expense before building its charges, same as every other commit in the project; `ChargeSource.Demo`, reserved since Phase 1 and unused until now). Validated figure by figure against section 6's entire "expected results" table, reusing Phase 2/3's real calculators — all 15 checks passed on the first try, the strongest acceptance test the project has had so far.
+- [ ] **B — The two endpoints**: `POST /api/demo` (only if no expense exists; a new `AppSettings.EnableDemo()` — payday the 28th, 14 payments) and `DELETE /api/demo` (deletes everything `IsDemo`; a new `AppSettings.DisableDemo()` — back to the defaults).
+- [ ] **C — Propagating `IsDemo` to whatever the user creates while the demo lasts**: touching `RecurringExpensesController` (create expense, register charge), `ImportsController.Commit` and `WallosImportController.Commit` so they read `AppSettings.IsDemo` and pass it to the `RecurringExpense`/`ChargeRecord`s they create.
 
 ## 🖥 Phase 8 — Frontend
 
@@ -142,4 +146,4 @@ Not started. The prototype's 7 screens (Welcome, Import, Your Picture, Summary, 
 
 ---
 
-<p align="center"><sub>Last updated: 2026-12-25 (Phase 6 complete, mini-phase D)</sub></p>
+<p align="center"><sub>Last updated: 2026-12-25 (Phase 7, mini-phase A)</sub></p>
