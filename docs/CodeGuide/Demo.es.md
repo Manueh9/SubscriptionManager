@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El modo demo (apartado 11.4) — Fase 7, mini-fases A y B. El dataset de 14 gastos del apartado 6 ("Juego de datos de prueba (y de la demo)"), con sus fechas desplazadas para que siempre parezca actual, y los dos endpoints que lo activan/desactivan. Falta la mini-fase C: que lo que el usuario cree mientras dura la demo se marque también `IsDemo`.
+El modo demo (apartado 11.4) — Fase 7, completa en sus 3 mini-fases. El dataset de 14 gastos del apartado 6 ("Juego de datos de prueba (y de la demo)"), con sus fechas desplazadas para que siempre parezca actual, los dos endpoints que lo activan/desactivan, y la propagación de `IsDemo` a todo lo que el usuario cree mientras dura.
 
 ---
 
@@ -129,10 +129,32 @@ public class DemoController(SubscriptionManagerDbContext dbContext, TimeProvider
 
 ---
 
+## Mini-fase C — propagar `IsDemo` a lo que el usuario cree mientras dura la demo
+
+No hay ningún fichero nuevo en `Demo/` para esta mini-fase — es, literalmente, "tocar cuatro sitios ya existentes", no un motor propio. El único código nuevo compartido es un método de extensión:
+
+```csharp
+public static Task<bool> IsDemoActiveAsync(this SubscriptionManagerDbContext dbContext) =>
+    dbContext.AppSettings.AsNoTracking().Select(settings => settings.IsDemo).FirstOrDefaultAsync();
+```
+
+(`Infrastructure/Persistence/SubscriptionManagerDbContextExtensions.cs`, ver el detalle completo en [Persistence.es.md](./Persistence.es.md)) — una sola pregunta, "¿está la demo activa ahora mismo?", reutilizada por los cuatro sitios que el apartado 11.4 obliga a tocar:
+
+- **`RecurringExpensesController.Create`**: `var isDemo = await dbContext.IsDemoActiveAsync();` antes de construir el gasto, pasado a `NewExpenseFrom` (que ganó un parámetro `isDemo = false` con valor por defecto, para que `Preview` — que nunca guarda nada — no necesite preguntárselo nunca).
+- **`RecurringExpensesController.RegisterCharge`**: la misma pregunta, pasada al `ChargeRecord` nuevo.
+- **`ImportsController.Commit`**: una sola llamada a `IsDemoActiveAsync()` al principio del método, reutilizada tanto para el gasto nuevo de una detección sin fusionar (mini-fase H1) como para `AddNewChargesAsync` (que ganó un parámetro `isDemo`, mini-fase H2 — se aplica igual tanto si el cobro acaba en un gasto recién creado como si se fusiona con uno ya existente) y para `NewExpenseFromCatalog` (los anuales aceptados, mini-fase H3).
+- **`WallosImportController.Commit`**: igual que `ImportsController`, una sola llamada al principio, pasada al `RecurringExpense` de cada candidato.
+
+**Por qué una sola llamada por petición, no una por cada gasto/cobro que se cree dentro del mismo commit.** Tanto el importador bancario como el de Wallos pueden crear varios gastos en una sola petición — "¿está la demo activa?" no puede cambiar a mitad de esa misma petición (nadie más puede llamar a `POST`/`DELETE /api/demo` de verdad en paralelo en una app local de un solo usuario), así que preguntarlo una vez y reutilizar el valor es, a la vez, más simple y evita N consultas idénticas a la misma fila.
+
+**Ningún camino de fusión (`FindExistingExpenseAsync`, mini-fase H2) necesitó ningún cambio.** Si la demo está activa, los únicos gastos que pueden existir ya son, por construcción, gastos de la demo (`POST /api/demo` exige que no exista ninguno para empezar, y todo lo que se cree después también se marca `IsDemo`) — así que fusionarse con uno ya existente mientras la demo está activa siempre fusiona con otro gasto demo, y el cobro nuevo que se le añade ya se está marcando `IsDemo` igual, por la misma variable `isDemo` que ya se calculó al principio del método.
+
+---
+
 ## `DemoDatasetTests.cs` / `DemoDatasetBuildTests.cs` — el test de aceptación más fuerte del proyecto
 
 `DemoDatasetTests` siembra el dataset de verdad contra una base de datos SQLite real en memoria (no objetos sueltos: `ChargeCycleCalculator` y compañía agrupan por el id real, generado por la base de datos, de cada gasto — construir los 14 `RecurringExpense` a mano sin guardarlos los dejaría a todos con `Id == 0`, mezclando los cobros de unos con otros en cualquier `ILookup`), con "hoy" fijado exactamente al 20 de noviembre de 2026 del propio dataset — desplazamiento cero — y después llama a todos los calculadores de la Fase 2/3 (`ExpensesSummaryCalculator`, `ForecastCalculator`, `CancellationDeadlineCalculator`, `ExpensePriceInfoCalculator`, `ChargeCycleCalculator`) para comprobar, cifra por cifra, la tabla de "Resultados esperados" del apartado 6 entera: total anual y mensual, totales por tipo, la hucha (total y los 6 elementos detallados), los próximos 30 días, las cifras de nómina, los 4 meses de la previsión, las dos fechas límite de los seguros, la subida de precio y el total pagado del seguro de hogar, y el anillo de días de Agua/Comunidad/IBI/Seguro de hogar. Las 15 comprobaciones pasaron a la primera, sin ningún ajuste — la validación más fuerte que ha tenido el motor de cálculo hasta ahora, porque cada número esperado viene literalmente de la especificación, no de volver a derivar la misma fórmula que se está probando.
 
 `DemoDatasetBuildTests` cubre, aparte y de forma pura (sin base de datos), lo que un desplazamiento cero no puede demostrar por sí solo: que `Build` con un desplazamiento real (+10 días en los tests) mueve de verdad la fecha de referencia, el fin de promoción de Fibra y móvil, y las 4 fechas de cobro histórico más el `ChangedAt` del cambio de precio de Seguro de hogar — todas por igual, el mismo número de días.
 
-`DemoEndpointsTests` (mini-fase B) cubre los dos endpoints a nivel HTTP: que `POST` siembra los 14 gastos y activa los ajustes de la demo; el `409` cuando ya existe un gasto; que `DELETE` borra todo lo `IsDemo` y devuelve los ajustes a sus valores por defecto; y que un gasto real, no demo, sobrevive a un `DELETE /api/demo`. `AppSettingsTests` (Fase 1, ampliado aquí) cubre `EnableDemo`/`DisableDemo` directamente sobre la entidad: la nómina exacta que fija `EnableDemo`, que deja los avisos tal cual estaban, y que `DisableDemo` repone de verdad cada campo a su valor por defecto.
+`DemoEndpointsTests` (mini-fases B y C) cubre los dos endpoints a nivel HTTP: que `POST` siembra los 14 gastos y activa los ajustes de la demo; el `409` cuando ya existe un gasto; que `DELETE` borra todo lo `IsDemo` y devuelve los ajustes a sus valores por defecto; que un gasto real, no demo, sobrevive a un `DELETE /api/demo`; y, de la mini-fase C, que crear un gasto a mano, registrar un cobro a mano, confirmar una importación bancaria y confirmar una importación de Wallos marcan todos `IsDemo` cuando la demo está activa (y que crear un gasto sin la demo activa no lo marca). El test de la importación bancaria usa un concepto inventado que no coincide con ningún elemento del catálogo, a propósito — para que el commit cree siempre un gasto nuevo y no se fusione por accidente con uno de los 14 ya sembrados por la demo. `AppSettingsTests` (Fase 1, ampliado aquí) cubre `EnableDemo`/`DisableDemo` directamente sobre la entidad: la nómina exacta que fija `EnableDemo`, que deja los avisos tal cual estaban, y que `DisableDemo` repone de verdad cada campo a su valor por defecto.

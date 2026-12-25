@@ -105,6 +105,9 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
         var updatedExpenseIds = new HashSet<int>();
         var priceChangeCandidates = new List<PriceChangeCandidateResponse>();
 
+        // Spec 11.4: "mientras dure la demo, todo lo que cree el usuario se marca tambien IsDemo".
+        var isDemo = await dbContext.IsDemoActiveAsync();
+
         await using var transaction = await dbContext.Database.BeginTransactionAsync();
 
         foreach (var detection in request.Detections)
@@ -124,17 +127,18 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
                     amount: detection.Amount,
                     accentColor: detection.AccentColor,
                     icon: detection.Icon,
-                    catalogId: detection.CatalogId);
+                    catalogId: detection.CatalogId,
+                    isDemo: isDemo);
 
                 dbContext.RecurringExpenses.Add(expense);
                 await dbContext.SaveChangesAsync(); // materializes expense.Id before any ChargeRecord needs it
 
-                await AddNewChargesAsync(expense, detection.Movements);
+                await AddNewChargesAsync(expense, detection.Movements, isDemo);
                 createdExpenseIds.Add(expense.Id);
             }
             else
             {
-                await AddNewChargesAsync(existingExpense, detection.Movements);
+                await AddNewChargesAsync(existingExpense, detection.Movements, isDemo);
 
                 // "Si es Fixed y el ultimo cobro importado tiene un importe distinto de
                 // Amount" — detection.Amount already *is* that last charge's amount when the
@@ -165,7 +169,7 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
                 continue;
             }
 
-            var expense = NewExpenseFromCatalog(catalogItem);
+            var expense = NewExpenseFromCatalog(catalogItem, isDemo);
             dbContext.RecurringExpenses.Add(expense);
             newAnnualExpenses.Add(expense);
         }
@@ -199,7 +203,7 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
     }
 
     /// <summary>Spec 9.7's "gasto incompleto con los valores por defecto del catalogo" — no <c>Amount</c>, no <c>AnchorDate</c>, exactly what <see cref="RecurringExpense.IsIncomplete"/> checks for.</summary>
-    private static RecurringExpense NewExpenseFromCatalog(CatalogItem catalogItem) => new(
+    private static RecurringExpense NewExpenseFromCatalog(CatalogItem catalogItem, bool isDemo) => new(
         name: catalogItem.Name,
         kind: catalogItem.Kind,
         intervalCount: catalogItem.IntervalCount,
@@ -210,10 +214,11 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
         icon: catalogItem.Icon,
         catalogId: catalogItem.Id,
         noticeAmount: catalogItem.Notice?.Amount,
-        noticeUnit: catalogItem.Notice?.Unit);
+        noticeUnit: catalogItem.Notice?.Unit,
+        isDemo: isDemo);
 
     /// <summary>Adds one <see cref="ChargeRecord"/> per movement that isn't already on record for this expense — "los duplicados se saltan por DedupKey" (spec 9.8).</summary>
-    private async Task AddNewChargesAsync(RecurringExpense expense, IReadOnlyList<MovementResponse> movements)
+    private async Task AddNewChargesAsync(RecurringExpense expense, IReadOnlyList<MovementResponse> movements, bool isDemo)
     {
         foreach (var movement in movements)
         {
@@ -226,7 +231,7 @@ public class ImportsController(ImportSessionStore sessions, SubscriptionManagerD
                 continue;
             }
 
-            dbContext.ChargeRecords.Add(new ChargeRecord(expense, movement.Date, amount, ChargeSource.BankImport, bankConcept: movement.Concept, dedupKey: dedupKey));
+            dbContext.ChargeRecords.Add(new ChargeRecord(expense, movement.Date, amount, ChargeSource.BankImport, bankConcept: movement.Concept, dedupKey: dedupKey, isDemo: isDemo));
         }
     }
 

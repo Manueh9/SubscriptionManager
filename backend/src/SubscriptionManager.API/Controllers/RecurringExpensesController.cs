@@ -124,7 +124,9 @@ public class RecurringExpensesController(SubscriptionManagerDbContext dbContext,
     [HttpPost]
     public async Task<ActionResult<RecurringExpenseResponse>> Create(RecurringExpenseCreateRequest request)
     {
-        var expense = NewExpenseFrom(request, CatalogItemFor(request.CatalogId));
+        // Spec 11.4: "mientras dure la demo, todo lo que cree el usuario se marca tambien IsDemo".
+        var isDemo = await dbContext.IsDemoActiveAsync();
+        var expense = NewExpenseFrom(request, CatalogItemFor(request.CatalogId), isDemo);
 
         dbContext.RecurringExpenses.Add(expense);
         await dbContext.SaveChangesAsync();
@@ -159,7 +161,7 @@ public class RecurringExpensesController(SubscriptionManagerDbContext dbContext,
     // request with no catalogId behaves exactly as it always did. An unrecognized catalogId
     // (CatalogItemFor returns null) is treated the same as no catalogId at all — spec 10.4
     // doesn't say to reject it, and the id is still stored on the expense either way.
-    private static RecurringExpense NewExpenseFrom(RecurringExpenseCreateRequest request, CatalogItem? catalogItem) => new(
+    private static RecurringExpense NewExpenseFrom(RecurringExpenseCreateRequest request, CatalogItem? catalogItem, bool isDemo = false) => new(
         name: request.Name ?? catalogItem?.Name ?? "",
         kind: request.Kind ?? catalogItem?.Kind ?? ExpenseKind.Subscription,
         description: request.Description,
@@ -183,7 +185,8 @@ public class RecurringExpensesController(SubscriptionManagerDbContext dbContext,
         remindBeforeDeadline: request.RemindBeforeDeadline,
         accentColor: request.AccentColor ?? catalogItem?.AccentColor,
         icon: request.Icon ?? catalogItem?.Icon,
-        catalogId: request.CatalogId);
+        catalogId: request.CatalogId,
+        isDemo: isDemo);
 
     #endregion
 
@@ -297,7 +300,9 @@ public class RecurringExpensesController(SubscriptionManagerDbContext dbContext,
             return NotFound();
         }
 
-        var charge = new ChargeRecord(expense, request.Date, request.Amount, ChargeSource.Manual);
+        // Spec 11.4: "mientras dure la demo, todo lo que cree el usuario se marca tambien IsDemo".
+        var isDemo = await dbContext.IsDemoActiveAsync();
+        var charge = new ChargeRecord(expense, request.Date, request.Amount, ChargeSource.Manual, isDemo: isDemo);
 
         dbContext.ChargeRecords.Add(charge);
         await dbContext.SaveChangesAsync();
