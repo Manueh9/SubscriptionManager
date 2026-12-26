@@ -5,6 +5,7 @@ import type { Summary as SummaryData } from "../api/types";
 import Header from "../components/Header";
 import PeriodToggle, { type Period } from "../components/PeriodToggle";
 import styles from "./Summary.module.css";
+import CategorySunburst from "./summary/CategorySunburst";
 import SummaryStats from "./summary/SummaryStats";
 import TotalAmount from "./summary/TotalAmount";
 import UpcomingEventsList from "./summary/UpcomingEventsList";
@@ -41,6 +42,11 @@ export default function Summary() {
                 monthlyToSetAside={summary.monthlyToSetAside}
               />
               <UpcomingEventsList events={summary.upcomingEvents} />
+              <CategorySunburst
+                byKind={summary.byKind}
+                period={period}
+                total={period === "month" ? summary.monthlyTotal : summary.annualTotal}
+              />
             </>
           )}
         </section>

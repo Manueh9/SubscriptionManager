@@ -31,3 +31,12 @@ export function formatShortDate(isoDate: string): string {
   const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${byType.weekday} ${byType.day} ${byType.month}`;
 }
+
+const percentFormatter = new Intl.NumberFormat("es-ES", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+export function formatPercent(value: number): string {
+  return `${percentFormatter.format(value)} %`;
+}

@@ -226,6 +226,109 @@ return <span ref={setRef} className="tabular-nums" />;
 
 Misma limitación que la mini-fase A (sin automatización de navegador): `npm run build` y `npm run lint` limpios (el aviso de `AnimatedAmount` de arriba, corregido antes de darlo por bueno), `npm run dev` sirviendo la pantalla de verdad, y una comprobación módulo a módulo con `curl` de que Vite transforma sin error cada fichero nuevo (`Summary.tsx`, los `.module.css`, `lib/easing.ts` resolviendo `gsap`/`gsap/CustomEase` contra el caché de dependencias de Vite). Sin verificación visual real en un navegador — queda pendiente, igual que en A.
 
+### B2 — Gráfico "Por tipo de gasto"
+
+### `lib/colors.ts`
+
+```ts
+const BASE_CHART_COLORS: Rgb[] = [
+  [238, 242, 248],
+  [201, 211, 226],
+  [148, 162, 184],
+  [95, 110, 134],
+];
+
+export function chartPalette(count: number): Rgb[] {
+  if (count <= 0) return [];
+  if (count <= BASE_CHART_COLORS.length) {
+    return BASE_CHART_COLORS.slice(0, count);
+  }
+  return Array.from({ length: count }, (_, i) => sampleBaseGradient(i / (count - 1)));
+}
+```
+`Dashboard.es.md` §4.5 deja una decisión explícitamente sin tomar: los 4 colores del tema no alcanzan si hay más de 4 tipos de gasto con importe — y con 7 valores reales de `ExpenseKind` (`Subscription`/`Utility`/`Insurance`/`Tax`/`Fee`/`Loan`/`Other`), eso puede pasar de verdad. Resuelto así: con 4 tipos o menos (el caso normal), se usan los 4 colores exactos del diseño, tal cual — `chartPalette(4)` es pixel-idéntico al token. Con más, se toman `count` puntos igual de espaciados a lo largo del mismo degradado claro-a-oscuro que esos 4 colores ya trazan (`sampleBaseGradient`, interpolación lineal tramo a tramo entre los 4 puntos de control) — así "más claro = más gasto" se mantiene cierto sea cual sea el número de tipos, en vez de ciclar la paleta (que rompería esa lectura) o agrupar en una porción "Otras" (que escondería información real que si cabe mostrar). `lighten` hace el aclarado progresivo del anillo exterior (apartado 4.5: "cada suscripción usa el color de su categoría aclarado progresivamente") mezclando hacia blanco en RGB — `amount` en `[0,1]`, `0` devuelve el color sin cambios.
+
+### `lib/donutGeometry.ts`
+
+```ts
+function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number): Point {
+  const angleRad = (angleDeg * Math.PI) / 180;
+  return { x: cx + r * Math.sin(angleRad), y: cy - r * Math.cos(angleRad) };
+}
+```
+0° es las 12 en punto, creciendo en sentido horario (`sin`/`-cos` en vez del `cos`/`sin` matemático habitual, que empezaría a las 3) — tal cual pide el apartado 4.5.
+
+```ts
+export function arcSlicePath(cx, cy, innerR, outerR, startAngle, endAngle): string {
+  const span = Math.min(endAngle - startAngle, 359.99);
+  ...
+  return [`M ...`, `A ${outerR} ${outerR} 0 ${largeArc} 1 ...`, `L ...`, `A ${innerR} ${innerR} 0 ${largeArc} 0 ...`, "Z"].join(" ");
+}
+```
+Una porción de anillo (no de círculo completo) como un único `path` cerrado: sale por el radio exterior, entra por el radio interior, y vuelve — la receta estándar de un "donut slice" en SVG. El tope a `359.99°` evita el caso degenerado de un solo tipo con el 100 % del gasto: un arco de 360° exactos con un único comando `A` no se puede describir (el punto de inicio y el de fin coinciden), así que se deja una fracción de grado sin dibujar en vez de partir el arco en dos mitades.
+
+```ts
+export function computeSlices(amounts, gapDeg, rangeStart = 0, rangeEnd = 360): SliceAngles[] {
+  const total = amounts.reduce((sum, amount) => sum + amount, 0);
+  const rangeSpan = rangeEnd - rangeStart;
+  ...
+  let angle = rangeStart;
+  return amounts.map((amount) => {
+    const span = (amount / total) * rangeSpan;
+    const start = angle + gapDeg / 2;
+    const end = Math.max(start, angle + span - gapDeg / 2);
+    angle += span;
+    return { start, end };
+  });
+}
+```
+Una sola función sirve para los dos anillos: el interior la llama con el rango por defecto (0°-360°, un tipo de gasto ocupa su porción proporcional del círculo completo); el exterior la llama con `rangeStart`/`rangeEnd` igual al rango exacto que ya ocupa la porción interior de ese tipo (`CategorySunburst.tsx` se lo pasa), así las subporciones de sus gastos quedan alineadas con la porción de su tipo, tal cual pide el apartado 4.5. El hueco entre porciones (`gapDeg`, ≈0,8° interior/≈0,6° exterior) se resta repartido a ambos lados de cada porción, no añadido aparte — por eso la suma total de ángulos de un anillo es `360 − N × gapDeg`, no 360 exactos. `Math.max(start, ...)` evita que una porción casi sin gasto frente a huecos relativamente grandes termine con `end < start` (un caso límite sin pulir del todo, pero que no rompe nada: simplemente esa porción saldría invisible, igual que si tuviera gasto cero).
+
+### `routes/summary/CategorySunburst.tsx`
+
+Anillo interior: una porción `<path>` por elemento de `byKind` (ya viene ordenado de mayor a menor gasto por el backend — `ExpensesSummaryCalculator.cs` hace `OrderByDescending` tanto de los tipos como de los gastos dentro de cada tipo, así que el frontend no reordena nada). Anillo exterior: por cada tipo, sus propios `expenses` subdivididos dentro del rango angular de la porción interior de ese tipo, con el color de ese tipo aclarado más cuanto más atrás esté el gasto en la lista (el primero, el de más gasto, sale con el color exacto de su tipo; el último, el más aclarado — `expenseIndex / (length - 1) * 0.6`, tope del 60 % hacia blanco para que nunca llegue a blanco puro).
+
+```tsx
+function isDimmed(target: Highlight): boolean {
+  if (!highlight) return false;
+  if (highlight.type === "kind") return highlight.kindIndex !== target.kindIndex;
+  if (target.type === "kind") return true;
+  return highlight.kindIndex !== target.kindIndex || highlight.expenseIndex !== target.expenseIndex;
+}
+```
+El apartado 4.5 describe dos comportamientos de resaltado con palabras ligeramente distintas que hay que conciliar: pasar el ratón por "una porción" baja el resto al ≈20 % — leído literalmente, solo esa porción exacta debería quedar a opacidad plena. Pero pasar el ratón por una fila de la leyenda "resalta esa **categoría**" — toda ella, no una porción suelta. La lectura que concilia las dos frases, implementada aquí: pasar el ratón por la porción **interior** de un tipo (o por su fila de leyenda) resalta el tipo entero — su porción interior y todas las subporciones de sus gastos en el anillo exterior; pasar el ratón por una subporción **exterior** concreta resalta solo esa, dejando atenuada incluso la porción interior de su propio tipo. `isDimmed` es la única función que decide esto, reutilizada igual para las porciones del SVG y para las filas de la leyenda (con una opacidad de atenuación distinta — 20 % en el gráfico, 50 % en la leyenda, porque el texto de la leyenda necesita seguir siendo legible).
+
+```tsx
+const centerContent = (() => {
+  if (!highlight) {
+    return { label: "Total", amount: total, subtitle: period === "month" ? "al mes" : "al año" };
+  }
+  const kind = byKind[highlight.kindIndex];
+  if (highlight.type === "kind") {
+    const amount = kindAmount(kind);
+    const percent = total > 0 ? (amount / total) * 100 : 0;
+    return { label: kindLabel(kind.kind), amount, subtitle: formatPercent(percent) };
+  }
+  const expense = kind.expenses[highlight.expenseIndex];
+  ...
+  return { label: expense.name, amount, subtitle: `${formatPercent(percent)} · ${kindLabel(kind.kind)}` };
+})();
+```
+Las tres líneas del centro (etiqueta/importe/subtítulo, apartado 4.5) cambian de sentido según qué se esté mirando: sin nada resaltado, es "TOTAL" / el total / "al mes"-"al año"; con un tipo resaltado, su nombre / su importe / su porcentaje; con un gasto concreto resaltado (anillo exterior), su nombre / su importe / su porcentaje **más su tipo** ("12,4 % · Suscripción") — el "también su categoría" que pide el apartado 4.5 para el anillo exterior.
+
+```tsx
+const timeline = gsap.timeline();
+timeline.fromTo(group, { rotate: -70, scale: 0.82, transformOrigin: "50% 50%" }, { rotate: 0, scale: 1, duration: 1.6, ease: "power3.out" });
+timeline.fromTo(slices, { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out", stagger: 0.02 }, 0);
+```
+El giro+escala del grupo entero es literal (apartado 4.5: "el gráfico rota de −70° a 0° y escala de 0,82 a 1"). Lo que **no** es literal: "las porciones crecen desde 0° en 1,6 s" pide animar el barrido angular de cada porción, cuadro a cuadro, desde 0° de ancho hasta su ancho final — technicalmente posible regenerando el atributo `d` del `path` en cada frame de un tween numérico (el ángulo final como valor animado, recalculando `arcSlicePath` en el callback `onUpdate`), pero es una pieza de más riesgo y complejidad para una entrada que, en la práctica, se ve una sola vez al cargar la pantalla. Se sustituyó por un desvanecido con un pequeño desfase entre porciones (`stagger: 0.02`) — se percibe igualmente como "el gráfico se va construyendo", sin la geometría animada cuadro a cuadro. Decisión consciente, no un olvido; si en algún momento se quiere el barrido literal, el sitio donde cambiarlo es este mismo bloque.
+
+Sin diseño propio para la cartera vacía de tipos (cuando no hay ningún gasto activo y completo): la sección entera se oculta (`if (byKind.length === 0) return null`), mismo criterio que `UpcomingEventsList` en B1.
+
+### Verificación de B2
+
+Además de `npm run build`/`lint` limpios: la lógica de ángulos/colores se verificó aparte, con datos reales. Se crearon 5 gastos de prueba contra el backend en marcha (vía `curl -X POST /api/expenses`: 2 suscripciones, 1 suministro, 1 seguro, 1 impuesto — 4 tipos, uno de ellos con 2 gastos) y se leyó `GET /api/summary` para tener un `byKind` real. Con ese `byKind`, un script de Node (`node --experimental-strip-types`, soporte nativo de Node 22 para despojar tipos sin transpilar) ejecutó las funciones reales de `colors.ts`/`donutGeometry.ts` — no una reimplementación aparte — y confirmó: la suma de ángulos de cada anillo da exactamente `360 − N × gapDeg`; cada subporción del anillo exterior cae dentro del rango de su tipo; el primer gasto de un tipo con varios sale con el color exacto del tipo y el segundo sale aclarado; el `path` de una porción de muestra no tiene ningún `NaN`. Los 5 gastos de prueba se borraron (`DELETE /api/expenses/{id}`, los 5 con `204`) y se confirmó que `GET /api/summary` vuelve a dar `byKind: []` — la base de datos de desarrollo queda exactamente como estaba antes de esta verificación. Sigue sin haber comprobación visual en un navegador real.
+
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-25 (Fase 8, mini-fase B1)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-26 (Fase 8, mini-fase B2)</sub></p>
