@@ -71,7 +71,7 @@ export interface RecurringExpense {
   intervalCount: number;
   intervalUnit: IntervalUnit;
   anchorDate: string | null;
-  activeMonths: number[] | null;
+  activeMonths: number | null;
   startDate: string;
   endDate: string | null;
   amountMode: AmountMode;
@@ -250,7 +250,7 @@ export interface CatalogItem {
   intervalCount: number;
   intervalUnit: IntervalUnit;
   amountMode: AmountMode;
-  activeMonths: number[] | null;
+  activeMonths: number | null;
   notice: CatalogNotice | null;
   suggestIfMissing: boolean;
   accentColor: string;
@@ -317,7 +317,7 @@ export interface Detection {
   amountMode: AmountMode;
   amount: number;
   anchorDate: string;
-  activeMonthsSuggestion: number[] | null;
+  activeMonthsSuggestion: number | null;
   confidence: DetectionConfidence;
   bankConcept: string;
   movements: DetectionMovement[];
@@ -345,7 +345,7 @@ export interface CommitDetection {
   amountMode: AmountMode;
   amount: number;
   anchorDate: string;
-  activeMonths: number[] | null;
+  activeMonths: number | null;
   catalogId: string | null;
   movements: DetectionMovement[];
 }

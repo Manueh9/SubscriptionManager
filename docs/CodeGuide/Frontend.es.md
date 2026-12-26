@@ -329,6 +329,118 @@ Sin diseño propio para la cartera vacía de tipos (cuando no hay ningún gasto 
 
 Además de `npm run build`/`lint` limpios: la lógica de ángulos/colores se verificó aparte, con datos reales. Se crearon 5 gastos de prueba contra el backend en marcha (vía `curl -X POST /api/expenses`: 2 suscripciones, 1 suministro, 1 seguro, 1 impuesto — 4 tipos, uno de ellos con 2 gastos) y se leyó `GET /api/summary` para tener un `byKind` real. Con ese `byKind`, un script de Node (`node --experimental-strip-types`, soporte nativo de Node 22 para despojar tipos sin transpilar) ejecutó las funciones reales de `colors.ts`/`donutGeometry.ts` — no una reimplementación aparte — y confirmó: la suma de ángulos de cada anillo da exactamente `360 − N × gapDeg`; cada subporción del anillo exterior cae dentro del rango de su tipo; el primer gasto de un tipo con varios sale con el color exacto del tipo y el segundo sale aclarado; el `path` de una porción de muestra no tiene ningún `NaN`. Los 5 gastos de prueba se borraron (`DELETE /api/expenses/{id}`, los 5 con `204`) y se confirmó que `GET /api/summary` vuelve a dar `byKind: []` — la base de datos de desarrollo queda exactamente como estaba antes de esta verificación. Sigue sin haber comprobación visual en un navegador real.
 
+## Mini-fase B3 — Cartera de tarjetas
+
+Con ella se cierra la mini-fase B entera (la pantalla Resumen completa).
+
+### `lib/cycle.ts`
+
+```ts
+function activeMonthsRangeLabel(mask: number): string | null {
+  const isActive = (month: number) => (mask & (1 << (((month % 12) + 12) % 12))) !== 0;
+  const activeCount = Array.from({ length: 12 }, (_, m) => m).filter(isActive).length;
+  if (activeCount === 0 || activeCount === 12) return null;
+
+  const runStarts = Array.from({ length: 12 }, (_, m) => m).filter((m) => isActive(m) && !isActive(m - 1));
+  if (runStarts.length !== 1) return null;
+
+  const start = runStarts[0];
+  let end = start;
+  while (isActive(end + 1)) end = (end + 1) % 12;
+
+  return `${MONTH_ABBR[start]}–${MONTH_ABBR[end]}`;
+}
+```
+`ActiveMonths` viaja por la API como el bitmask crudo (`int?`, bit 0 = enero — `Domain/Entities/RecurringExpense.cs`/`OccurrenceMath.cs`), **no** como una lista de meses. Esto se descubrió — y se corrigió — al construir esta mini-fase: `types.ts` tenía `activeMonths: number[] | null` en cuatro sitios distintos (`RecurringExpense`, `CatalogItem`, `Detection.activeMonthsSuggestion`, `CommitDetection`) desde la mini-fase A, nunca puesto a prueba contra un valor real hasta ahora. Los cuatro se corrigieron a `number | null`, contra el DTO real del backend, no contra ningún ejemplo de `Api.es.md` (que nunca muestra `activeMonths` con un valor — solo `null`).
+
+`activeMonthsRangeLabel` solo reconoce la forma que pide el ejemplo del apartado 12.3 ("sep–jun"): un único tramo contiguo de meses activos, permitiendo que envuelva el cambio de año (diciembre→enero). La detección: cuenta cuántos meses "empiezan un tramo" (activos con el mes anterior inactivo) — si hay exactamente uno, los meses activos forman un solo tramo contiguo y se puede expresar como "primero–último"; si hay cero, doce, o más de uno, se devuelve `null` y `cycleLabel` cae al resto de reglas (día/semana/mes/año según `IntervalUnit`/`IntervalCount`).
+
+```ts
+export function chargesPerYearDetail(expense: ChargesPerYearInfo): string {
+  if (expense.chargesPerYear <= 1) {
+    return expense.nextChargeDate ? `1 cargo · ${formatShortDate(expense.nextChargeDate)}` : "1 cargo";
+  }
+  return `${expense.chargesPerYear} cargos de ${formatCurrency(expense.nextChargeAmount, { estimate: expense.isEstimate })}`;
+}
+```
+El reverso de la tarjeta (apartado 12.3): `chargesPerYear` y `nextChargeAmount` vienen ya calculados por la API — ninguna fórmula propia aquí, solo elegir el texto correcto. `chargesPerYear <= 1` (en la práctica, siempre `1` para algo que cobra una vez al año) usa el formato de fecha; cualquier otro valor usa el formato de recuento, con `≈` cuando `isEstimate` es verdadero (gastos `Variable`/`Approximate`).
+
+### `lib/engraving.ts` y `lib/cardBackground.ts`
+
+```ts
+const ENGRAVING_BY_KIND: Record<ExpenseKind, EngravingPattern> = {
+  Subscription: "circles", Utility: "arcs", Insurance: "rays",
+  Fee: "rays", Tax: "diamonds", Loan: "diamonds", Other: "arcs",
+};
+```
+La tabla exacta del apartado 12.3 (el grabado pasa de ser por categoría a ser por tipo). Los cuatro patrones (círculos/arcos concéntricos desde una esquina, rayos desde una esquina, rombos cruzados) se construyen con gradientes CSS (`repeating-radial-gradient`, `repeating-conic-gradient`, dos `repeating-linear-gradient` cruzados a ±45°) en vez de con SVG dibujado a mano — los cuatro son, mirados de cerca, gradientes que se repiten, y un gradiente no necesita verificación visual para confiar en que es matemáticamente correcto (una ventaja real dado que este entorno no tiene forma de comprobar el resultado en un navegador).
+
+`cardBackground.ts` apila las 5 capas del apartado 4.7 en un único `background-image` (el grabado, el oscurecido inferior, las tres "ondas" del acento como `radial-gradient` elípticos fuera del borde derecho, el velo horizontal, y `var(--gradient-card-base)`) — el orden de la lista importa: CSS pinta la primera imagen de la lista **encima**, que es exactamente el orden "de arriba abajo en capas" que da la especificación.
+
+### `lib/icons.tsx`
+
+24 iconos de línea (trazo 1,8px, `viewBox` 24×24), uno por cada valor que admite de verdad `RecurringExpense.ValidIcons` (el conjunto real tiene 24 iconos, no los 8 del diseño original de `Dashboard.es.md` — la lista creció con el catálogo real de 33 servicios de la Fase 3). Dibujados a mano con primitivas SVG simples (círculos, rectángulos, un puñado de `path`), no un paquete de iconos de terceros — mismo criterio que el resto del proyecto de no traer una dependencia para algo que se puede escribir directamente, y evita cualquier duda de licencia sobre un paquete de iconos de verdad.
+
+### `routes/summary/DaysRing.tsx`
+
+```tsx
+const tween = gsap.fromTo(
+  arc,
+  { strokeDashoffset: CIRCUMFERENCE },
+  { strokeDashoffset: CIRCUMFERENCE * (1 - progress), duration: 0.9, ease: "power2.out" },
+);
+```
+El anillo de días (apartado 4.7, con `progress` = `cycleProgress` real de la API, apartado 12.3 — nunca recalculado en el frontend, el backend ya aplica el suelo del 4 %, `ChargeCycleCalculator.cs`). Un círculo con trazo, no un `path` de arco como las porciones del donut de B2: aquí solo hay un valor continuo (cuánto se ha llenado), no categorías que necesiten límites exactos entre porciones, así que la técnica estándar de `stroke-dasharray`/`stroke-dashoffset` (dasharray fijo en la circunferencia entera, dashoffset de la circunferencia completa —nada visible— hasta `circunferencia × (1 − progreso)` —el arco final—) es más simple y igual de correcta. `transform="rotate(-90 ...)"` mueve el punto de inicio del trazo (por defecto, las 3 en punto) a las 12, para que "empiece a las 12 y gire en sentido horario" salga cierto sin matemática de ángulos propia.
+
+### `routes/summary/SubscriptionCard.tsx`
+
+Tres capas anidadas, tal cual pide el apartado 8 ("separar en capas anidadas la animación de entrada, la inclinación por ratón y el giro, para que no se pisen las transformaciones"):
+
+```tsx
+<button className={styles.outer} ...>          {/* perspective */}
+  <div ref={tiltRef} className={styles.tilt}>  {/* inclinación por ratón, escrita al DOM directamente */}
+    <div ref={innerRef} className={styles.inner}> {/* preserve-3d + el giro de 180°, animado por GSAP */}
+      <div className={styles.face + front}>...</div>
+      <div className={styles.face + back}>...</div>
+    </div>
+  </div>
+</button>
+```
+Las tres transformaciones viven en tres elementos `transform` distintos — si la inclinación y el giro compartieran un mismo elemento, cada actualización de uno pisaría al otro (exactamente el problema que el apartado 8 señala). `handleMouseMove` escribe `tiltRef.current.style.transform` y las variables CSS `--mx`/`--my` directamente, sin pasar por estado de React — igual que `AnimatedAmount` en B1, por la misma razón de rendimiento (decenas de eventos `mousemove` por segundo no deberían disparar un re-render de React cada vez).
+
+```tsx
+const justClickedRef = useRef(false);
+
+function handleClick() {
+  justClickedRef.current = true;
+  onToggleFlip(expense.id);
+}
+
+useEffect(() => {
+  const delay = justClickedRef.current ? 0 : staggerDelay;
+  justClickedRef.current = false;
+  // ...gsap.to(inner, { rotateY: flipped ? 180 : 0, duration: 0.85, delay, ease: EASE_CARD_FLIP })
+}, [flipped, staggerDelay]);
+```
+El apartado 5 da dos reglas que al principio parecen necesitar seguimiento de estado complicado: la regla de la cara visible (`girada = (periodo === 'year') XOR (tarjeta pulsada)`) y "cambiar periodo... anula cualquier giro individual". Juntas, se simplifican solas: si cambiar de periodo borra todas las anulaciones individuales (en `Wallet.tsx`, más abajo), entonces **todas** las tarjetas terminan mostrando la misma cara (la que toque según el periodo nuevo) — el único trabajo de la cascada es hacer que no todas lleguen ahí **a la vez**, no decidir caras distintas por tarjeta. Así que cada tarjeta solo necesita saber "¿a qué cara voy?" (`flipped`, se lo dice `Wallet`) y "¿con qué retraso?" — y el retraso depende de si el cambio lo disparó un click en **esta misma tarjeta** (sin retardo, apartado 5: "el click solo gira la tarjeta") o la cascada del periodo (con el desfase de 60 ms que le toque por su posición). `justClickedRef` es la forma más simple de distinguir las dos causas sin tener que inventar un sistema de eventos: el controlador de clic lo marca a `true` de forma síncrona, justo antes de avisar al padre; cuando el efecto reacciona al nuevo valor de `flipped`, lee el ref, decide el retraso, y lo vuelve a poner a `false`.
+
+### `routes/summary/Wallet.tsx`
+
+```tsx
+const [previousPeriod, setPreviousPeriod] = useState(period);
+if (period !== previousPeriod) {
+  setPreviousPeriod(period);
+  setClickedIds(new Set());
+}
+```
+Esto reemplaza un primer intento con `useEffect(() => setClickedIds(new Set()), [period])`, que `oxlint` marcó con un aviso real (`react(set-state-in-effect)`): un efecto que solo existe para poner un estado a partir de que cambió una prop es exactamente el patrón "ajustar estado cuando cambia una prop" que la propia documentación de React recomienda resolver ajustando el estado **durante el render** (como aquí), no en un efecto — un efecto habría confirmado un render de más (con las anulaciones todavía puestas) antes de que el reinicio surtiera efecto.
+
+El resto de `Wallet.tsx` son dos mecánicas independientes del giro: el "asomo" al pasar el ratón (apartado 4.6 — anima `top` de cada tarjeta y de las de debajo con `EASE_WALLET_HOVER`, la curva de B1 que hasta ahora no se usaba) y el reparto de entrada al cargar (apartado 5 — `gsap.from` con `stagger: { from: "end" }`, empezando por el fondo de la pila). Los gastos incompletos (`isIncomplete: true`, sin `nextChargeDate`/`cycleProgress` reales) se filtran en `Summary.tsx` antes de llegar aquí — no tienen los datos que una tarjeta necesita, y además la especificación les da su propio aviso aparte (apartado 12.2, "Tienes 2 gastos sin completar"), todavía sin construir (mini-fase I).
+
+### Verificación de B3
+
+Además de `npm run build`/`lint` limpios (el aviso de `set-state-in-effect` de arriba, corregido antes de darlo por bueno): se crearon 4 gastos de prueba contra el backend en marcha — uno mensual (Netflix), uno anual (Seguro de hogar), uno bimestral con `AmountMode.Approximate` (para probar el prefijo `≈`), y uno con `activeMonths` cubriendo septiembre-junio (`3903`, el bitmask real) — y se leyó `GET /api/expenses?status=active` para confirmar que el backend de verdad serializa `activeMonths` como el entero crudo (lo que llevó a la corrección de tipos de arriba). Con esos datos reales, `npx tsx` (no la bandera `--experimental-strip-types` de Node, que no resuelve imports sin extensión entre varios ficheros `.ts`) ejecutó las funciones reales de `cycle.ts`/`cardBackground.ts`/`upcomingEvents.ts` — no una reimplementación — y confirmó las cuatro etiquetas de ciclo ("mensual", "anual", "cada 2 meses", "sep–jun"), el `≈` en el gasto aproximado, y el formato correcto del reverso para cada caso. Los 4 gastos de prueba se borraron después. Sin verificación visual en un navegador real — sigue sin haber esa herramienta en este entorno; esta mini-fase es, con diferencia, la que más se apoya en esa limitación (el giro 3D, la inclinación por ratón y el "asomo" de la cartera son los tres efectos más difíciles de confiar sin verlos).
+
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-26 (Fase 8, mini-fase B2)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-26 (Fase 8, mini-fase B completa)</sub></p>

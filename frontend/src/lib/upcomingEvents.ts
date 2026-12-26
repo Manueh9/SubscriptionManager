@@ -1,5 +1,5 @@
 import type { NoticeUnit, UpcomingEvent } from "../api/types";
-import { formatCurrency } from "./format";
+import { formatCurrency, formatDayMonth } from "./format";
 
 const NOTICE_UNIT_FORMS: Record<NoticeUnit, [string, string]> = {
   Day: ["día", "días"],
@@ -56,4 +56,21 @@ export function describeUpcomingEvent(event: UpcomingEvent): UpcomingEventText {
       return { title: `${event.expenseName} · fin de la permanencia`, detail };
     }
   }
+}
+
+const BADGE_PREFIX: Record<UpcomingEvent["type"], string> = {
+  CancellationDeadline: "Baja hasta",
+  PromoEnd: "Promo hasta",
+  TrialEnd: "Prueba hasta",
+  // Not one of spec 12.3's three listed examples — the fourth event type gets the same
+  // treatment by extension, since the card badge has no reason to skip it.
+  CommitmentEnd: "Permanencia hasta",
+};
+
+// Spec 12.3: "la tarjeta lleva insignia si hay evento próximo" — picks the soonest one when an
+// expense somehow has more than one within the horizon.
+export function cardBadge(events: UpcomingEvent[]): string | null {
+  if (events.length === 0) return null;
+  const soonest = events.reduce((a, b) => (a.date <= b.date ? a : b));
+  return `${BADGE_PREFIX[soonest.type]} ${formatDayMonth(soonest.date)}`;
 }

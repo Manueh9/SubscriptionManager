@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { getSummary } from "../api";
-import type { Summary as SummaryData } from "../api/types";
+import { getExpenses, getSummary } from "../api";
+import type { RecurringExpense, Summary as SummaryData } from "../api/types";
 import Header from "../components/Header";
 import PeriodToggle, { type Period } from "../components/PeriodToggle";
 import styles from "./Summary.module.css";
@@ -9,15 +9,20 @@ import CategorySunburst from "./summary/CategorySunburst";
 import SummaryStats from "./summary/SummaryStats";
 import TotalAmount from "./summary/TotalAmount";
 import UpcomingEventsList from "./summary/UpcomingEventsList";
+import Wallet from "./summary/Wallet";
 
 export default function Summary() {
   const [period, setPeriod] = useState<Period>("month");
   const [summary, setSummary] = useState<SummaryData | null>(null);
+  const [expenses, setExpenses] = useState<RecurringExpense[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     getSummary().then((data) => {
       if (!cancelled) setSummary(data);
+    });
+    getExpenses("active").then((data) => {
+      if (!cancelled) setExpenses(data);
     });
     return () => {
       cancelled = true;
@@ -50,7 +55,12 @@ export default function Summary() {
             </>
           )}
         </section>
-        <section className={styles.right} />
+        <section className={styles.right}>
+          {/* Incomplete expenses have no real cycle data (nextChargeDate/cycleProgress are
+              null) — spec 12.2 gives them their own banner ("Tienes 2 gastos sin completar"),
+              not a card here; that banner is mini-fase I, not drawn yet. */}
+          {expenses && <Wallet expenses={expenses.filter((expense) => !expense.isIncomplete)} period={period} />}
+        </section>
       </main>
     </div>
   );

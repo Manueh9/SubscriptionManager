@@ -32,6 +32,13 @@ export function formatShortDate(isoDate: string): string {
   return `${byType.weekday} ${byType.day} ${byType.month}`;
 }
 
+const dayMonthFormatter = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
+
+// "15 dic" — no weekday, unlike formatShortDate. Used for badges and other tight spaces.
+export function formatDayMonth(isoDate: string): string {
+  return dayMonthFormatter.format(new Date(`${isoDate}T00:00:00`));
+}
+
 const percentFormatter = new Intl.NumberFormat("es-ES", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
