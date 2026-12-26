@@ -1,0 +1,59 @@
+import type { NoticeUnit, UpcomingEvent } from "../api/types";
+import { formatCurrency } from "./format";
+
+const NOTICE_UNIT_FORMS: Record<NoticeUnit, [string, string]> = {
+  Day: ["día", "días"],
+  Week: ["semana", "semanas"],
+  Month: ["mes", "meses"],
+};
+
+function noticeUnitLabel(amount: number, unit: NoticeUnit): string {
+  const [singular, plural] = NOTICE_UNIT_FORMS[unit];
+  return amount === 1 ? singular : plural;
+}
+
+export interface UpcomingEventText {
+  title: string;
+  detail: string;
+}
+
+// Spec 5.5's exact text templates ("Seguro de hogar · fecha límite de baja", "Preaviso de 1
+// mes"...) — spec: "las compone el frontend", so this is the one place that does it, reused
+// wherever an UpcomingEvent is shown (Resumen's "Lo que vence pronto" now, Detalle's deadline
+// panel later).
+export function describeUpcomingEvent(event: UpcomingEvent): UpcomingEventText {
+  switch (event.type) {
+    case "CancellationDeadline": {
+      const detail =
+        event.noticeAmount != null && event.noticeUnit != null
+          ? `Preaviso de ${event.noticeAmount} ${noticeUnitLabel(event.noticeAmount, event.noticeUnit)}`
+          : "";
+      return { title: `${event.expenseName} · fecha límite de baja`, detail };
+    }
+    case "PromoEnd": {
+      const current = event.currentChargeAmount;
+      const detail =
+        current == null
+          ? ""
+          : event.priceAfterPromo != null
+            ? `Pasa de ${formatCurrency(current)} a ${formatCurrency(event.priceAfterPromo)} al mes`
+            : `Termina la promoción de ${formatCurrency(current)} al mes`;
+      return { title: `${event.expenseName} · fin de la promoción`, detail };
+    }
+    case "TrialEnd": {
+      const detail =
+        event.firstChargeAfterTrialAmount != null
+          ? `Después: ${formatCurrency(event.firstChargeAfterTrialAmount)} al mes`
+          : "";
+      return { title: `${event.expenseName} · fin de la prueba gratuita`, detail };
+    }
+    case "CommitmentEnd": {
+      const fee = event.earlyCancellationFee;
+      const detail =
+        fee != null && fee > 0
+          ? `Penalización de ${formatCurrency(fee)} si cancelas antes`
+          : "Sin penalización desde hoy";
+      return { title: `${event.expenseName} · fin de la permanencia`, detail };
+    }
+  }
+}

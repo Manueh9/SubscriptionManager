@@ -99,6 +99,8 @@ export const api = {
 
 `types.ts` es la pieza más larga — un tipo por cada forma de `Api.es.md`, con los nombres de campo calcados del JSON real (verificado contra respuestas reales del backend, no solo contra la documentación: `GET /api/expenses` y `GET /api/summary` se probaron con `curl` al escribir esta mini-fase). Un detalle que rompió al primer intento de compilar: el filtro `status` de `GET /api/expenses` es un `string` en minúsculas (`"active"`/`"paused"`/`"cancelled"`/`"all"`) **distinto** del enum `ExpenseStatus` en PascalCase (`"Active"`/`"Paused"`/`"Cancelled"`) que llevan los campos de la respuesta — `Api.es.md` lo avisa explícitamente ("es un `string` normal... validado a mano, no con `[EnumDataType]`"), de ahí que `ExpenseStatusFilter` sea un tipo aparte, no `ExpenseStatus | "all"`.
 
+Tres escollos reales más, encontrados al empezar la mini-fase B (los tipos de la A se escribieron de memoria sobre `Api.es.md`, que no lista los valores exactos de cada enum — solo ejemplos): `ExpenseKind` llevaba un valor inventado (`"Membership"`) y le faltaban dos reales (`"Tax"`, `"Fee"`) — el enum real está en `Domain/enum/ExpenseKind.cs`, no en la documentación. `AmountMode` solo tenía `"Fixed"`/`"Variable"`, sin `"Approximate"` (el tercer modo, apartado 12.1: "Modo de importe Fijo / Variable / Aproximado" — `EstimatedChargeCalculator.cs` promedia `AmountMin`/`AmountMax` para él). `ChargeSource` tenía valores que no existen en ningún sitio (`"Import"`, `"Wallos"`) en vez de los reales (`"BankImport"`, `"WallosImport"`, `"Demo"`). Los tres se corrigieron contra el código fuente del backend (`Domain/enum/*.cs`), no contra `Api.es.md` — la lección: para una forma que `Api.es.md` no ejemplifica campo por campo, el enum de C# manda. De paso, `UpcomingEvent` ganó los cuatro campos específicos de cada tipo que el ejemplo de `Api.es.md` no mostraba (`currentChargeAmount`, `priceAfterPromo`, `firstChargeAfterTrialAmount`, `earlyCancellationFee` — ver `Calculation/UpcomingEvent.cs`), necesarios para "Lo que vence pronto" (mini-fase B1, debajo).
+
 ### `src/routes/` y `src/App.tsx`
 
 Un componente por pantalla, todos con el mismo esqueleto mínimo por ahora (una etiqueta `.label` con el nombre en español del apartado 12/13, un `<h1>` con el nombre en inglés del fichero) — se rellenan de verdad en las mini-fases B a H, en ese mismo orden. `App.tsx` monta el enrutado con `react-router` 7 (el paquete unificado — ya no hace falta `react-router-dom` aparte desde la v7):
@@ -127,4 +129,103 @@ Sin herramienta de automatización de navegador disponible en este entorno, así
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-25 (Fase 8, mini-fase A)</sub></p>
+## Mini-fase B — Pantalla Resumen
+
+`Dashboard.es.md` entera, adaptada con los cambios del apartado 12.3 (Gasto en vez de Suscripción, "Por tipo de gasto" en vez de "Por categoría"...). Dividida en 3 sub-pasos: B1 (cimientos de la pantalla — esta sección), B2 (gráfico de dos anillos), B3 (cartera de tarjetas).
+
+### B1 — Cimientos de la pantalla
+
+### `lib/format.ts`
+
+```ts
+const amountFormatter = new Intl.NumberFormat("de-DE", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export function formatAmount(amount: number): string {
+  return amountFormatter.format(amount);
+}
+
+export function formatCurrency(amount: number, options: { estimate?: boolean } = {}): string {
+  const prefix = options.estimate ? "≈ " : "";
+  return `${prefix}${formatAmount(amount)} €`;
+}
+```
+`Dashboard.es.md` §2 ya avisaba de esto: `Intl.NumberFormat('es-ES', ...)` no pone el punto de miles en números de cuatro cifras — comprobado en Node, `1945.20` sale como `"1945,20"`, no `"1.945,20"`. `de-DE` usa exactamente los mismos caracteres de agrupación/decimal que un lector español espera (punto de miles, coma decimal), así que se formatea con ese locale y se añade ` €` a mano — nunca `style: "currency"`, que con `de-DE` pondría el símbolo pegado al número sin espacio, en el sitio equivocado. `formatAmount` (sin `€`) es la que usa `AnimatedAmount` por dentro, porque el diseño pide el símbolo `€` aparte, en su propio tamaño/color (ver `TotalAmount` más abajo); `formatCurrency` (con `€`, y el prefijo `≈` del apartado 12.3 para importes estimados) es la que usan los textos sueltos. El prefijo `≈` todavía no se usa en ningún sitio de B1 — llega con la cartera en B3, donde sí hay importes `Variable`/`Approximate`.
+
+```ts
+const shortDateFormatter = new Intl.DateTimeFormat("es-ES", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+export function formatShortDate(isoDate: string): string {
+  const date = new Date(`${isoDate}T00:00:00`);
+  const parts = shortDateFormatter.formatToParts(date);
+  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${byType.weekday} ${byType.day} ${byType.month}`;
+}
+```
+`Intl.DateTimeFormat('es-ES', ...).format()` directo da `"mié, 18 nov"` (con coma tras el día de la semana) — comprobado en Node. El diseño pide `"mié 18 nov"`, sin coma, así que se arma a mano con `formatToParts` en vez de con `.format()`. `new Date(isoDate + "T00:00:00")` en vez de `new Date(isoDate)` a secas: una fecha `"2026-11-18"` sin hora, interpretada en UTC por el constructor de `Date`, mostraría el día anterior en cualquier huso horario al oeste de UTC — añadiendo una hora local explícita (medianoche) se evita ese desfase. Esta función todavía no se usa en ningún sitio de B1 (`UpcomingEventsList` solo muestra `daysLeft`, no la fecha) — está lista para la cartera (B3) y para Detalle/Previsión.
+
+### `lib/easing.ts`
+
+```ts
+function cubicBezierEase(name: string, x1: number, y1: number, x2: number, y2: number): string {
+  CustomEase.create(name, `M0,0,C${x1},${y1},${x2},${y2},1,1`);
+  return name;
+}
+
+export const EASE_TOGGLE = cubicBezierEase("sm-toggle", 0.3, 1.4, 0.45, 1);
+export const EASE_CARD_FLIP = cubicBezierEase("sm-card-flip", 0.3, 1.25, 0.45, 1);
+export const EASE_WALLET_HOVER = cubicBezierEase("sm-wallet-hover", 0.3, 1.35, 0.45, 1);
+```
+`Dashboard.es.md` da sus curvas de movimiento como `cubic-bezier(x1,y1,x2,y2)` de CSS — GSAP no entiende esa sintaxis directamente, pero sí entiende una curva de Bézier cúbica descrita como trazado SVG (`CustomEase`, un plugin que viene con el propio paquete `gsap` desde que Webflow liberó en 2024/2025 todos los plugins que antes requerían suscripción de pago). Un `cubic-bezier` de CSS **es**, matemáticamente, una curva de Bézier cúbica de `(0,0)` a `(1,1)` con esos dos puntos de control — por eso el trazado `"M0,0,C{x1},{y1},{x2},{y2},1,1"` reproduce la curva exacta, no una aproximación. `CustomEase.create` registra la curva en un registro global de GSAP bajo `name` y devuelve ese mismo string, así que `gsap.to(el, { ease: EASE_TOGGLE })` funciona directamente. Las tres curvas de esta mini-fase son las de §4.2 (interruptor), §5 (giro de tarjeta) y §4.6 (cartera al pasar el ratón) — las dos últimas todavía sin usar hasta B3.
+
+### `lib/upcomingEvents.ts`
+
+```ts
+export function describeUpcomingEvent(event: UpcomingEvent): UpcomingEventText {
+  switch (event.type) {
+    case "CancellationDeadline": { ... }
+    case "PromoEnd": { ... }
+    case "TrialEnd": { ... }
+    case "CommitmentEnd": { ... }
+  }
+}
+```
+Los cuatro textos exactos del apartado 5.5 ("Seguro de hogar · fecha límite de baja" / "Preaviso de 1 mes"...) — la especificación dice "las compone el frontend", así que esta es la única función que lo hace, pensada para reutilizarse también en el panel de fecha límite de Detalle (mini-fase C) y no solo aquí. Dos casos sin ejemplo exacto en la especificación, resueltos con el criterio más simple y documentado en el propio código: `PromoEnd` sin `priceAfterPromo` (puede ser `null`, apartado 5.5) cae a "Termina la promoción de X € al mes" en vez del "Pasa de X € a Y €" con dos cifras; `CommitmentEnd` con `earlyCancellationFee` nulo o cero da "Sin penalización desde hoy" (el único ejemplo que da la especificación), y con una penalización real da "Penalización de X € si cancelas antes" (sin ejemplo en la especificación, inventado con el mismo tono). La pluralización de `noticeUnit` ("1 mes" vs "2 meses") es una tabla de dos formas por unidad, no una regla general — el español solo tiene singular/plural, así que no hace falta nada más fino.
+
+### `components/Header.tsx`, `components/PeriodToggle.tsx`, `components/AnimatedAmount.tsx`
+
+Los tres en `src/components/`, no en `src/routes/summary/`, a propósito: ya son reutilizables desde cualquier otra pantalla sin cambios (`Header` lo necesitarán todas las pantallas con navegación; `PeriodToggle`/`AnimatedAmount` los reutilizará como mínimo Detalle, apartado 12.1).
+
+`Header` usa `NavLink` de `react-router` (no `Link`) para Resumen/Previsión, con una función de `className` que compara `isActive` — así el enlace activo (`styles.navLinkActive`, color `text`) y el inactivo (`styles.navLink`, color `muted`) nunca se desincronizan de la ruta real. Sin enlaces "Suscripciones"/"Categorías" (apartado 12.3: esas pantallas no existen en esta app). El botón "Nuevo gasto" es un `Link` normal a `/expenses/new` con la pinta de botón `pill` del diseño — no un `<button>`, porque de verdad navega.
+
+`PeriodToggle` anima la píldora con GSAP, no con una transición CSS de `left`/`transform`: un `gsap.to(pill, { x, duration: 0.55, ease: EASE_TOGGLE })` sobre el primer render usa `gsap.set` en vez de animar (si no, la píldora "entraría deslizándose" la primera vez que se pinta la pantalla, antes de que el usuario haya tocado nada) — controlado con un `useRef(true)`/`isFirstRender` que se apaga tras el primer efecto. `prefers-reduced-motion` también usa `gsap.set` en vez de `gsap.to`, consultado directamente con `window.matchMedia(...).matches` en el momento del efecto (no con `gsap.matchMedia()`, que sí se usará en B3 para comportamientos de reducción de movimiento más complejos que un simple salto al valor final).
+
+```tsx
+const setRef = (el: HTMLSpanElement | null) => {
+  elRef.current = el;
+  if (el && !el.textContent) {
+    el.textContent = formatAmount(previousValue.current);
+  }
+};
+// ...
+return <span ref={setRef} className="tabular-nums" />;
+```
+`AnimatedAmount` fue el único de los tres que falló al primer intento: `oxlint` avisó ("Cannot access refs during render") porque el `<span>` llevaba `{formatAmount(previousValue.current)}` como hijo de JSX — leer un `ref.current` dentro del cuerpo de `render` para decidir qué pintar es exactamente el patrón que ese aviso existe para detectar, y además es un error real, no solo de estilo: si algo fuera de este componente provocara un re-render mientras GSAP está a mitad de una cuenta (el `<span>` tiene su texto mutado directamente, fuera del control de React), React reconciliaría ese hijo JSX contra su propio árbol virtual y podría pisar el texto que GSAP acababa de escribir. La solución fue sacar el texto de JSX del todo: el `<span>` se renderiza siempre vacío, y es un **ref de callback** (no un `useEffect`) quien escribe el primer valor, de forma síncrona, en el momento en que React monta el nodo en el DOM — antes de la primera pintura, así que no hay parpadeo de contenido vacío. Como React nunca le da hijos JSX a ese `<span>`, su árbol virtual nunca tiene nada que reconciliar ahí, y los cambios de texto que GSAP hace cuadro a cuadro (`onUpdate`) quedan completamente fuera del alcance de React — tal cual pedía la nota de rendimiento de `Dashboard.es.md` §8 ("el prototipo original usa estado de React por simplicidad de su propio runtime, pero en React eso sería un cuello de botella de rendimiento innecesario").
+
+### `routes/Summary.tsx` y `routes/summary/`
+
+`Summary.tsx` pide `GET /api/summary` una vez al montar (`useEffect` con una bandera `cancelled`, sin ninguna librería de *data fetching* — con una sola llamada por pantalla no hace falta nada más que `useState`/`useEffect`; se añadirá algo más si una pantalla futura necesita de verdad deduplicar o cachear peticiones) y guarda el resultado entero en estado; el interruptor de periodo es estado local de la pantalla (`period`), igual que dice `Dashboard.es.md` §4.2 ("es estado global de la pantalla"). El total grande sí sigue al periodo (`monthlyTotal`/`annualTotal`); los tres datos (`SummaryStats`) y "Lo que vence pronto" (`UpcomingEventsList`) no — el apartado 12.1 los lista como datos fijos, no como parte del interruptor, a diferencia de lo que hacía el diseño viejo con sus "tres datos" (que si giraban con el periodo). `UpcomingEventsList` se oculta entera si `summary.upcomingEvents` está vacío — un estado sin diseño explícito (apartado 6 de `Dashboard.es.md` lo deja "pendiente de definir al construir"), resuelto con el criterio más simple posible hasta que haya un diseño real que diga lo contrario. El gráfico de dos anillos y la cartera quedan como huecos vacíos en el layout (`<section className={styles.right} />`) hasta B2/B3.
+
+### Verificación de B1
+
+Misma limitación que la mini-fase A (sin automatización de navegador): `npm run build` y `npm run lint` limpios (el aviso de `AnimatedAmount` de arriba, corregido antes de darlo por bueno), `npm run dev` sirviendo la pantalla de verdad, y una comprobación módulo a módulo con `curl` de que Vite transforma sin error cada fichero nuevo (`Summary.tsx`, los `.module.css`, `lib/easing.ts` resolviendo `gsap`/`gsap/CustomEase` contra el caché de dependencias de Vite). Sin verificación visual real en un navegador — queda pendiente, igual que en A.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-25 (Fase 8, mini-fase B1)</sub></p>

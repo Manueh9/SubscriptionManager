@@ -1,0 +1,25 @@
+.page {
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: 28px var(--layout-padding-inline) 72px;
+}
+
+.content {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 56px 72px;
+  margin-top: 44px;
+}
+
+.left {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+}
+
+.right {
+  flex: 1 1 420px;
+  display: flex;
+  justify-content: center;
+}

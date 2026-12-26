@@ -1,8 +1,51 @@
+import { useEffect, useState } from "react";
+
+import { getSummary } from "../api";
+import type { Summary as SummaryData } from "../api/types";
+import Header from "../components/Header";
+import PeriodToggle, { type Period } from "../components/PeriodToggle";
+import styles from "./Summary.module.css";
+import SummaryStats from "./summary/SummaryStats";
+import TotalAmount from "./summary/TotalAmount";
+import UpcomingEventsList from "./summary/UpcomingEventsList";
+
 export default function Summary() {
+  const [period, setPeriod] = useState<Period>("month");
+  const [summary, setSummary] = useState<SummaryData | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getSummary().then((data) => {
+      if (!cancelled) setSummary(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
-    <section>
-      <p className="label">Resumen</p>
-      <h1>Summary</h1>
-    </section>
+    <div className={styles.page}>
+      <Header />
+      <main className={styles.content}>
+        <section className={styles.left}>
+          <PeriodToggle value={period} onChange={setPeriod} />
+          {summary && (
+            <>
+              <TotalAmount
+                amount={period === "month" ? summary.monthlyTotal : summary.annualTotal}
+                period={period}
+              />
+              <SummaryStats
+                activeCount={summary.activeCount}
+                next30DaysTotal={summary.next30Days.total}
+                monthlyToSetAside={summary.monthlyToSetAside}
+              />
+              <UpcomingEventsList events={summary.upcomingEvents} />
+            </>
+          )}
+        </section>
+        <section className={styles.right} />
+      </main>
+    </div>
   );
 }

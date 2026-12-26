@@ -2,10 +2,11 @@
 
 export type ExpenseKind =
   | "Subscription"
-  | "Insurance"
   | "Utility"
+  | "Insurance"
+  | "Tax"
+  | "Fee"
   | "Loan"
-  | "Membership"
   | "Other";
 
 export type ExpenseStatus = "Active" | "Paused" | "Cancelled";
@@ -16,11 +17,11 @@ export type ExpenseStatusFilter = "active" | "paused" | "cancelled" | "all";
 
 export type IntervalUnit = "Day" | "Week" | "Month" | "Year";
 
-export type AmountMode = "Fixed" | "Variable";
+export type AmountMode = "Fixed" | "Variable" | "Approximate";
 
 export type NoticeUnit = "Day" | "Week" | "Month";
 
-export type ChargeSource = "Manual" | "Import" | "Wallos";
+export type ChargeSource = "Manual" | "BankImport" | "WallosImport" | "Demo";
 
 export type UpcomingEventType = "CancellationDeadline" | "PromoEnd" | "TrialEnd" | "CommitmentEnd";
 
@@ -38,6 +39,10 @@ export interface PriceChange {
   toDate: string;
 }
 
+// Calculation/UpcomingEvent.cs: one flat shape for all four types — only the fields that
+// type actually uses are non-null (CancellationDeadline -> renewalDate/noticeAmount/
+// noticeUnit; PromoEnd -> currentChargeAmount/priceAfterPromo; TrialEnd ->
+// firstChargeAfterTrialAmount; CommitmentEnd -> earlyCancellationFee).
 export interface UpcomingEvent {
   expenseId: number;
   expenseName: string;
@@ -49,6 +54,10 @@ export interface UpcomingEvent {
   renewalDate: string | null;
   noticeAmount: number | null;
   noticeUnit: NoticeUnit | null;
+  currentChargeAmount: number | null;
+  priceAfterPromo: number | null;
+  firstChargeAfterTrialAmount: number | null;
+  earlyCancellationFee: number | null;
 }
 
 // A single RecurringExpense, as returned by GET /api/expenses (list item) and as the base

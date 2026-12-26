@@ -1,0 +1,31 @@
+.total {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.figure {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: clamp(66px, 9vw, 118px);
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+  color: var(--color-text);
+}
+
+.currency {
+  font-size: 0.32em;
+  color: var(--color-accent);
+}
+
+.period {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 22px;
+  color: var(--color-accent);
+}

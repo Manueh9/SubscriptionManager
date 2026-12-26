@@ -1,0 +1,33 @@
+// Dashboard.es.md § 2 "Formato de datos": `toLocaleString('es-ES')` skips the thousands dot on
+// four-digit numbers (a real ICU quirk, confirmed in Node: "1945,20", not "1.945,20") — `de-DE`
+// uses the same grouping/decimal characters Spanish readers expect, so we format with that
+// locale and append " €" ourselves instead of using `style: "currency"` (which would put the
+// currency symbol in the wrong place for `de-DE`, right after the number with no space).
+const amountFormatter = new Intl.NumberFormat("de-DE", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export function formatAmount(amount: number): string {
+  return amountFormatter.format(amount);
+}
+
+export function formatCurrency(amount: number, options: { estimate?: boolean } = {}): string {
+  const prefix = options.estimate ? "≈ " : "";
+  return `${prefix}${formatAmount(amount)} €`;
+}
+
+// "mié 18 nov" — Intl's es-ES short format inserts a comma after the weekday ("mié, 18 nov")
+// that the design doesn't want, so the parts are joined by hand instead of using `.format()`.
+const shortDateFormatter = new Intl.DateTimeFormat("es-ES", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+export function formatShortDate(isoDate: string): string {
+  const date = new Date(`${isoDate}T00:00:00`);
+  const parts = shortDateFormatter.formatToParts(date);
+  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${byType.weekday} ${byType.day} ${byType.month}`;
+}
