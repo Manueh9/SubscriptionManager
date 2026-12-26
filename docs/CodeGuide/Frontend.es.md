@@ -443,4 +443,94 @@ Además de `npm run build`/`lint` limpios (el aviso de `set-state-in-effect` de 
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-26 (Fase 8, mini-fase B completa)</sub></p>
+## Mini-fase C — Pantalla Detalle
+
+Apartado 12.1.5. Sin diseño propio en `Dashboard.es.md` (esa guía es solo de la pantalla Resumen) — el layout de esta página sigue la lista de la especificación directamente, reutilizando el lenguaje visual ya establecido en B (tarjeta, tokens, paneles con borde `--color-line`).
+
+### Dos escollos reales, encontrados al verificar
+
+Antes de entrar en el código: dos fallos reales de esta mini-fase, los dos descubiertos contra el backend de verdad, no al escribir el código.
+
+1. **`PUT /api/expenses/{id}` exige el cuerpo completo**, a diferencia de `POST /api/expenses` (que rellena lo que falte con los valores por defecto del apartado 4.3 o del catálogo). Una primera prueba con `{"amount": 286}` solo devolvió `400`, con `name`/`icon`/`accentColor`/`description` como "obligatorios" — `RecurringExpenseUpdateRequest` no tiene el relleno de valores por defecto que sí tiene `RecurringExpenseCreateRequest`. No es un bug del backend: es una asimetría real entre los dos endpoints que esta mini-fase documenta aquí por primera vez (no estaba explícita en `Api.es.md`) para que la mini-fase D (el formulario de edición) no tropiece con lo mismo — el formulario deberá mandar el gasto entero al guardar una edición, no solo el campo que cambió.
+2. **`StartDate` es `DateOnly?` (anulable) en el dominio** (`Domain/Entities/RecurringExpense.cs`), y nunca se rellena solo porque se omita al crear un gasto (`POST /api/expenses` sin `startDate` deja la columna en `null` para siempre, no "hoy"). `types.ts` lo tenía como `startDate: string` desde la mini-fase A — un campo que ningún ejemplo de `Api.es.md` mostraba vacío, así que el error pasó inadvertido hasta que un gasto de prueba real, creado sin `startDate`, lo dejó en `null` de verdad. Corregido a `string | null`; `DetailFields.tsx` (debajo) ya nace con el guardado correspondiente.
+
+### `routes/Detail.tsx`
+
+Reutiliza `SubscriptionCard` de B3 tal cual, sin ningún cambio en ese componente más allá del enlace "Ver detalle" (ver abajo) — la tarjeta ya sabía mostrar sus dos caras y aceptar un `flipped`/`onToggleFlip` externos, así que Detalle solo necesita su propio `useState<boolean>` local para el giro (sin la regla del periodo: esta pantalla no tiene interruptor Al mes/Al año, así que `staggerDelay` siempre es `0`).
+
+```tsx
+const [loadedId, setLoadedId] = useState(expenseId);
+if (expenseId !== loadedId) {
+  setLoadedId(expenseId);
+  setExpense(null);
+}
+
+useEffect(() => {
+  let cancelled = false;
+  getExpense(expenseId).then((data) => { if (!cancelled) setExpense(data); });
+  return () => { cancelled = true; };
+}, [expenseId]);
+```
+Mismo patrón que el reinicio de `Wallet.tsx` en B3 (ajustar estado durante el *render* en vez de en un efecto aparte): sin esto, `oxlint` vuelve a marcar `react(set-state-in-effect)` — poner `setExpense(null)` al principio del efecto antes de la petición async es el mismo antipatrón de "resetear estado cuando cambia una prop" que ya apareció en B3, esta vez al navegar de un gasto a otro sin desmontar la pantalla (la ruta es la misma, solo cambia `:id`).
+
+```tsx
+async function handleStatusToggle() {
+  if (!expense) return;
+  await setExpenseStatus(expense.id, expense.status === "Active" ? "Cancelled" : "Active");
+  const refreshed = await getExpense(expenseId);
+  setExpense(refreshed);
+}
+```
+El apartado 12.1.5 da exactamente dos botones: "Editar" (un `<Link>` a `/expenses/{id}/edit`) y "Marcar como dado de baja" **o** "Reactivar" según `status` — nunca "Pausar": la especificación no lo pide en esta pantalla, así que no se inventa un tercer botón. Tras cambiar el estado, se vuelve a pedir el detalle entero en vez de fusionar la respuesta parcial de `POST /api/expenses/{id}/status` (que no trae `charges`/`priceHistory`/`priceHistorySeries`) — más simple y sin riesgo de dejar esos tres campos desactualizados.
+
+### `routes/detail/DetailFields.tsx`
+
+```tsx
+if (expense.startDate) {
+  fields.push({ label: "Fecha de inicio", value: formatShortDate(expense.startDate) });
+}
+// ... trialEndDate, promoEndDate, commitmentEndDate, cada uno solo si no es null ...
+if (fields.length === 0) return null;
+```
+"Datos del gasto" (apartado 12.1.5) no tiene una lista cerrada en la especificación — se interpreta aquí como los campos estructurados que el apartado 4.3 define como opcionales (prueba, promoción, permanencia, con sus importes asociados) y que la tarjeta no muestra ya. Cada fila es condicional por separado; la rejilla entera se oculta si el gasto no tiene ninguno de estos campos (el caso más común: un gasto sencillo sin promoción ni prueba ni permanencia).
+
+### `routes/detail/DeadlinePanel.tsx`
+
+Solo se pinta si `expense.cancellationDeadline` no es `null` (apartado 5.4: necesita preaviso, activo y completo). El texto "Preaviso de X {unidad}" reutiliza `noticeUnitLabel` de `lib/upcomingEvents.ts` (ahora exportada, B1) contra `expense.noticeAmount`/`noticeUnit` directamente — **no** busca el evento `CancellationDeadline` dentro de `expense.upcomingEvents`, porque esa lista está recortada a 90 días (apartado 5.5) y la fecha límite puede estar más lejos (un seguro anual con preaviso de 1 mes, por ejemplo, tiene su fecha límite real a 11 meses de la renovación). El botón "Añadir el límite a mi calendario" es un `<a href={getExpenseCalendarUrl(id)}>` normal, sin `fetch` de por medio — el navegador se encarga de la descarga del `.ics` él solo, tal cual pensaba `api/client.ts` desde la mini-fase A (`api.url`, nunca usado hasta ahora).
+
+### `routes/detail/PriceHistoryPanel.tsx` y `PriceHistoryChart.tsx`
+
+Solo se pinta si hay `charges` o `priceHistory` (apartado 12.1.5). El "+X %" usa `formatSignedPercent` (nuevo en `lib/format.ts`): el mismo `formatPercent` de B2 con un `+` delante cuando la subida es positiva — el ejemplo exacto del apartado 5.6 (262,40 € → 286,00 €, `percent = 8,99`) se verificó letra por letra: sale "+9,0 %", igual que dice la especificación.
+
+```tsx
+useEffect(() => {
+  const line = lineRef.current;
+  if (!line || points.length < 2) return;
+  const length = line.getTotalLength();
+  gsap.set(line, { strokeDasharray: length, strokeDashoffset: length });
+  gsap.to(line, { strokeDashoffset: 0, duration: 1, ease: "power2.out" });
+}, [points]);
+```
+`priceHistorySeries` (apartado 5.6: "la lista de cobros para el gráfico del detalle") alimenta un gráfico de línea simple — ejes por índice, no por fecha real (una simplificación: los puntos se reparten a espacios iguales en el eje horizontal en vez de proporcionalmente al tiempo transcurrido entre cobros, que habría exigido una escala de fechas aparte para un beneficio visual pequeño con pocos puntos). El trazo se dibuja al cargar con la técnica de `line.getTotalLength()` + `stroke-dasharray`/`dashoffset` — la misma que el anillo de días de B3, pero aplicada a un `path` arbitrario en vez de a un círculo, que es exactamente para lo que sirve esa técnica en SVG (funciona igual sea cual sea la forma del trazo, porque `getTotalLength()` mide el trazo real, no asume un círculo).
+
+### El enlace "Ver detalle" en `SubscriptionCard` (B3)
+
+```tsx
+<div role="button" tabIndex={0} className={styles.outer} onClick={handleClick} onKeyDown={handleKeyDown} ...>
+  ...
+  {showDetailLink && (
+    <Link to={`/expenses/${expense.id}`} className={styles.detailLink} onClick={(e) => e.stopPropagation()}>
+      Ver detalle
+    </Link>
+  )}
+</div>
+```
+Hasta esta mini-fase, `SubscriptionCard` no tenía ningún sitio al que enlazar — la pantalla Detalle no existía. El apartado 5 ya avisaba de este hueco ("la navegación al detalle debe ir por otro control... que no está en este diseño"), así que añadirlo aquí no es una desviación, es cerrar algo que la propia especificación dejaba pendiente a propósito. El cambio real: el elemento raíz de la tarjeta pasa de `<button>` a `<div role="button" tabIndex={0}>` con su propio `onKeyDown` (Enter/Espacio siguen girando la tarjeta, apartado 5 de accesibilidad) — un `<a>`/`<Link>` es "contenido interactivo", y el HTML prohíbe anidar contenido interactivo dentro de un `<button>` de verdad; con un `<div role="button">` en su lugar, anidar el enlace es válido. `onClick={(e) => e.stopPropagation()}` en el enlace evita que pulsarlo también dispare el giro de la tarjeta (los dos controles comparten el mismo elemento contenedor). `showDetailLink` es una prop opcional (por defecto `false`): la cartera de B3 la activa; `Detail.tsx` no, porque enlazar "Ver detalle" a la página en la que ya se está no tendría sentido.
+
+### Verificación de C
+
+Además de `npm run build`/`lint` limpios: se creó un gasto de prueba con preaviso (`noticeAmount`/`noticeUnit`) contra el backend en marcha, se le aplicó una subida de precio real vía `PUT` (con el cuerpo completo, tras el escollo 1 de arriba) y se le añadió un cobro manual — exactamente la combinación que ejercita los dos paneles opcionales a la vez. `GET /api/expenses/{id}` confirmó la forma real de `priceChange`/`cancellationDeadline`/`priceHistorySeries`, y `npx tsx` ejecutó `formatSignedPercent`/`noticeUnitLabel`/`formatCurrency` reales contra esos datos, confirmando "+9,0 %" exacto y el resto de cifras. El gasto de prueba se borró después. Sin verificación visual en un navegador real.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-26 (Fase 8, mini-fase C)</sub></p>

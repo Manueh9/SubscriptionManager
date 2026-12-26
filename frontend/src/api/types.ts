@@ -72,7 +72,7 @@ export interface RecurringExpense {
   intervalUnit: IntervalUnit;
   anchorDate: string | null;
   activeMonths: number | null;
-  startDate: string;
+  startDate: string | null;
   endDate: string | null;
   amountMode: AmountMode;
   amount: number | null;

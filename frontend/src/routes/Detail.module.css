@@ -1,0 +1,71 @@
+.page {
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: 28px var(--layout-padding-inline) 72px;
+}
+
+.content {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  margin-top: 44px;
+}
+
+.cardColumn {
+  flex: 1 1 340px;
+  max-width: 410px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.card {
+  height: 256px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.actionPrimary {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  background: var(--gradient-pill);
+  color: var(--color-pill-ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.actionSecondary {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  border: 1px solid var(--color-line);
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.detailsColumn {
+  flex: 2 1 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.loading {
+  margin-top: 44px;
+  font-family: var(--font-sans);
+  color: var(--color-muted);
+}

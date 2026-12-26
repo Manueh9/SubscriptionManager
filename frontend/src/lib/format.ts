@@ -47,3 +47,9 @@ const percentFormatter = new Intl.NumberFormat("es-ES", {
 export function formatPercent(value: number): string {
   return `${percentFormatter.format(value)} %`;
 }
+
+// Spec 5.6's example: a price change of +8.99% shows as "+9,0 %" — formatPercent already
+// handles the minus sign for a drop, this just adds the plus sign for a rise.
+export function formatSignedPercent(value: number): string {
+  return `${value >= 0 ? "+" : ""}${formatPercent(value)}`;
+}

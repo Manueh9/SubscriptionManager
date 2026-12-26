@@ -7,7 +7,10 @@ const NOTICE_UNIT_FORMS: Record<NoticeUnit, [string, string]> = {
   Month: ["mes", "meses"],
 };
 
-function noticeUnitLabel(amount: number, unit: NoticeUnit): string {
+// Exported for Detail's deadline panel (mini-fase C): it needs this same plural form against
+// the expense's own NoticeAmount/NoticeUnit, independent of the 90-day window upcomingEvents
+// is limited to (spec 5.4's cancellationDeadline has no such horizon).
+export function noticeUnitLabel(amount: number, unit: NoticeUnit): string {
   const [singular, plural] = NOTICE_UNIT_FORMS[unit];
   return amount === 1 ? singular : plural;
 }

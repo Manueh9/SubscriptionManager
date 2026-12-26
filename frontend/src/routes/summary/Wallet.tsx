@@ -124,6 +124,7 @@ export default function Wallet({ expenses, period }: WalletProps) {
                 flipped={(period === "year") !== clickedIds.has(expense.id)}
                 staggerDelay={(period === "year" ? index : expenses.length - 1 - index) * 0.06}
                 onToggleFlip={handleToggleFlip}
+                showDetailLink
               />
             </div>
           ))}

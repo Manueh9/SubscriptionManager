@@ -233,6 +233,16 @@
   color: var(--color-muted);
 }
 
+.detailLink {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
 .backMultiplier {
   margin: 0;
   font-family: var(--font-serif);

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import type { CSSProperties, MouseEvent } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import gsap from "gsap";
+import { Link } from "react-router";
 
 import type { RecurringExpense } from "../../api/types";
 import { cardBackgroundLayers } from "../../lib/cardBackground";
@@ -19,6 +20,10 @@ interface SubscriptionCardProps {
   flipped: boolean;
   staggerDelay: number;
   onToggleFlip: (id: number) => void;
+  /** Spec § 5: "la navegación al detalle... debe ir por otro control" — a link on the back
+   * face. Off by default (Detail.tsx reuses this same card to show the very page it would
+   * link to), on when the wallet renders it. */
+  showDetailLink?: boolean;
 }
 
 // Dashboard.es.md § 4.7, adapted per spec 12.3 (kind instead of category, real cycleProgress
@@ -26,7 +31,13 @@ interface SubscriptionCardProps {
 // § 8's note that entrance/tilt/flip must stay on separate transforms so they don't fight each
 // other: .outer (perspective) > .tilt (hover tilt, written directly to the DOM) > .inner
 // (preserve-3d, the 180° flip, driven by GSAP).
-export default function SubscriptionCard({ expense, flipped, staggerDelay, onToggleFlip }: SubscriptionCardProps) {
+export default function SubscriptionCard({
+  expense,
+  flipped,
+  staggerDelay,
+  onToggleFlip,
+  showDetailLink = false,
+}: SubscriptionCardProps) {
   const tiltRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const justClickedRef = useRef(false);
@@ -50,7 +61,7 @@ export default function SubscriptionCard({ expense, flipped, staggerDelay, onTog
     };
   }, [flipped, staggerDelay]);
 
-  function handleMouseMove(event: MouseEvent<HTMLButtonElement>) {
+  function handleMouseMove(event: MouseEvent<HTMLDivElement>) {
     const el = tiltRef.current;
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -73,6 +84,16 @@ export default function SubscriptionCard({ expense, flipped, staggerDelay, onTog
     onToggleFlip(expense.id);
   }
 
+  // § 5 accessibility: "Enter/Espacio gira". A plain <div role="button"> instead of a real
+  // <button> — the back face's "Ver detalle" link (below) is interactive content, which HTML
+  // forbids nesting inside a real <button>.
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      handleClick();
+    }
+  }
+
   const isAnnual = isAnnualCycle(expense.intervalUnit);
   const cycle = cycleLabel(expense);
   const badge = cardBadge(expense.upcomingEvents);
@@ -85,12 +106,14 @@ export default function SubscriptionCard({ expense, flipped, staggerDelay, onTog
   const faceVars = { "--card-border-annual": annualBorderColor, "--card-frame-color": frameColor } as CSSProperties;
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       className={styles.outer}
       aria-pressed={flipped}
       aria-label={`${expense.name}, ${formatCurrency(expense.monthlyEquivalent, { estimate: expense.isEstimate })} al mes, próximo cobro ${expense.nextChargeDate ? formatShortDate(expense.nextChargeDate) : "sin fecha"}`}
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
     >
@@ -175,9 +198,18 @@ export default function SubscriptionCard({ expense, flipped, staggerDelay, onTog
                 <p className={styles.priceCaption}>AL AÑO</p>
               </div>
             </div>
+            {showDetailLink && (
+              <Link
+                to={`/expenses/${expense.id}`}
+                className={styles.detailLink}
+                onClick={(event) => event.stopPropagation()}
+              >
+                Ver detalle
+              </Link>
+            )}
           </div>
         </div>
       </div>
-    </button>
+    </div>
   );
 }
