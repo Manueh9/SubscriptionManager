@@ -1,0 +1,25 @@
+.banner {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px var(--layout-padding-inline);
+  background: var(--color-line);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.exitButton {
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.exitButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

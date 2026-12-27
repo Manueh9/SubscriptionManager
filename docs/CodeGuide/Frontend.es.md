@@ -892,7 +892,9 @@ Esta mini-fase necesitaba probar dos estados reales de la base de datos (sin nin
 
 Con ella se cierra la mini-fase H entera — y, con ella, las 7 pantallas del prototipo.
 
-### `routes/welcome/WallosImportPanel.tsx`
+> Los dos componentes de esta sección nacieron en `routes/welcome/` (solo los usaba Bienvenida) y se movieron a `components/` en la mini-fase I, cuando el menú de ajustes los necesitó también — ver "I1 — Menú de ajustes y banda de demo" más abajo. Las rutas de aquí ya reflejan el sitio donde viven ahora, no donde nacieron.
+
+### `components/WallosImportPanel.tsx`
 
 ```tsx
 const chosen = candidates.filter((_, index) => selected.has(index)).map(({ warnings: _warnings, ...rest }) => rest);
@@ -900,7 +902,7 @@ await commitWallos({ candidates: chosen });
 ```
 Apartado 11.2: "sin ninguna sesión — commit recibe la lista completa de candidatos elegidos, ya editados si hace falta, no un identificador de algo guardado en el paso anterior". Eso simplifica este panel frente al importador bancario de la mini-fase F: no hace falta ningún `importId` ni `GET` aparte para "volver a pedir" nada — `POST /api/import/wallos/preview` ya devuelve la lista entera de golpe, con sus avisos por candidato, y lo único que hace falta antes de mandarla de vuelta es quitar `warnings` (el único campo que `WallosCommitCandidateRequest` no acepta, confirmado contra el DTO real del backend). El `_warnings` del destructuring lleva el guion bajo porque es value intencionadamente descartado, no un olvido — `oxlint` no lo marca como variable sin usar gracias a esa convención.
 
-### `routes/welcome/BackupRestorePanel.tsx`
+### `components/BackupRestorePanel.tsx`
 
 El texto de confirmación ("Se sustituirán todos tus datos actuales") es literal del apartado 11.1 — no una paráfrasis. `restoreBackup` no devuelve nada que mostrar (`204 No Content`, apartado 7.4 de `Api.es.md`), así que el panel solo necesita esperar a que la promesa resuelva y avisar al padre (`onRestored`) para que navegue; no hay ningún cuerpo de respuesta que inspeccionar.
 
@@ -921,4 +923,68 @@ Dos verificaciones con datos reales, cada una con una estrategia distinta según
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase H completa — las 7 pantallas)</sub></p>
+## Mini-fase I — Lo mínimo del apartado 12.2
+
+Las 7 pantallas del prototipo ya están completas (mini-fase H) — esto es lo que el apartado 12.2 pide "sin diseño propio". Dividida en 2 sub-pasos: I1 (menú de ajustes + banda de demo — esta sección), I2 (en Resumen: pausados/dados de baja y gastos incompletos).
+
+### I1 — Menú de ajustes y banda de demo
+
+### Reubicación de `WallosImportPanel`/`BackupRestorePanel`
+
+El apartado 12.2 pide "Restaurar copia" e "Importar desde Wallos" como dos elementos del menú de ajustes — los dos ya existían, construidos en la mini-fase H2 para la pantalla Bienvenida. En cuanto apareció un segundo sitio real que los necesitaba (no uno hipotético), se movieron de `routes/welcome/` a `components/` (junto con su hoja de estilos, renombrada de `OtherTools.module.css` a `DataToolPanels.module.css` — "otras herramientas" tenía sentido solo desde la perspectiva de Bienvenida) — ni `WallosImportPanel.tsx` ni `BackupRestorePanel.tsx` cambiaron una sola línea de su lógica, solo la carpeta donde viven y las rutas relativas de sus `import`.
+
+### `components/Header.tsx` gana una dependencia de datos
+
+```tsx
+useEffect(() => {
+  getSettings().then((data) => setSettings(data));
+}, []);
+
+return (
+  <>
+    {settings?.isDemo && <DemoBanner />}
+    <header>...</header>
+  </>
+);
+```
+Hasta esta mini-fase, `Header` era puramente estático — ningún `fetch`, ninguna dependencia de datos. El menú de ajustes necesita saber los ajustes actuales (para la Nómina, y para "Salir de la demo" solo si `isDemo`) y la banda de demo necesita lo mismo — así que `Header` pide `GET /api/settings` por su cuenta, una vez, y lo que decida (mostrar la banda, qué llevarle al menú) sale gratis en cualquier pantalla que ya montara `Header`. La alternativa — que cada pantalla pidiera sus propios ajustes y se los pasara a `Header` por *prop* — habría significado tocar las 6 pantallas que ya usan `Header`, por algo que en realidad es una preocupación del propio `Header`, no de quien lo monta.
+
+### `components/SettingsMenu.tsx`
+
+Los 8 elementos del apartado 12.2, como una lista desplegable bajo un botón "Ajustes" nuevo en la cabecera — sin diseño propio, así que el estilo es el más simple posible (una tarjeta flotante con filas de texto). Cuatro de los ocho son enlaces o navegación directa sin ningún estado propio (Descargar calendario → `api.url` de `api/calendar.ts`; Exportar copia → `api.url` de `api/backup.ts`; Importar extracto → `<Link to="/import">`); los otros cuatro cambian la sección visible dentro del propio menú (Nómina, Restaurar copia, Importar desde Wallos, Acerca de), con un botón "← Atrás" para volver a la lista. "Salir de la demo" solo aparece si `settings.isDemo` — nunca un elemento deshabilitado cuando no aplica, directamente no está.
+
+```tsx
+function afterDataToolSuccess() {
+  onClose();
+  navigate("/");
+}
+```
+Reutilizar `WallosImportPanel`/`BackupRestorePanel` desde aquí significa decidir a dónde ir después de un éxito — distinto de Bienvenida (donde Wallos lleva a `/snapshot`, como el resto del flujo de importación inicial). Desde el menú de ajustes, con la app ya en uso, no tiene sentido mandar a alguien a la pantalla de "primera foto" por haber añadido un par de suscripciones más — simplemente se cierra el menú y se vuelve a `/`, donde lo que sea que haya cambiado ya se refleja en Resumen.
+
+### `components/settingsMenu/PaydayEditor.tsx`
+
+```tsx
+const [day, setDay] = useState(settings.paydayDay != null ? String(settings.paydayDay) : "");
+```
+A diferencia de `PaydaySetup.tsx` (Previsión, mini-fase E), pensado solo para la primera vez (siempre arranca en blanco, y solo se muestra mientras no hay nómina configurada), este editor está disponible siempre y arranca con lo que ya hubiera guardado — una nómina configurada es un ajuste normal que revisar, no un aviso de una sola vez. La regla de `extraPayMonths` se escribió para no pisar un valor ya guardado: `paymentsPerYear === 14 && settings.paymentsPerYear !== 14` — el valor por defecto de junio+diciembre (`lib/payday.ts`, extraída de `PaydaySetup.tsx` en este mismo sub-paso, ahora que tiene un segundo uso real) solo se aplica al **pasar** de 12 a 14 pagas, nunca al volver a guardar con 14 pagas ya puestas (donde `settings.extraPayMonths` podría ya tener un valor distinto, por ejemplo tras restaurar una copia con otros meses de paga extra).
+
+### `components/settingsMenu/AboutPanel.tsx` y `lib/appInfo.ts`
+
+```ts
+export const SOURCE_CODE_URL = "https://github.com/Manueh9/SubscriptionManager";
+export const LICENSE_LABEL = "AGPL-3.0-or-later";
+export const APP_VERSION = "0.1.0";
+```
+Apartado 16.4: la URL del código fuente "va en una constante de configuración (`SourceCodeUrl`) que quien haga una versión derivada debe cambiar por la suya" — no una variable de entorno ni una opción de configuración en tiempo de ejecución, a propósito: la obligación de la AGPL es que el *código fuente* diga dónde está el código fuente, y eso tiene que seguir siendo cierto aunque alguien despliegue la app con una configuración distinta. `APP_VERSION` se queda en `"0.1.0"` a mano, el mismo valor que la etiqueta `v0.1.0` de git y la última entrada publicada de `CHANGELOG.es.md` — no hay ningún proceso automático de versionado todavía que lo mantenga sincronizado solo.
+
+### `components/DemoBanner.tsx`
+
+Texto literal del apartado 12.2 ("Estás viendo datos de ejemplo · Salir de la demo"). Su propio botón "Salir de la demo" es una segunda forma de llegar a lo mismo que el menú de ajustes ya ofrece — intencionado, no una casualidad: el apartado 12.2 pide los dos sitios por separado (la banda, y el elemento del menú "solo en demo").
+
+### Verificación de I1
+
+Dos de los ocho elementos del menú (Nómina, Salir de la demo) tocan estado real de la aplicación; los otros seis son enlaces o navegación pura, ya verificados en mini-fases anteriores (G para el calendario, H2 para Wallos/copia de seguridad). Para los dos que sí hacía falta probar, y dado que la base de datos de desarrollo real ya tiene gastos (no puede activar la demo, que exige la lista vacía — apartado 11.4), se usó una tercera instancia de backend aparte, contra otro `.db` temporal en `/tmp` (la misma técnica de H1/H2): `POST /api/demo` → `GET /api/settings` confirmó `isDemo: true`/`paymentsPerYear: 14`; `DELETE /api/demo` → `GET /api/expenses?status=all` volvió a dar `[]` y `GET /api/settings` volvió a los valores por defecto exactos (`paydayDay: null`, `paymentsPerYear: 12`, `isDemo: false`) — el ciclo completo que disparan tanto `DemoBanner` como "Salir de la demo" del menú. Por separado, dos `PUT /api/settings` consecutivos confirmaron la regla de `PaydayEditor`: pasar de 12 a 14 pagas pone `extraPayMonths` a `2080` (junio+diciembre); volver a guardar con 14 pagas y un `extraPayMonths` distinto (`132`, un valor cualquiera para la prueba) lo deja tal cual, sin pisarlo. La instancia temporal se cerró después y la base de datos de desarrollo real, comprobada una vez más, seguía exactamente igual (los mismos 3 gastos de prueba de siempre, los mismos ajustes por defecto). Sin verificación visual en un navegador real.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase I1)</sub></p>

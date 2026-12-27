@@ -3,10 +3,10 @@ import { Link, useNavigate } from "react-router";
 
 import { ApiError } from "../api";
 import { enableDemo } from "../api/demo";
+import BackupRestorePanel from "../components/BackupRestorePanel";
+import dataToolStyles from "../components/DataToolPanels.module.css";
+import WallosImportPanel from "../components/WallosImportPanel";
 import styles from "./Welcome.module.css";
-import otherToolsStyles from "./welcome/OtherTools.module.css";
-import BackupRestorePanel from "./welcome/BackupRestorePanel";
-import WallosImportPanel from "./welcome/WallosImportPanel";
 
 const TRUST_ITEMS = [
   "Todo se guarda en tu ordenador",
@@ -55,20 +55,20 @@ export default function Welcome() {
               Traer tus datos de otra herramienta
             </button>
           ) : (
-            <div className={otherToolsStyles.panel}>
+            <div className={dataToolStyles.panel}>
               {otherTool === "choice" && (
-                <div className={otherToolsStyles.choiceRow}>
-                  <button type="button" className={otherToolsStyles.choiceButton} onClick={() => setOtherTool("wallos")}>
+                <div className={dataToolStyles.choiceRow}>
+                  <button type="button" className={dataToolStyles.choiceButton} onClick={() => setOtherTool("wallos")}>
                     Importar desde Wallos
                   </button>
-                  <button type="button" className={otherToolsStyles.choiceButton} onClick={() => setOtherTool("backup")}>
+                  <button type="button" className={dataToolStyles.choiceButton} onClick={() => setOtherTool("backup")}>
                     Restaurar copia de seguridad
                   </button>
                 </div>
               )}
               {otherTool === "wallos" && <WallosImportPanel onImported={() => navigate("/snapshot")} />}
               {otherTool === "backup" && <BackupRestorePanel onRestored={() => navigate("/")} />}
-              <button type="button" className={otherToolsStyles.backLink} onClick={() => setOtherTool("closed")}>
+              <button type="button" className={dataToolStyles.backLink} onClick={() => setOtherTool("closed")}>
                 Cancelar
               </button>
             </div>

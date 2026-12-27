@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { ChangeEvent } from "react";
 
-import { ApiError } from "../../api";
-import { restoreBackup } from "../../api/backup";
-import styles from "./OtherTools.module.css";
+import { ApiError } from "../api";
+import { restoreBackup } from "../api/backup";
+import styles from "./DataToolPanels.module.css";
 
 interface BackupRestorePanelProps {
   onRestored: () => void;

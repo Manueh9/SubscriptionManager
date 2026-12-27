@@ -4,14 +4,9 @@ import type { FormEvent } from "react";
 import { ApiError } from "../../api";
 import { updateSettings } from "../../api/settings";
 import type { AppSettings } from "../../api/types";
+import { JUNE_DECEMBER_EXTRA_PAY_MASK } from "../../lib/payday";
 import panelStyles from "./ForecastPanels.module.css";
 import styles from "./PaydaySetup.module.css";
-
-// Spec 4.7's own default — June + December (bit 5 and bit 11 of the same ActiveMonths-style
-// mask). This quick setup doesn't offer picking different extra-pay months (spec 12.2 only
-// asks for "el día y 12 o 14 pagas" here); changing which two months is a job for the settings
-// menu (mini-fase I), not this screen.
-const JUNE_DECEMBER_MASK = (1 << 5) | (1 << 11);
 
 interface PaydaySetupProps {
   settings: AppSettings;
@@ -41,7 +36,7 @@ export default function PaydaySetup({ settings, onSaved }: PaydaySetupProps) {
       const updated = await updateSettings({
         paydayDay: parsedDay,
         paymentsPerYear,
-        extraPayMonths: paymentsPerYear === 14 ? JUNE_DECEMBER_MASK : settings.extraPayMonths,
+        extraPayMonths: paymentsPerYear === 14 ? JUNE_DECEMBER_EXTRA_PAY_MASK : settings.extraPayMonths,
         reminderDaysBefore: settings.reminderDaysBefore,
         reminderHour: settings.reminderHour,
       });

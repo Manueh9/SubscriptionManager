@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { ChangeEvent } from "react";
 
-import { ApiError } from "../../api";
-import { commitWallos, previewWallos } from "../../api/wallos";
-import type { WallosCandidate } from "../../api/types";
-import { formatCurrency } from "../../lib/format";
-import { kindLabel } from "../../lib/kind";
-import styles from "./OtherTools.module.css";
+import { ApiError } from "../api";
+import { commitWallos, previewWallos } from "../api/wallos";
+import type { WallosCandidate } from "../api/types";
+import { formatCurrency } from "../lib/format";
+import { kindLabel } from "../lib/kind";
+import styles from "./DataToolPanels.module.css";
 
 interface WallosImportPanelProps {
   onImported: () => void;
