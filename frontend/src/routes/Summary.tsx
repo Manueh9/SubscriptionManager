@@ -6,6 +6,8 @@ import Header from "../components/Header";
 import PeriodToggle, { type Period } from "../components/PeriodToggle";
 import styles from "./Summary.module.css";
 import CategorySunburst from "./summary/CategorySunburst";
+import IncompleteNotice from "./summary/IncompleteNotice";
+import PausedAndCancelledSection from "./summary/PausedAndCancelledSection";
 import SummaryStats from "./summary/SummaryStats";
 import TotalAmount from "./summary/TotalAmount";
 import UpcomingEventsList from "./summary/UpcomingEventsList";
@@ -21,7 +23,9 @@ export default function Summary() {
     getSummary().then((data) => {
       if (!cancelled) setSummary(data);
     });
-    getExpenses("active").then((data) => {
+    // "all", not "active": the paused/cancelled section (spec 12.2) needs those too, and an
+    // incomplete expense can in principle carry any status.
+    getExpenses("all").then((data) => {
       if (!cancelled) setExpenses(data);
     });
     return () => {
@@ -29,9 +33,16 @@ export default function Summary() {
     };
   }, []);
 
+  const incompleteExpenses = expenses?.filter((expense) => expense.isIncomplete) ?? [];
+  const inactiveExpenses = expenses?.filter((expense) => expense.status !== "Active") ?? [];
+  // Cards in Wallet show real cycle data (nextChargeDate/cycleProgress) — incomplete expenses
+  // have none of that, and get their own banner above instead (spec 12.2).
+  const activeExpenses = expenses?.filter((expense) => expense.status === "Active" && !expense.isIncomplete);
+
   return (
     <div className={styles.page}>
       <Header />
+      <IncompleteNotice expenses={incompleteExpenses} />
       <main className={styles.content}>
         <section className={styles.left}>
           <PeriodToggle value={period} onChange={setPeriod} />
@@ -56,12 +67,10 @@ export default function Summary() {
           )}
         </section>
         <section className={styles.right}>
-          {/* Incomplete expenses have no real cycle data (nextChargeDate/cycleProgress are
-              null) — spec 12.2 gives them their own banner ("Tienes 2 gastos sin completar"),
-              not a card here; that banner is mini-fase I, not drawn yet. */}
-          {expenses && <Wallet expenses={expenses.filter((expense) => !expense.isIncomplete)} period={period} />}
+          {activeExpenses && <Wallet expenses={activeExpenses} period={period} />}
         </section>
       </main>
+      <PausedAndCancelledSection expenses={inactiveExpenses} />
     </div>
   );
 }

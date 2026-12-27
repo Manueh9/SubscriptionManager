@@ -985,6 +985,43 @@ Texto literal del apartado 12.2 ("Estás viendo datos de ejemplo · Salir de la 
 
 Dos de los ocho elementos del menú (Nómina, Salir de la demo) tocan estado real de la aplicación; los otros seis son enlaces o navegación pura, ya verificados en mini-fases anteriores (G para el calendario, H2 para Wallos/copia de seguridad). Para los dos que sí hacía falta probar, y dado que la base de datos de desarrollo real ya tiene gastos (no puede activar la demo, que exige la lista vacía — apartado 11.4), se usó una tercera instancia de backend aparte, contra otro `.db` temporal en `/tmp` (la misma técnica de H1/H2): `POST /api/demo` → `GET /api/settings` confirmó `isDemo: true`/`paymentsPerYear: 14`; `DELETE /api/demo` → `GET /api/expenses?status=all` volvió a dar `[]` y `GET /api/settings` volvió a los valores por defecto exactos (`paydayDay: null`, `paymentsPerYear: 12`, `isDemo: false`) — el ciclo completo que disparan tanto `DemoBanner` como "Salir de la demo" del menú. Por separado, dos `PUT /api/settings` consecutivos confirmaron la regla de `PaydayEditor`: pasar de 12 a 14 pagas pone `extraPayMonths` a `2080` (junio+diciembre); volver a guardar con 14 pagas y un `extraPayMonths` distinto (`132`, un valor cualquiera para la prueba) lo deja tal cual, sin pisarlo. La instancia temporal se cerró después y la base de datos de desarrollo real, comprobada una vez más, seguía exactamente igual (los mismos 3 gastos de prueba de siempre, los mismos ajustes por defecto). Sin verificación visual en un navegador real.
 
+### I2 — Resumen: pausados/dados de baja y gastos incompletos
+
+Con esta cierran la mini-fase I y, con ella, toda la Fase 8: las 7 pantallas del prototipo (apartado 12.1) más "lo mínimo" sin diseño propio del apartado 12.2.
+
+### `routes/Summary.tsx`: una sola petición, tres listas derivadas
+
+```tsx
+getExpenses("all").then((data) => {
+  if (!cancelled) setExpenses(data);
+});
+```
+Hasta I1, `Summary.tsx` pedía `getExpenses("active")` — bastaba, porque la Cartera solo quería gastos activos. La sección plegable de I2 necesita los pausados/dados de baja, que ese filtro deja fuera, así que la petición pasa a `"all"` y las tres listas que la pantalla necesita salen del mismo array, cada una con su propio filtro:
+```tsx
+const incompleteExpenses = expenses?.filter((expense) => expense.isIncomplete) ?? [];
+const inactiveExpenses = expenses?.filter((expense) => expense.status !== "Active") ?? [];
+const activeExpenses = expenses?.filter((expense) => expense.status === "Active" && !expense.isIncomplete);
+```
+`incompleteExpenses` no filtra por `status` a propósito — nada en la API ni en la spec dice que un gasto incompleto tenga que estar `Active`, así que uno pausado e incompleto a la vez aparecería en los dos sitios (el aviso de incompletos y la sección plegable), con un enlace distinto en cada uno (editar vs. ver detalle) — ambas cosas son ciertas sobre él, no hace falta elegir una.
+
+### `routes/summary/IncompleteNotice.tsx`
+
+La primera vez que `isIncomplete`/`missingFields` (presentes en la API desde la Fase 2, apartado 7) reciben algo de interfaz. Hasta ahora `Summary.tsx` solo los usaba para **excluir** esos gastos de la Cartera (el comentario que decía "tendrán su propio aviso en la mini-fase I" venía de B3) — sin ningún enlace para completarlos, un gasto incompleto (nacido de un alta manual sin `anchorDate`, o de un anual sugerido de la mini-fase H3 del importador) se quedaba sin ningún sitio visible desde donde terminarlo. El aviso, literal del apartado 12.2 ("Tienes N gastos sin completar"), lleva un enlace por nombre a `/expenses/{id}/edit` — no un enlace genérico, porque puede haber más de uno y cada cual necesita su propia pantalla de edición.
+
+### `routes/summary/PausedAndCancelledSection.tsx`
+
+```tsx
+<details className={styles.wrapper}>
+  <summary className={styles.summary}>Pausados y dados de baja ({expenses.length})</summary>
+  ...
+</details>
+```
+Un `<details>`/`<summary>` nativo del HTML, no un acordeón hecho a mano con `useState` — "sección plegable" (apartado 12.2) es justo lo que el elemento ya hace por su cuenta, plegado por defecto sin el atributo `open`, sin necesitar una sola línea de JavaScript para el propio plegado. Cada gasto enlaza a `/expenses/{id}` (su Detalle), no a su edición — a diferencia de `IncompleteNotice`, porque aquí no hay nada que completar, solo algo que consultar (por qué está pausado, cuándo se dio de baja).
+
+### Verificación de I2
+
+El aviso de incompletos se comprobó directamente contra la base de datos de desarrollo real: sus 3 gastos "Test" de siempre son `Active`/`isIncomplete: true`, el caso exacto que `IncompleteNotice` debía mostrar, sin tocar nada. La sección plegable necesitaba un gasto `Paused` o `Cancelled`, que la base de datos real no tiene, así que se usó una cuarta instancia de backend aparte (misma técnica que I1): un `POST /api/expenses` con `anchorDate` (completo) seguido de `POST /api/expenses/{id}/status` con `{"status":"Paused"}` confirmó que `GET /api/expenses?status=all` devuelve exactamente lo que las tres listas derivadas de `Summary.tsx` esperan — un gasto `Active`/incompleto y otro `Paused`/completo en el mismo array, con `status` como el string exacto (`"Active"`, `"Paused"`) que usan los filtros. La instancia temporal se cerró después y la base de datos de desarrollo real, comprobada de nuevo, seguía intacta (los mismos 3 "Test" de siempre). Sin verificación visual en un navegador real.
+
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase I1)</sub></p>
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8 completa — mini-fase I2, las 7 pantallas del prototipo más lo mínimo del apartado 12.2)</sub></p>
