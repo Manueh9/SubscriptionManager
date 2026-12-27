@@ -861,4 +861,31 @@ Además de `npm run build`/`lint` limpios: 4 gastos de prueba contra el backend 
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase G)</sub></p>
+## Mini-fase H — Pantalla Bienvenida
+
+Apartado 12.1.1, la última de las 7 pantallas del prototipo. Dividida en 2 sub-pasos: H1 (la puerta de entrada en `/` + los dos caminos principales de Bienvenida — esta sección), H2 (Wallos y restaurar copia de seguridad).
+
+### `routes/Home.tsx`
+
+```tsx
+Promise.all([getExpenses("all"), getSettings()]).then(([expenses, settings]) => {
+  setCheck(expenses.length === 0 && !settings.isDemo ? "welcome" : "summary");
+});
+```
+El apartado 12.1.1 dice "se muestra si no hay gastos y no está la demo activa" — eso describe una **regla de la ruta `/`**, no una pantalla con URL propia. Hasta esta mini-fase, `/` montaba `Summary` directamente y existía una ruta `/welcome` suelta (de la mini-fase A, cuando Bienvenida era solo un hueco en el enrutado). Las dos cosas estaban mal pensadas para lo que pedía la especificación: `Home.tsx` es ahora la puerta de entrada real, y `/welcome` desaparece — Bienvenida ya no tiene ningún sitio al que se pueda navegar directamente, solo aparece cuando `Home` decide que toca.
+
+`getExpenses("all")`, no el `"active"` por defecto que usa el resto de la app — un gasto pausado o dado de baja que quedara huérfano de alguna prueba anterior cuenta igual como "hay gastos" para esta regla (`status: "all"` es justo el filtro que ya existía desde la mini-fase A para este caso exacto, sin usar hasta ahora). El estado de carga (`check === "loading"`) devuelve `null` en vez de una pantalla de "Cargando…" — el fondo de página ya es el mismo tono oscuro en todas partes (`global.css`), así que no hay ningún parpadeo que evitar, y esta comprobación es rápida (dos `GET` en paralelo).
+
+### `routes/Welcome.tsx`
+
+El botón "Prefiero verlo primero con datos de ejemplo" llama a `POST /api/demo` (`api/demo.ts`, escrito en la mini-fase A sin que nada lo usara hasta ahora) y navega de vuelta a `/` — no a ningún sitio fijo como `/snapshot` o la propia pantalla de Resumen: `Home` se vuelve a ejecutar, ve `isDemo: true`, y decide por su cuenta que ahora toca `Summary`. La pantalla no necesita saber a dónde ir después de activar la demo; solo necesita decirle a la puerta de entrada que vuelva a mirar.
+
+"Traer tus datos de otra herramienta" (Wallos y copia de seguridad) todavía no hace nada de verdad — al pulsarlo aparece una nota explicando que llega en H2, en vez de dejarlo como un botón muerto sin explicación o fingir una funcionalidad que no existe.
+
+### Verificación de H1
+
+Esta mini-fase necesitaba probar dos estados reales de la base de datos (sin ningún gasto, y con la demo activa) que no se podían crear ni deshacer con seguridad en la base de datos de desarrollo real — que además ya tenía 3 gastos de prueba desde mucho antes de esta fase, así que nunca iba a estar realmente "vacía" para probar el camino de Bienvenida. En vez de tocarla, se arrancó una **segunda instancia del backend aparte**, contra un fichero `.db` temporal y vacío en `/tmp`, con dos variables de entorno: `ConnectionStrings__DefaultConnection` (para apuntar a ese fichero en vez de al de verdad) y `--no-launch-profile` (para no heredar el puerto fijo de `launchSettings.json`, que ya usa la instancia de desarrollo real). Contra esa instancia aislada: `GET /api/expenses?status=all` dio `[]` y `GET /api/settings` dio `isDemo: false` — exactamente las condiciones que hacen que `Home` muestre Bienvenida; `POST /api/demo` devolvió `204`, y después `GET /api/expenses?status=all` dio 14 gastos con `isDemo: true` — exactamente las condiciones que hacen que `Home` muestre Resumen. La instancia temporal se cerró y su fichero `.db` se borró; una comprobación final contra el backend real (puerto normal) confirmó que sus 3 gastos de prueba seguían ahí, sin tocar. Sin verificación visual en un navegador real — con esta mini-fase arranca la última de las 7 pantallas del prototipo.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase H1)</sub></p>
