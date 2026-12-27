@@ -828,4 +828,37 @@ Además de `npm run build`/`lint` limpios (el aviso de `set-state-in-effect` de 
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase F completa)</sub></p>
+## Mini-fase G — Pantalla Tu foto
+
+Apartado 12.1.3. Sin entrada propia en la navegación (apartado 12.3: "la navegación es Resumen y Previsión") — se llega aquí al terminar de importar, siguiendo el orden real del prototipo (Importar → Tu foto → Resumen), no el orden en que se han ido construyendo las pantallas (apartado 13: Resumen, Detalle, Nuevo gasto, Previsión, Importar, Tu foto, Bienvenida).
+
+### `routes/snapshot/TypeBar.tsx`
+
+```tsx
+const total = byKind.reduce((sum, kind) => sum + kind.annual, 0);
+const palette = chartPalette(byKind.length);
+```
+"Barra por tipo" (apartado 12.1.3) — una única barra segmentada, no el donut de dos anillos de B2 (esta pantalla es una foto rápida, sin interacción: no hay resaltado al pasar el ratón, ni centro con detalle). Reutiliza `chartPalette`/`rgbToCss` de `lib/colors.ts` tal cual (B2) — el mismo tipo de gasto sale del mismo color aquí y en el gráfico de Resumen, sin que haga falta ningún cambio: `chartPalette` ya es puro y determinista, no sabe nada de qué pantalla lo llama.
+
+### `routes/Snapshot.tsx`
+
+```tsx
+const nextDeadline = summary.upcomingEvents
+  .filter((event) => event.type === "CancellationDeadline")
+  .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+```
+"Próxima fecha límite de baja" (apartado 12.1.3) no es un campo propio de `GET /api/summary` — se busca dentro de `upcomingEvents` (apartado 5.5), que mezcla los cuatro tipos de evento de todos los gastos. Dos cosas a tener en cuenta, verificadas contra el backend real: la lista ya viene ordenada por fecha (`ExpensesSummaryCalculator.cs`: `OrderBy(e => e.Date).ThenBy(e => e.ExpenseName)`), así que el `.sort()` de aquí es defensivo, no estrictamente necesario — pero tampoco cuesta nada mantenerlo, por si algún día upcomingEvents se recorta o se compone de otra fuente. Y la fecha límite real de un gasto puede no aparecer aquí en absoluto si cae más allá de los 90 días del apartado 5.5 (comprobado con un seguro cuya fecha límite "natural" ya había pasado: el backend calcula entonces la del ciclo siguiente, a 13 meses vista, fuera de la ventana) — por eso la pantalla muestra un guion en vez de asumir que esta cifra siempre existe.
+
+El total es siempre anual (`AnimatedAmount` de B1, reutilizado sin ningún cambio) — a diferencia de Resumen, esta pantalla no tiene el interruptor Al mes/Al año; el apartado 12.1.3 pide "total anual animado", sin más.
+
+### `routes/import/DoneStep.tsx` (F2), actualizado
+
+El enlace final pasa de "Volver al resumen" (`/`) a "Ver tu foto" (`/snapshot`) — con la pantalla Tu foto ya construida, el flujo real de después de importar coincide por fin con el orden del propio prototipo (Importar → Tu foto → Resumen) en vez de saltarse un paso que todavía no existía.
+
+### Verificación de G
+
+Además de `npm run build`/`lint` limpios: 4 gastos de prueba contra el backend en marcha — tres tipos distintos (Suscripción, Suministro, Seguro) para ejercitar la barra, y un cuarto seguro con preaviso y una fecha de anclaje lo bastante cercana para que su fecha límite cayera dentro de los 90 días (a diferencia del primer intento, con una fecha de anclaje que empujaba la fecha límite real fuera de la ventana — el mismo comportamiento ya visto y documentado en la mini-fase C). `GET /api/summary` confirmó `annualTotal`/`byKind` sumando exactamente igual, y `npx tsx` confirmó tanto el formato de la fecha límite ("vie 1 ene") como que los porcentajes de la barra suman 100 %. Los 4 gastos de prueba se borraron después. Sin verificación visual en un navegador real — con esta mini-fase se completa la sexta de las 7 pantallas del prototipo (Resumen, Detalle, Nuevo gasto/Editar, Previsión, Importar y, ahora, Tu foto); queda solo Bienvenida.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase G)</sub></p>

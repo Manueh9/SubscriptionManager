@@ -74,8 +74,8 @@ export default function DoneStep({ result }: DoneStepProps) {
         </div>
       )}
 
-      <Link to="/" className={styles.link}>
-        Volver al resumen
+      <Link to="/snapshot" className={styles.link}>
+        Ver tu foto
       </Link>
     </div>
   );
