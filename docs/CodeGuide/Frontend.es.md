@@ -888,4 +888,37 @@ Esta mini-fase necesitaba probar dos estados reales de la base de datos (sin nin
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase H1)</sub></p>
+## H2 — "Traer tus datos de otra herramienta"
+
+Con ella se cierra la mini-fase H entera — y, con ella, las 7 pantallas del prototipo.
+
+### `routes/welcome/WallosImportPanel.tsx`
+
+```tsx
+const chosen = candidates.filter((_, index) => selected.has(index)).map(({ warnings: _warnings, ...rest }) => rest);
+await commitWallos({ candidates: chosen });
+```
+Apartado 11.2: "sin ninguna sesión — commit recibe la lista completa de candidatos elegidos, ya editados si hace falta, no un identificador de algo guardado en el paso anterior". Eso simplifica este panel frente al importador bancario de la mini-fase F: no hace falta ningún `importId` ni `GET` aparte para "volver a pedir" nada — `POST /api/import/wallos/preview` ya devuelve la lista entera de golpe, con sus avisos por candidato, y lo único que hace falta antes de mandarla de vuelta es quitar `warnings` (el único campo que `WallosCommitCandidateRequest` no acepta, confirmado contra el DTO real del backend). El `_warnings` del destructuring lleva el guion bajo porque es value intencionadamente descartado, no un olvido — `oxlint` no lo marca como variable sin usar gracias a esa convención.
+
+### `routes/welcome/BackupRestorePanel.tsx`
+
+El texto de confirmación ("Se sustituirán todos tus datos actuales") es literal del apartado 11.1 — no una paráfrasis. `restoreBackup` no devuelve nada que mostrar (`204 No Content`, apartado 7.4 de `Api.es.md`), así que el panel solo necesita esperar a que la promesa resuelva y avisar al padre (`onRestored`) para que navegue; no hay ningún cuerpo de respuesta que inspeccionar.
+
+### `routes/Welcome.tsx` — el interruptor de tres estados
+
+```tsx
+type OtherTool = "closed" | "choice" | "wallos" | "backup";
+```
+"Traer tus datos de otra herramienta" no abre ninguna ruta nueva — vive dentro de la propia `Welcome.tsx` como un pequeño interruptor de estado: cerrado, eligiendo herramienta, o dentro de uno de los dos paneles. Mantenerlo así (en vez de, por ejemplo, `/welcome/wallos` y `/welcome/backup` como rutas aparte) refleja lo que es de verdad: un desvío dentro de la misma pantalla, no un sitio nuevo al que llegar por URL — nadie debería poder enlazar directamente a "restaurar copia" sin haber pasado antes por Bienvenida.
+
+### Verificación de H2
+
+Dos verificaciones con datos reales, cada una con una estrategia distinta según lo destructivo que es el camino:
+
+**Wallos** se probó directamente contra el backend de desarrollo en marcha — crear un gasto de Wallos no destruye nada, así que no hacía falta ninguna instancia aparte. Se subió el mismo JSON de ejemplo que usan los tests de aceptación del backend (`WallosImportEndpointTests.cs`: claves legibles tipo "Payment Cycle"/"Next Payment", precio en dólares) — la vista previa devolvió a Netflix con un aviso real ("Importe en otra moneda (USD): revísalo"), confirmando que el panel sabe mostrar avisos reales, no solo la lista "feliz" sin ninguno; el `commit` con el cuerpo exacto que construye el panel (sin `warnings`) creó el gasto de verdad, comprobado contra `GET /api/expenses/{id}` y borrado después.
+
+**Restaurar copia** sí es destructivo por diseño (sustituye *todos* los datos), así que se verificó con la misma técnica de instancia de backend aparte, contra un `.db` temporal en `/tmp`, que ya sirvió en H1 — nunca contra la base de datos de desarrollo real. Dentro de esa instancia aislada: un gasto ("Original"), una copia exportada de ese estado, un segundo gasto ("Extra") para desviar el estado actual, y al restaurar la copia guardada, `GET /api/expenses?status=all` volvió a dar solo "Original" — con un id nuevo (3, no 1), confirmando que los ids nacen de nuevo al restaurar, tal cual documenta el apartado 11.1. La instancia temporal se cerró y su fichero `.db` se borró; una comprobación final contra el backend real confirmó que sus 3 gastos de prueba de siempre seguían exactamente igual. Sin verificación visual en un navegador real — con esta mini-fase quedan completas las 7 pantallas del prototipo del apartado 12.1.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase H completa — las 7 pantallas)</sub></p>

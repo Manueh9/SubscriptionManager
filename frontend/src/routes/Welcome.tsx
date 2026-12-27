@@ -4,6 +4,9 @@ import { Link, useNavigate } from "react-router";
 import { ApiError } from "../api";
 import { enableDemo } from "../api/demo";
 import styles from "./Welcome.module.css";
+import otherToolsStyles from "./welcome/OtherTools.module.css";
+import BackupRestorePanel from "./welcome/BackupRestorePanel";
+import WallosImportPanel from "./welcome/WallosImportPanel";
 
 const TRUST_ITEMS = [
   "Todo se guarda en tu ordenador",
@@ -12,13 +15,13 @@ const TRUST_ITEMS = [
   "Exporta todo cuando quieras",
 ];
 
+type OtherTool = "closed" | "choice" | "wallos" | "backup";
+
 // Spec 12.1 item 1 — shown by Home.tsx's own gate (spec: "se muestra si no hay gastos y no
-// está la demo activa"), not reached by its own URL. H1 scope: the two primary paths (go to
-// Import, or load the demo dataset) and the trust list; H2 adds "Traer tus datos de otra
-// herramienta"'s real Wallos/backup sub-flow — for now that button just explains it's coming.
+// está la demo activa"), not reached by its own URL.
 export default function Welcome() {
   const navigate = useNavigate();
-  const [showOtherToolsNote, setShowOtherToolsNote] = useState(false);
+  const [otherTool, setOtherTool] = useState<OtherTool>("closed");
   const [enablingDemo, setEnablingDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,11 +50,28 @@ export default function Welcome() {
             Importar el extracto de tu banco
             <span className={styles.badge}>Recomendado</span>
           </Link>
-          <button type="button" className={styles.secondaryOption} onClick={() => setShowOtherToolsNote(true)}>
-            Traer tus datos de otra herramienta
-          </button>
-          {showOtherToolsNote && (
-            <p className={styles.note}>Importar desde Wallos y restaurar una copia de seguridad llegan en la mini-fase H2.</p>
+          {otherTool === "closed" ? (
+            <button type="button" className={styles.secondaryOption} onClick={() => setOtherTool("choice")}>
+              Traer tus datos de otra herramienta
+            </button>
+          ) : (
+            <div className={otherToolsStyles.panel}>
+              {otherTool === "choice" && (
+                <div className={otherToolsStyles.choiceRow}>
+                  <button type="button" className={otherToolsStyles.choiceButton} onClick={() => setOtherTool("wallos")}>
+                    Importar desde Wallos
+                  </button>
+                  <button type="button" className={otherToolsStyles.choiceButton} onClick={() => setOtherTool("backup")}>
+                    Restaurar copia de seguridad
+                  </button>
+                </div>
+              )}
+              {otherTool === "wallos" && <WallosImportPanel onImported={() => navigate("/snapshot")} />}
+              {otherTool === "backup" && <BackupRestorePanel onRestored={() => navigate("/")} />}
+              <button type="button" className={otherToolsStyles.backLink} onClick={() => setOtherTool("closed")}>
+                Cancelar
+              </button>
+            </div>
           )}
         </div>
         <button type="button" className={styles.demoLink} disabled={enablingDemo} onClick={handleUseDemo}>
