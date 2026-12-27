@@ -44,23 +44,55 @@ export default function SubscriptionCard({
   const tiltRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const justClickedRef = useRef(false);
+  const hasShownAFaceRef = useRef(false);
+
+  // Verified live, against a real browser, with a real mouse (not just a synthetic click): a
+  // true 3D `rotateY` flip on `.inner` is not reliable here. On its own, its content stops
+  // painting once the rotation passes roughly ±90° — and even kept inside that window, the
+  // card's *own* mouse-tilt effect below (`.tilt`'s independent rotateX/rotateY, written on
+  // every `mousemove`) composes with it unpredictably and can blank the card anyway, since a
+  // real user's cursor is essentially never sitting dead-center when they click. Rather than
+  // chase a 3D interaction this engine won't render consistently, the flip is done in 2D:
+  // `.inner` is squeezed to `scaleX(0)` (the card's edge, same moment a real flip would be
+  // edge-on anyway), the face is swapped via `visibility` right there, and it unsqueezes back
+  // to `scaleX(1)` showing the new face. `.tilt`'s hover tilt is untouched by this — different
+  // transform properties on different elements, nothing left for them to fight over.
+  function showFace(inner: HTMLDivElement, showBack: boolean) {
+    const front = inner.children[0] as HTMLElement | undefined;
+    const back = inner.children[1] as HTMLElement | undefined;
+    if (front) front.style.visibility = showBack ? "hidden" : "visible";
+    if (back) back.style.visibility = showBack ? "visible" : "hidden";
+  }
 
   useEffect(() => {
     const inner = innerRef.current;
     if (!inner) return;
 
-    const targetRotation = flipped ? 180 : 0;
     const delay = justClickedRef.current ? 0 : staggerDelay;
     justClickedRef.current = false;
 
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      gsap.set(inner, { rotateY: targetRotation });
+    if (!hasShownAFaceRef.current) {
+      // First render for this card — nothing to turn through, just show the right one at rest.
+      hasShownAFaceRef.current = true;
+      showFace(inner, flipped);
+      gsap.set(inner, { scaleX: 1 });
       return;
     }
 
-    const tween = gsap.to(inner, { rotateY: targetRotation, duration: 0.85, delay, ease: EASE_CARD_FLIP });
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      showFace(inner, flipped);
+      return;
+    }
+
+    const halfDuration = 0.225;
+    const timeline = gsap.timeline({ delay });
+    timeline
+      .to(inner, { scaleX: 0, duration: halfDuration, ease: EASE_CARD_FLIP })
+      .call(() => showFace(inner, flipped))
+      .to(inner, { scaleX: 1, duration: halfDuration, ease: EASE_CARD_FLIP });
+
     return () => {
-      tween.kill();
+      timeline.kill();
     };
   }, [flipped, staggerDelay]);
 
