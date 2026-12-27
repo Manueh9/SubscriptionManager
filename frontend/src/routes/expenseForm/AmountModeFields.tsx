@@ -18,6 +18,10 @@ interface AmountModeFieldsProps {
   onAmountChange: (value: string) => void;
   onAmountMinChange: (value: string) => void;
   onAmountMaxChange: (value: string) => void;
+  /** False in edit mode: RecurringExpenseUpdateRequest.cs has no AmountMode/AmountMin/AmountMax
+   * field at all — the mode can't change after creation, and an Approximate expense's range
+   * can't be edited through this endpoint, so neither gets an editable control there. */
+  editable?: boolean;
 }
 
 // Spec 12.1 item 7: "Modo de importe Fijo / Variable / Aproximado" — spec 4.3: Fixed/Variable
@@ -32,6 +36,7 @@ export default function AmountModeFields({
   onAmountChange,
   onAmountMinChange,
   onAmountMaxChange,
+  editable = true,
 }: AmountModeFieldsProps) {
   return (
     <div className={styles.section}>
@@ -43,6 +48,7 @@ export default function AmountModeFields({
             type="button"
             role="radio"
             aria-checked={mode === candidate}
+            disabled={!editable}
             className={mode === candidate ? styles.segmentButtonActive : styles.segmentButton}
             onClick={() => onModeChange(candidate)}
           >
@@ -50,31 +56,38 @@ export default function AmountModeFields({
           </button>
         ))}
       </div>
+      {!editable && mode === "Approximate" && (
+        <p className={styles.hint}>
+          Entre {amountMin || "?"} € y {amountMax || "?"} € — este rango no se puede editar aquí todavía.
+        </p>
+      )}
       {mode === "Approximate" ? (
-        <div className={styles.row}>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>Importe mínimo</span>
-            <input
-              className={styles.input}
-              type="number"
-              min={0}
-              step="0.01"
-              value={amountMin}
-              onChange={(event) => onAmountMinChange(event.target.value)}
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>Importe máximo</span>
-            <input
-              className={styles.input}
-              type="number"
-              min={0}
-              step="0.01"
-              value={amountMax}
-              onChange={(event) => onAmountMaxChange(event.target.value)}
-            />
-          </label>
-        </div>
+        editable && (
+          <div className={styles.row}>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>Importe mínimo</span>
+              <input
+                className={styles.input}
+                type="number"
+                min={0}
+                step="0.01"
+                value={amountMin}
+                onChange={(event) => onAmountMinChange(event.target.value)}
+              />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>Importe máximo</span>
+              <input
+                className={styles.input}
+                type="number"
+                min={0}
+                step="0.01"
+                value={amountMax}
+                onChange={(event) => onAmountMaxChange(event.target.value)}
+              />
+            </label>
+          </div>
+        )
       ) : (
         <div className={styles.row}>
           <label className={styles.field}>

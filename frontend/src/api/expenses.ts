@@ -40,6 +40,39 @@ export type ExpenseInput = Partial<
   >
 >;
 
+// PUT /api/expenses/{id} needs the FULL body, unlike POST — a real asymmetry found verifying
+// mini-fase C/D against the backend (RecurringExpenseUpdateRequest.cs has no optional field
+// and, unlike the create request, no AmountMode/AmountMin/AmountMax at all: a Fixed/Variable
+// expense's Amount can be edited here, but an Approximate one's AmountMin/AmountMax — and the
+// mode itself — cannot, through this endpoint). ExpenseInput (above) stays a loose partial for
+// previews; this type mirrors the update request's real shape so a caller can't compile a PUT
+// that's missing a field the backend will 400 on.
+export type ExpenseUpdateInput = Pick<
+  RecurringExpense,
+  | "name"
+  | "description"
+  | "kind"
+  | "intervalCount"
+  | "intervalUnit"
+  | "anchorDate"
+  | "activeMonths"
+  | "startDate"
+  | "endDate"
+  | "amount"
+  | "commitmentEndDate"
+  | "earlyCancellationFee"
+  | "promoEndDate"
+  | "priceAfterPromo"
+  | "trialEndDate"
+  | "noticeAmount"
+  | "noticeUnit"
+  | "remindBeforeCharge"
+  | "remindBeforeDeadline"
+  | "accentColor"
+  | "icon"
+  | "catalogId"
+>;
+
 export function getExpenses(status: ExpenseStatusFilter = "active") {
   return api.get<RecurringExpense[]>(`/expenses?status=${status}`);
 }
@@ -56,7 +89,7 @@ export function createExpense(input: ExpenseInput) {
   return api.post<RecurringExpenseDetail>("/expenses", input);
 }
 
-export function updateExpense(id: number, input: ExpenseInput) {
+export function updateExpense(id: number, input: ExpenseUpdateInput) {
   return api.put<RecurringExpense>(`/expenses/${id}`, input);
 }
 

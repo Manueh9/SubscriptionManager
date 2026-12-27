@@ -605,4 +605,75 @@ Además de `npm run build`/`lint` limpios (el aviso de `set-state-in-effect` de 
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-26 (Fase 8, mini-fase D1)</sub></p>
+### D2 — Sección Contrato, avisos y modo Editar
+
+Con ella se cierra la mini-fase D (y la pantalla Nuevo gasto/Editar) entera.
+
+### `api/expenses.ts` — `ExpenseUpdateInput`
+
+```ts
+export type ExpenseUpdateInput = Pick<
+  RecurringExpense,
+  "name" | "description" | "kind" | "intervalCount" | "intervalUnit" | "anchorDate" |
+  "activeMonths" | "startDate" | "endDate" | "amount" | "commitmentEndDate" |
+  "earlyCancellationFee" | "promoEndDate" | "priceAfterPromo" | "trialEndDate" |
+  "noticeAmount" | "noticeUnit" | "remindBeforeCharge" | "remindBeforeDeadline" |
+  "accentColor" | "icon" | "catalogId"
+>;
+```
+`ExpenseInput` (de la mini-fase A) es un `Partial<...>` — perfecto para la vista previa y el alta, donde casi todo es opcional de verdad. Para `PUT` hace falta lo contrario: un tipo donde **todo** sea obligatorio, porque `RecurringExpenseUpdateRequest.cs` no tiene ni un solo campo opcional (y, a diferencia de la petición de alta, no tiene `AmountMode`/`AmountMin`/`AmountMax` en absoluto — el comentario del propio DTO en el backend lo dice explícitamente: "RecurringExpense has no method yet to change those"). Con `ExpenseInput` normal, el compilador habría dejado pasar un `updateExpense(id, { amount: 10 })` que compila perfecto y el backend rechaza con `400` — exactamente el escollo de la mini-fase C, pero esta vez evitado en tiempo de compilación en vez de descubierto contra el backend.
+
+### `expenseForm/ContractFields.tsx`
+
+Los 4 interruptores del apartado 12.1.7 ("todos apagados por defecto"), cada uno como una casilla + sus propios campos que solo aparecen al marcarla — mismo patrón que "Solo en algunos meses" de D1. No hay ningún estado "intermedio": apagar un interruptor no conserva los valores a medio escribir en el formulario (siguen ahí, simplemente ocultos), pero al construir la petición (`buildCreateInput`/`buildUpdateInput` en `ExpenseForm.tsx`) un interruptor apagado siempre manda `null`/`undefined` para sus campos, nunca lo que quedara escrito — apagar y volver a guardar borra esos datos de verdad, tal cual se espera de un interruptor.
+
+### `expenseForm/ReminderFields.tsx`
+
+```tsx
+{remindBeforeCharge != null ? (
+  <label>...casilla real...</label>
+) : (
+  <p>El aviso antes de cada cobro se decide solo al guardar...</p>
+)}
+```
+El apartado 12.1.7 pide dos casillas, pero solo una existe de verdad en el formulario de **alta**: `RecurringExpenseCreateRequest.cs` no tiene ningún campo para `RemindBeforeCharge` (el apartado 4.3 ya avisaba: "se fija al crear el gasto" — se calcula solo, según `chargesPerYear ≤ 6` — "y el usuario puede cambiarlo" después, editando). Poner una casilla editable en el alta que el backend ignora silenciosamente habría sido una mentira visual; en su lugar, una nota explica que se decide solo y se puede cambiar luego. En modo Editar, `remindBeforeCharge` ya no es `null` (viene del gasto cargado) y la casilla aparece de verdad, conectada a `PUT`, que sí la acepta.
+
+### `routes/ExpenseForm.tsx` — modo Editar
+
+```tsx
+const [loadedId, setLoadedId] = useState(id);
+if (id !== loadedId) {
+  setLoadedId(id);
+  setState(INITIAL_STATE);
+  setOriginal(null);
+  setRemindBeforeCharge(null);
+}
+```
+El mismo patrón de reinicio durante el *render* que `Detail.tsx` (mini-fase C) y `Wallet.tsx` (B3) — aquí hace falta por una razón distinta a esas dos: pasar de editar el gasto 5 a editar el gasto 8 sin salir de `/expenses/:id/edit` mantiene este componente montado (react-router no lo desmonta: es la misma ruta, solo cambia el parámetro), así que sin este reinicio el formulario mostraría los datos del gasto 5 mientras pide los del 8.
+
+```tsx
+function buildUpdateInput(state, original, remindBeforeCharge) {
+  return {
+    ...
+    startDate: original.startDate,
+    endDate: original.endDate,
+    accentColor: original.accentColor,
+    icon: original.icon,
+    ...
+  };
+}
+```
+Cuatro campos que este formulario no edita (`startDate`/`endDate`, sin casillas propias en ninguna pantalla todavía; `accentColor`/`icon`, sin selector — la especificación no pide ninguno) viajan sin tocar desde `original`, el gasto tal cual lo devolvió `GET /api/expenses/{id}` al cargar la pantalla. Sin esto, guardar cualquier edición los borraría o los dejaría en su valor por defecto — el `PUT` exige el campo igualmente (apartado "dos escollos reales" de la mini-fase C), así que la única forma de no perderlos es mandar los que ya tenía.
+
+```tsx
+<AmountModeFields ... editable={!id || state.amountMode !== "Approximate"} ... />
+```
+En modo Editar, si el gasto es `Approximate`, el selector de modo y los campos de importe pasan a solo lectura (una frase con el rango actual, no un `<input>`) — `RecurringExpenseUpdateRequest.cs` no tiene `AmountMin`/`AmountMax`, así que no hay ningún `PUT` que pudiera guardar un cambio ahí. Para `Fixed`/`Variable` en edición, el campo de importe sigue editable con normalidad (ese sí viaja en `Amount`, el único importe que `PUT` sabe cambiar).
+
+### Verificación de D2
+
+Además de `npm run build`/`lint` limpios: un alta real contra el backend en marcha con los 4 campos de contrato a la vez (permanencia, promoción, prueba, preaviso) — `GET /api/expenses/{id}` devolvió sus tres eventos próximos calculados (`TrialEnd`, `CancellationDeadline`, `PromoEnd`), confirmando que los cuatro interruptores llegan de verdad al motor de cálculo de la Fase 2. Una edición posterior con el cuerpo exacto que construiría `buildUpdateInput` (prueba apagada, penalización de permanencia subida de 50 a 60, `remindBeforeCharge` encendido a mano) confirmó que el `PUT` deja cada campo exactamente como se esperaba, incluido que `remindBeforeCharge` — que `POST` no puede tocar — sí se puede cambiar por aquí. El gasto de prueba se borró después. Sin verificación visual en un navegador real — con esta mini-fase se completa la tercera de las 7 pantallas del prototipo (Resumen, Detalle y, ahora, Nuevo gasto/Editar), quedan Previsión, Importar, Tu foto y Bienvenida.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase D completa)</sub></p>
