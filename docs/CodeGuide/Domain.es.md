@@ -80,7 +80,7 @@ Este no va en `RecurringExpense`, sino en la entidad nueva `ChargeRecord` (el co
 
 ## `Domain/Entities/RecurringExpense.cs`
 
-La entidad que sustituye a `Subscription` (apartado 4.3 de la especificación, ya borrada). Ya forma parte del modelo de verdad (`SubscriptionManagerDbContext` la expone como `DbSet`, con su `Configuration`), pero **todavía no tiene tabla real** — no existe ninguna migración que la cree (eso es la siguiente mini-fase), y no hay controllers que la toquen todavía (la de después de esa).
+La entidad que sustituye a `Subscription` (apartado 4.3 de la especificación, ya borrada). Forma parte del modelo de verdad (`SubscriptionManagerDbContext` la expone como `DbSet`, con su `Configuration`), con tabla real (creada por la migración `ConvertToRecurringExpense`, ver [Persistence.es.md](./Persistence.es.md)) y un controller completo con CRUD en `/api/expenses` (`RecurringExpensesController`, ver [Controllers.es.md](./Controllers.es.md)).
 
 ```csharp
 public int Id { get; private set; }
@@ -100,7 +100,7 @@ public DateOnly? StartDate { get; private set; }
 public DateOnly? EndDate { get; private set; }
 // ... el resto de campos del apartado 4.3, todos DateOnly?/decimal?/string? cuando son opcionales
 ```
-25 propiedades en total, todas `private set` — mismo patrón que `Subscription`. Dos detalles nuevos respecto a esa:
+30 propiedades en total, todas `private set` — mismo patrón que `Subscription`. Dos detalles nuevos respecto a esa:
 - Las fechas de calendario (`AnchorDate`, `StartDate`, `EndDate`, `CommitmentEndDate`, `PromoEndDate`, `TrialEndDate`) son `DateOnly?`, no `DateTime?` — la especificación (apartado 4.1) separa a propósito "fecha de calendario" (`DateOnly`, sin hora ni zona) de "marca de tiempo" (`DateTime`, en UTC, para `CreatedAt`/`UpdatedAt`). `DateOnly` no tiene `Kind` — así que, a diferencia de `Subscription.StartDate`, aquí no hace falta ningún `AsUtc`: el problema que ese método resolvía (un `DateTime` sin zona) no puede darse en un tipo que nunca tuvo zona.
 - `NoticeUnit NoticeUnit { get; private set; }` — la propiedad se llama igual que su tipo, igual que ya pasa con `Category Category { get; private set; }` en `Subscription`: es válido en C# (nombres de tipo y de miembro viven en "espacios" distintos que el compilador resuelve por contexto), y ya es un patrón usado en este proyecto.
 
@@ -128,7 +128,7 @@ public RecurringExpense(
     string description = "",
     int intervalCount = 1,
     IntervalUnit intervalUnit = IntervalUnit.Month,
-    // ... 19 parámetros opcionales más, cada uno con el valor por defecto de la tabla 4.3
+    // ... 16 parámetros opcionales más, cada uno con el valor por defecto de la tabla 4.3
     string? accentColor = null,
     string? icon = null,
     string? catalogId = null,
@@ -197,7 +197,7 @@ public void UpdateDetails(
     string description,
     int intervalCount,
     IntervalUnit intervalUnit,
-    // ... 15 parámetros más, uno por cada campo editable
+    // ... 13 parámetros más, uno por cada campo editable
     string accentColor,
     string icon,
     string? catalogId)
@@ -247,9 +247,9 @@ public IReadOnlyList<string> MissingFields
     }
 }
 ```
-Dos **propiedades calculadas**: no guardan nada (no hay ningún campo de respaldo), se recalculan cada vez que se leen, a partir de los demás campos. Son la pieza que decide si un gasto es "incompleto" en el sentido del apartado 4.3 — y, a propósito, **no** son parte de `EnsureIsValid`: a un `RecurringExpense` le puede faltar `AnchorDate`, o el `Amount` en modo `Fixed`, y aun así se guarda sin problema — solo que no contará en ningún total, previsión ni calendario hasta que se completen. Es una distinción deliberada entre "inválido" (el constructor lo rechaza, nunca llega a existir) e "incompleto" (existe, se puede consultar y editar, pero la API lo marcará con `isIncomplete: true` cuando llegue el momento de construir esa respuesta — todavía no, en este sub-paso). `nameof(AnchorDate)` da el string `"AnchorDate"` sin escribirlo a mano — si la propiedad se renombrara algún día, esto se actualizaría solo, en vez de quedar un string suelto desincronizado.
+Dos **propiedades calculadas**: no guardan nada (no hay ningún campo de respaldo), se recalculan cada vez que se leen, a partir de los demás campos. Son la pieza que decide si un gasto es "incompleto" en el sentido del apartado 4.3 — y, a propósito, **no** son parte de `EnsureIsValid`: a un `RecurringExpense` le puede faltar `AnchorDate`, o el `Amount` en modo `Fixed`, y aun así se guarda sin problema — solo que no contará en ningún total, previsión ni calendario hasta que se completen. Es una distinción deliberada entre "inválido" (el constructor lo rechaza, nunca llega a existir) e "incompleto" (existe, se puede consultar y editar, y la API lo marca con `isIncomplete: true`/`missingFields` en la respuesta real de `/api/expenses` (ver [Controllers.es.md](./Controllers.es.md) y [Dtos.es.md](./Dtos.es.md)). `nameof(AnchorDate)` da el string `"AnchorDate"` sin escribirlo a mano — si la propiedad se renombrara algún día, esto se actualizaría solo, en vez de quedar un string suelto desincronizado.
 
-Nótese que esto, tal cual, EF Core intentaría mapearlas como si fueran columnas de la tabla (una propiedad pública con captador es, por defecto, "parte del modelo" para EF Core) — habrá que decirle explícitamente que las ignore (`builder.Ignore(x => x.IsIncomplete)`, etc.) en `RecurringExpenseConfiguration`, cuando se cree en un sub-paso posterior.
+Nótese que esto, tal cual, EF Core intentaría mapearlas como si fueran columnas de la tabla (una propiedad pública con captador es, por defecto, "parte del modelo" para EF Core) — por eso `RecurringExpenseConfiguration` las ignora explícitamente: `builder.Ignore(expense => expense.IsIncomplete); builder.Ignore(expense => expense.MissingFields);` (ver [Persistence.es.md](./Persistence.es.md)).
 
 ```csharp
 internal static decimal ChargesPerYear(int intervalCount, IntervalUnit intervalUnit, int? activeMonths)
@@ -299,13 +299,13 @@ private RecurringExpense()
     // Required by EF Core.
 }
 ```
-El mismo constructor privado sin parámetros que ya tiene `PriceHistory`, por el mismo motivo: EF Core lo necesita para materializar instancias leyendo filas de la base de datos, sin pasar por `EnsureIsValid`. Todavía no se usa de verdad (no hay tabla), pero tiene que estar desde ya — si se añadiera después, cualquier entidad ya guardada antes de ese momento no se podría releer.
+El mismo constructor privado sin parámetros que ya tiene `PriceHistory`, por el mismo motivo: EF Core lo necesita para materializar instancias leyendo filas de la base de datos, sin pasar por `EnsureIsValid`. Se usa en cada lectura real de `RecurringExpenses` — tiene que estar desde el principio, porque si se añadiera después, cualquier entidad ya guardada antes de ese momento no se podría releer.
 
 ---
 
 ## `Domain/Entities/ChargeRecord.cs`
 
-El cobro real, individual, del apartado 4.4 — igual que `RecurringExpense`, ya en el modelo, todavía sin tabla ni endpoints.
+El cobro real, individual, del apartado 4.4 — igual que `RecurringExpense`, con tabla real (`ChargeRecordConfiguration`, ver [Persistence.es.md](./Persistence.es.md)) y endpoints reales (`POST`/`DELETE /api/expenses/{id}/charges/{chargeId}`, ver [Controllers.es.md](./Controllers.es.md)).
 
 ```csharp
 public int Id { get; private set; }
@@ -363,13 +363,13 @@ private static void EnsureIsValid(decimal amount, string? bankConcept, string? d
 ```
 `amount <= 0` (no solo `< 0`, como en el resto del proyecto): el apartado 4.4 exige `Amount > 0` — un cobro de 0 € no tiene sentido como hecho registrado, a diferencia de un `Amount` de `RecurringExpense`, donde 0 sí es válido (ej. un servicio gratuito temporalmente). `bankConcept is { Length: > 200 }` es el mismo patrón de propiedad ya visto en `DbUpdateExceptionExtensions` — comprueba a la vez que el string no es `null` y que supera la longitud, sin un `if` anidado.
 
-`DedupKey` tiene, además, un índice único por `(RecurringExpenseId, DedupKey)` previsto en el apartado 4.4 — para evitar registrar dos veces el mismo cobro si se reimporta el mismo extracto bancario; ese índice se añadirá en la configuración de Fluent API, todavía no creada.
+`DedupKey` tiene, además, un índice único por `(RecurringExpenseId, DedupKey)`, tal cual pedía el apartado 4.4 — para evitar registrar dos veces el mismo cobro si se reimporta el mismo extracto bancario; vive en `ChargeRecordConfiguration.cs` (ver [Persistence.es.md](./Persistence.es.md)).
 
 ---
 
 ## `Domain/Entities/ImportProfile.cs`
 
-Las columnas recordadas de un formato de extracto bancario ya visto (apartado 4.6) — todavía sin tabla ni endpoints; la usará el importador de la Fase 4.
+Las columnas recordadas de un formato de extracto bancario ya visto (apartado 4.6) — con tabla real (`ImportProfileConfiguration`, ver [Persistence.es.md](./Persistence.es.md)), usada activamente por el importador de la Fase 4 (`ImportsController`, ver [Controllers.es.md](./Controllers.es.md) y [Import.es.md](./Import.es.md)).
 
 ```csharp
 private static readonly Regex HeaderSignaturePattern = new(@"^[0-9a-f]{64}$");
@@ -425,7 +425,7 @@ La regla del apartado 4.6 ("`AmountColumn`, o `DebitColumn` + `CreditColumn`") e
 
 ## `Domain/Entities/AppSettings.cs`
 
-La fila única de ajustes globales (apartado 4.7) — "única" en el sentido de que solo existirá una, insertada por la migración de la Fase 1; todavía no hay tabla ni endpoints.
+La fila única de ajustes globales (apartado 4.7) — "única" en el sentido de que solo existirá una, insertada por la migración `ConvertToRecurringExpense` (ver [Persistence.es.md](./Persistence.es.md)), con endpoints reales en `GET`/`PUT /api/settings` (`SettingsController`, ver [Controllers.es.md](./Controllers.es.md)).
 
 ```csharp
 private const int DefaultExtraPayMonths = (1 << 5) | (1 << 11); // June + December

@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El equivalente de esta guía para el frontend — mismo nivel de detalle que las páginas de `backend/`, pero en su propia carpeta (`frontend/`, un proyecto de Node separado, sin nada de .NET). Fase 8, troceada en 9 mini-fases: **A** (cimientos — esta página), **B** a **H** las 7 pantallas del prototipo en el orden del apartado 13, **I** lo mínimo del apartado 12.2. Crece con cada mini-fase siguiente.
+El equivalente de esta guía para el frontend — mismo nivel de detalle que las páginas de `backend/`, pero en su propia carpeta (`frontend/`, un proyecto de Node separado, sin nada de .NET). Fase 8, troceada en 9 mini-fases: **A** (cimientos — esta página), **B** a **H** las 7 pantallas del prototipo en el orden del apartado 13, **I** lo mínimo del apartado 12.2 — completa. Cómo una acción en estas pantallas llega hasta el backend de arriba, con un ejemplo real de principio a fin, está en [Interaccion.es.md](./Interaccion.es.md).
 
 ---
 
@@ -973,9 +973,9 @@ A diferencia de `PaydaySetup.tsx` (Previsión, mini-fase E), pensado solo para l
 ```ts
 export const SOURCE_CODE_URL = "https://github.com/Manueh9/SubscriptionManager";
 export const LICENSE_LABEL = "AGPL-3.0-or-later";
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0";
 ```
-Apartado 16.4: la URL del código fuente "va en una constante de configuración (`SourceCodeUrl`) que quien haga una versión derivada debe cambiar por la suya" — no una variable de entorno ni una opción de configuración en tiempo de ejecución, a propósito: la obligación de la AGPL es que el *código fuente* diga dónde está el código fuente, y eso tiene que seguir siendo cierto aunque alguien despliegue la app con una configuración distinta. `APP_VERSION` se queda en `"0.1.0"` a mano, el mismo valor que la etiqueta `v0.1.0` de git y la última entrada publicada de `CHANGELOG.es.md` — no hay ningún proceso automático de versionado todavía que lo mantenga sincronizado solo.
+Apartado 16.4: la URL del código fuente "va en una constante de configuración (`SourceCodeUrl`) que quien haga una versión derivada debe cambiar por la suya" — no una variable de entorno ni una opción de configuración en tiempo de ejecución, a propósito: la obligación de la AGPL es que el *código fuente* diga dónde está el código fuente, y eso tiene que seguir siendo cierto aunque alguien despliegue la app con una configuración distinta. `APP_VERSION` se queda en `"0.2.0"` a mano, el mismo valor que la etiqueta `v0.2.0` de git y la última entrada publicada de `CHANGELOG.es.md` — subió desde `"0.1.0"` en el mismo commit de release que cerró la Fase 8 y corrigió los dos bugs de la Cartera (ver "Después de la Fase 8" más abajo); no hay ningún proceso automático de versionado todavía que lo mantenga sincronizado solo.
 
 ### `components/DemoBanner.tsx`
 
@@ -1024,4 +1024,16 @@ El aviso de incompletos se comprobó directamente contra la base de datos de des
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8 completa — mini-fase I2, las 7 pantallas del prototipo más lo mínimo del apartado 12.2)</sub></p>
+## Después de la Fase 8 — release `v0.2.0`
+
+Con la Fase 8 ya cerrada (mini-fase I2), tres cambios más entraron en el mismo commit de versión (`chore: release 0.2.0`), fuera de cualquier mini-fase — el primer MVP con frontend completo encontró un hueco real en cuanto alguien pudo usarlo de verdad:
+
+- **`routes/Welcome.tsx` gana una cuarta opción, "Empezar de cero"**: un `<Link to="/expenses/new" className={styles.tertiaryOption}>`, visible junto a "Traer tus datos de otra herramienta" (solo cuando ese panel está cerrado, para no saturar la pantalla). No estaba en el apartado 12.1.1 de la especificación — ese solo contempla "Importar el extracto" o "Traer tus datos de otra herramienta" — pero sin ella no había ninguna forma de llegar a `/expenses/new` (el alta manual) antes de tener ya al menos un gasto, porque `Home.tsx` siempre manda a Bienvenida mientras la lista esté vacía. `.tertiaryOption` (en `Welcome.module.css`) reutiliza el mismo aspecto con borde de `.secondaryOption`, pero como enlace (centrado, sin subrayado) en vez de botón.
+- **`routes/summary/Wallet.tsx` — el efecto de entrada de GSAP se limpia con `.revert()`, no con `.kill()`**: en desarrollo, `React.StrictMode` invoca cada efecto dos veces al montar. La primera vez, `gsap.from(slots, { opacity: 0, ... })` fija `opacity: 0` en el estilo inline de las tarjetas; `.kill()` paraba la animación a media marcha **sin deshacer** ese estilo, así que la segunda invocación del efecto creaba otro `gsap.from(...)` que leía la "llegada" implícita del estilo inline ya puesto (`opacity: 0`) — la animación no tenía nada que animar, y las tarjetas se quedaban invisibles para siempre. `.revert()` sí deshace los estilos inline que GSAP puso, dejando el elemento limpio para la segunda invocación.
+- **`routes/summary/SubscriptionCard.module.css` — `.tilt` gana `transform-style: preserve-3d`**: sin esa propiedad en el contenedor intermedio entre `.outer` (que define la `perspective`) y `.inner` (que gira en 3D con su propio `preserve-3d`), el navegador podía aplanar la escena 3D de `.inner` al componerla dentro de `.tilt`, rompiendo el cálculo de qué cara (`backface-visibility: hidden`) debía mostrarse — la tarjeta desaparecía justo al completar el giro. El arreglo completa la cadena de `preserve-3d` de extremo a extremo.
+
+De paso, `lib/appInfo.ts` sube `APP_VERSION` a `"0.2.0"` (el mismo valor que el tag `v0.2.0` de git y la entrada más reciente de `CHANGELOG.es.md`) — ver la nota de la sección de `AboutPanel.tsx` más abajo, que queda actualizada con este mismo valor.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8 completa — mini-fase I2, las 7 pantallas del prototipo más lo mínimo del apartado 12.2 — y el release <code>v0.2.0</code> justo después)</sub></p>

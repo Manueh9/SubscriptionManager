@@ -14,15 +14,16 @@
 |---|---|
 | Backend / API | ASP.NET Core Web API (.NET 10), C# |
 | Persistence | Entity Framework Core + SQLite |
-| Frontend | React, TypeScript, Vite, Tailwind CSS, Framer Motion |
+| Frontend | React, TypeScript, Vite, CSS Modules, GSAP |
 | Testing | xUnit |
 
 ## 🚦 Project Status
 
-**Current version: `0.1.0`** — see the [Changelog](CHANGELOG.md) for exactly what that includes. `1.0.0` is reserved for the first version usable by the user.
+**Current version: `0.2.0`** — see the [Changelog](CHANGELOG.md) for exactly what that includes. `1.0.0` is reserved for a more polished release; this is already the first end-to-end usable MVP.
 
-- ✅ **Backend API** — recurring-expense CRUD (`RecurringExpense`, with manual charges and settings), with every calculated field from the calendar engine: charge dates, estimated amount, annual/monthly cost, cancellation deadline, upcoming events, price change, the dashboard summary, and the forecast with payday and savings bucket. See the [API Reference](docs/Api/Api.en.md) for the full endpoint list.
-- 🚧 **Catalog, importer, ICS calendar, backup/Wallos, demo mode and frontend** — not started yet. See the [Roadmap](docs/Roadmap/Roadmap.en.md) for what's planned, in order, and the chosen [dashboard design](docs/Design/Dashboard.es.md) (still pending adaptation to the new model).
+- ✅ **Backend API** — recurring-expense CRUD (`RecurringExpense`, with manual charges and settings), with every calculated field from the calendar engine, the embedded service catalog, the bank-statement importer, ICS calendar export, backup, Wallos import, and demo mode. See the [API Reference](docs/Api/Api.en.md) for the full endpoint list.
+- ✅ **Frontend** — the prototype's 7 screens (Welcome, Import, Your Snapshot, Summary, Detail, Forecast, New/Edit Expense) plus the settings menu. A person can now use the whole app without touching the API directly.
+- Want to understand it all, step by step? Start with the [Reading Guide](docs/GuiaDeLectura.es.md) (Spanish only).
 
 ## ▶️ Getting Started
 
@@ -44,6 +45,7 @@ See the [Testing Guide](docs/Testing/Testing.en.md) for how to exercise the endp
 
 | Doc | 🇬🇧 English | 🇪🇸 Español |
 |---|---|---|
+| **Reading Guide (start here)** | — | [Español](docs/GuiaDeLectura.es.md) |
 | Application Features | [English](docs/Features/Features.en.md) | [Español](docs/Features/Features.es.md) |
 | Concepts & How It Works | [English](docs/Concepts/Concepts.en.md) | [Español](docs/Concepts/Concepts.es.md) |
 | Code Guide (line-by-line) | — | [Español](docs/CodeGuide/CodeGuide.es.md) |

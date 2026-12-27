@@ -155,7 +155,7 @@ public class AppSettingsConfiguration : IEntityTypeConfiguration<AppSettings>
     }
 }
 ```
-La más sencilla de las cuatro — solo tabla y clave primaria. Que esta tabla vaya a tener **siempre una única fila** (`Id = 1`, apartado 4.7) no se impone aquí a nivel de esquema (no hay ninguna restricción de base de datos que lo garantice) — es, sencillamente, una convención que respeta el propio código de la aplicación: nadie más que la migración semilla (apartado 4.8, todavía sin escribir) inserta una fila en esta tabla.
+La más sencilla de las cuatro — solo tabla y clave primaria. Que esta tabla vaya a tener **siempre una única fila** (`Id = 1`, apartado 4.7) no se impone aquí a nivel de esquema (no hay ninguna restricción de base de datos que lo garantice) — es, sencillamente, una convención que respeta el propio código de la aplicación: nadie más que la migración semilla (apartado 4.8, `ConvertToRecurringExpense`, ver más abajo) inserta una fila en esta tabla.
 
 ---
 

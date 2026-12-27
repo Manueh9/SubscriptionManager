@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-El catálogo de ~33 servicios españoles conocidos (apartado 10) — datos de referencia de solo lectura, nunca guardados en la base de datos. Cargado en memoria al arrancar (mini-fase A) y expuesto por `GET /api/catalog`/`GET /api/catalog/{id}` (mini-fase B, apartado 7.3). Desde la mini-fase C, `RecurringExpensesController` también llama a `FindById` para rellenar los campos que falten en `POST /api/expenses` cuando llega `catalogId` (apartado 10.4) — ver [Controllers.es.md](./Controllers.es.md).
+El catálogo de ~33 servicios españoles conocidos (apartado 10) — datos de referencia de solo lectura, nunca guardados en la base de datos. Cargado en memoria al arrancar (mini-fase A) y expuesto por `GET /api/catalog`/`GET /api/catalog/{id}` (mini-fase B, apartado 7.3). Desde la mini-fase C, `RecurringExpensesController` también llama a `FindById` para rellenar los campos que falten en `POST /api/expenses` cuando llega `catalogId` (apartado 10.4) — ver [Controllers.es.md](./Controllers.es.md). Un cuarto consumidor, añadido más tarde con el importador de extractos (Fase 4, apartado 9.6): `Import/CatalogMatching.cs` usa tanto `CatalogItem.BankPatterns` como `CatalogKindHint.BankPatterns` para reconocer qué servicio/tipo es probablemente un movimiento bancario detectado, durante el reconocimiento automático de cobros recurrentes — ver [Import.es.md](./Import.es.md).
 
 ---
 

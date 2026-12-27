@@ -18,7 +18,7 @@ public sealed record ChargeCycle(
     int CycleDays,
     decimal CycleProgress);
 ```
-El resultado de `ChargeCycleCalculator.Calculate` — los cinco campos que alimentan el "anillo de días" de la tarjeta de un gasto (apartado 5.1). Un `record` (apartado 0 de [ASPNET-WEBAPI.md] si quieres repasar qué es exactamente) porque es, igual que un DTO, puramente datos calculados — no tiene ningún comportamiento propio, ni falta que le hace.
+El resultado de `ChargeCycleCalculator.Calculate` — los cinco campos que alimentan el "anillo de días" de la tarjeta de un gasto (apartado 5.1). Un `record` (un tipo de C# pensado para datos inmutables que comparan por valor — ver [Concepts.md § DTOs](../Concepts/Concepts.es.md#-dtos-contra-entidades-dos-formas-de-los-mismos-datos)) porque es, igual que un DTO, puramente datos calculados — no tiene ningún comportamiento propio, ni falta que le hace.
 
 ## `OccurrenceMath.cs`
 
@@ -149,7 +149,7 @@ public sealed record ExpenseCost(decimal ChargesPerYear, decimal CurrentChargeAm
     public static readonly ExpenseCost Zero = new(0m, 0m, false, 0m, 0m);
 }
 ```
-`Zero` es una instancia **compartida y reutilizable** (`static readonly`, no una propiedad que construya una nueva cada vez) — como los `record` comparan por valor (ver `ASPNET-WEBAPI.md` si quieres repasar qué significa eso), cualquier comparación contra `ExpenseCost.Zero` funciona igual que comparar contra un `new ExpenseCost(0m, 0m, false, 0m, 0m)` recién creado, pero sin tener que escribir esos cinco ceros cada vez que hace falta "el coste de un gasto que no cuenta".
+`Zero` es una instancia **compartida y reutilizable** (`static readonly`, no una propiedad que construya una nueva cada vez) — como los `record` comparan por valor (dos instancias con los mismos campos son "iguales" aunque sean objetos distintos en memoria), cualquier comparación contra `ExpenseCost.Zero` funciona igual que comparar contra un `new ExpenseCost(0m, 0m, false, 0m, 0m)` recién creado, pero sin tener que escribir esos cinco ceros cada vez que hace falta "el coste de un gasto que no cuenta".
 
 ```csharp
 public static ExpenseCost Calculate(RecurringExpense expense, DateOnly today, IReadOnlyList<ChargeRecord> charges)

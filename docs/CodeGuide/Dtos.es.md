@@ -2,7 +2,7 @@
 
 [← Índice](./CodeGuide.es.md)
 
-Veintiún ficheros, todos `record` (ver [Concepts.md § DTOs](../Concepts/Concepts.es.md#-dtos-contra-entidades-dos-formas-de-los-mismos-datos) para qué es un DTO y por qué `record`). Mismo patrón de siempre: `*Request` para lo que entra, `*Response` para lo que sale, validación de forma (`[EnumDataType]`) solo donde el framework puede comprobarla sola — las reglas de negocio de verdad siguen viviendo en el dominio.
+Cuarenta ficheros hoy, todos `record` (ver [Concepts.md § DTOs](../Concepts/Concepts.es.md#-dtos-contra-entidades-dos-formas-de-los-mismos-datos) para qué es un DTO y por qué `record`). Mismo patrón de siempre: `*Request` para lo que entra, `*Response` para lo que sale, validación de forma (`[EnumDataType]`) solo donde el framework puede comprobarla sola — las reglas de negocio de verdad siguen viviendo en el dominio. Este documento solo cubre, en detalle, los DTOs de gastos/cobros/historial/ajustes/resumen/previsión de las Fases 1-2 — los ~19 añadidos en fases posteriores para el importador de extractos y Wallos (`ImportColumnMappingRequest/Response`, `CommitImportRequest/Response`, `WallosPreviewResponse`, `WallosCommitRequest/Response`...) se documentan junto a su propio endpoint, en [Import.es.md](./Import.es.md), [Imports.es.md](./Imports.es.md), [Wallos.es.md](./Wallos.es.md) y [Controllers.es.md](./Controllers.es.md).
 
 ---
 
