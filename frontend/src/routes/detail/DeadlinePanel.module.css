@@ -1,0 +1,53 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+}
+
+.title {
+  margin: 0;
+}
+
+.dateRow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.date {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 28px;
+  color: var(--color-text);
+}
+
+.daysLeft {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.detail {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.calendarLink {
+  align-self: flex-start;
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  border: 1px solid var(--color-line);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-decoration: none;
+}

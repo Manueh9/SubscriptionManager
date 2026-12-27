@@ -1,0 +1,44 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+}
+
+.title {
+  margin: 0;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.statValue {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  color: var(--color-text);
+}
+
+.statValuePositive {
+  color: var(--color-text);
+}
+
+.statValueNegative {
+  color: var(--color-accent);
+}
+
+.statLabel {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--color-muted);
+}

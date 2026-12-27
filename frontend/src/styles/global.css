@@ -1,0 +1,62 @@
+@import "./fonts.css";
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* Spec 5's "cifras siempre con tabular-nums" — any number the app renders should use this,
+   so digits never shift width as they change (animated counters, the days ring...). */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Spec 5's uppercase section/field labels: 11-12px, weight 500-600, wide tracking, muted. */
+.label {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.23em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* Dashboard.es.md section 5: "Respetar prefers-reduced-motion: sin reparto, sin contadores ni
+   crecimiento (valores finales directos) y sin transiciones de giro." Each GSAP-driven
+   animation handles this itself (gsap.matchMedia), but this is the safety net for any plain
+   CSS transition elsewhere in the app. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

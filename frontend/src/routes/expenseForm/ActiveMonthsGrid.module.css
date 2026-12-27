@@ -1,0 +1,30 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.month {
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  background: none;
+  color: var(--color-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.monthActive {
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--gradient-pill);
+  color: var(--color-pill-ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  cursor: pointer;
+}

@@ -45,6 +45,7 @@ Antes de añadir una dependencia, revisa su licencia.
   - SSPL o Commons Clause;
   - licencias no comerciales o de código visible (PolyForm, BSL, FSL…);
   - software privativo.
+- **Excepción aceptada — GSAP:** su "Standard 'no charge' license" propia (gsap.com/standard-license) no es ninguna de las anteriores, pero desde que Webflow la compró es gratuita sin restricción alguna, incluido uso comercial y todos sus plugins (antes solo para socios de pago). Se acepta como caso concreto, no como categoría abierta a cualquier licencia propietaria "gratis" nueva — cualquier otra dependencia fuera de la lista de arriba sigue necesitando decidirse caso a caso antes de añadirla.
 
 Añade la dependencia y su licencia a `THIRD-PARTY-NOTICES.md`.
 
