@@ -54,9 +54,14 @@ export default function Welcome() {
             <span className={styles.badge}>Recomendado</span>
           </Link>
           {otherTool === "closed" ? (
-            <button type="button" className={styles.secondaryOption} onClick={() => setOtherTool("choice")}>
-              Traer tus datos de otra herramienta
-            </button>
+            <>
+              <button type="button" className={styles.secondaryOption} onClick={() => setOtherTool("choice")}>
+                Traer tus datos de otra herramienta
+              </button>
+              <Link to="/expenses/new" className={styles.tertiaryOption}>
+                Empezar de cero
+              </Link>
+            </>
           ) : (
             <div className={dataToolStyles.panel}>
               {otherTool === "choice" && (

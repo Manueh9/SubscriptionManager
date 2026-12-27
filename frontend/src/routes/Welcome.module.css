@@ -75,6 +75,20 @@
   cursor: pointer;
 }
 
+.tertiaryOption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  padding: 0 20px;
+  border-radius: 26px;
+  border: 1px solid var(--color-line);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  text-decoration: none;
+}
+
 .note {
   margin: 0;
   font-family: var(--font-sans);
