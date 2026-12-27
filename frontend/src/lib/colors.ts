@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 export type Rgb = [number, number, number];
 
 // tokens.css --chart-color-1..4, in the same "most to least spend" order the design and the

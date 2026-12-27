@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 import type { NoticeUnit } from "../api/types";
 
 // Spec 4.2's enum label column.

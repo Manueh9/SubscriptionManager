@@ -34,14 +34,14 @@
 | 5 | Calendario ICS | ✅ Hecho |
 | 6 | Copia de seguridad (JSON propio) e importación desde Wallos | ✅ Hecho |
 | 7 | Modo demo | ✅ Hecho |
-| 8 | Frontend (7 pantallas del prototipo + lo mínimo sin diseño propio) | 🔲 Sin empezar |
+| 8 | Frontend (7 pantallas del prototipo + lo mínimo sin diseño propio) | ✅ Hecho |
 
 ---
 
 ## 🧱 Fase 0 — Base
 
 - [x] `LICENSE` (AGPL-3.0), `CLA.md`, `CONTRIBUTING.md` en la raíz; sección de licencia en el README; `THIRD-PARTY-NOTICES.md`.
-- [x] Cabecera SPDX (`SPDX-License-Identifier` + `Copyright`) en los 42 ficheros `.cs` existentes.
+- [x] Cabecera SPDX (`SPDX-License-Identifier` + `Copyright`) en los 42 ficheros `.cs` existentes. Ampliada en la mini-fase I2 (Fase 8) a los 85 ficheros `.ts`/`.tsx` del frontend (84 bajo `src/` más `vite.config.ts`), que nacieron sin ella en la mini-fase A — un hueco real del criterio de aceptación global del apartado 14 ("todos los ficheros de código"), detectado al repasar la spec entera tras cerrar la Fase 8. `THIRD-PARTY-NOTICES.md` gana dos secciones nuevas a la vez, "Frontend (runtime)" y "Frontend (build tools, not shipped)", con la licencia real de cada paquete comprobada en su propio `package.json` (no en su documentación) — todas encajan en la lista ya aceptada salvo GSAP, cuyo EULA propio ("Standard 'no charge' license") no es ninguna de las aceptadas; se documenta como excepción puntual en `CONTRIBUTING.md`, no como apertura general a cualquier licencia propietaria "gratis".
 - [x] Ubicación configurable de la base de datos (`%AppData%/SubscriptionManager/data.db`) + copia automática antes de cada migración (conservando las 10 más recientes). Las migraciones pendientes se aplican solas al arrancar.
 - [x] Escuchar solo en `127.0.0.1` (la app se niega a arrancar si no), validar la cabecera `Host` (`400` en cualquier otra), límite de subida de 10 MB. CORS se aplaza a la Fase 8, cuando exista un frontend real contra el que configurarlo.
 - [x] `TimeProvider` inyectado en el único sitio donde "hoy" decide algo en este momento (`DatabaseMigrationService`, para la marca de tiempo de las copias de seguridad); mensajes de `ProblemDetails`, de los controllers y de las validaciones del dominio, en español puro.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 // Spec 14 / Api.es.md "Notas generales": no auth, local-first, single Content-Type throughout.
 // Base URL comes from VITE_API_BASE_URL, falling back to the backend's dev launch profile
 // port (Properties/launchSettings.json) so `npm run dev` works with zero configuration.

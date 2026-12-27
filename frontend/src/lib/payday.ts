@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 // Spec 4.7's own default extra-pay months — June + December, as an ActiveMonths-style bitmask
 // (bit 5 = June, bit 11 = December). Shared by Forecast's first-run PaydaySetup and the
 // settings menu's payday editor — both default a brand-new 14-payment setup to these two

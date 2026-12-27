@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 // Dashboard.es.md § 2 "Formato de datos": `toLocaleString('es-ES')` skips the thousands dot on
 // four-digit numbers (a real ICU quirk, confirmed in Node: "1945,20", not "1.945,20") — `de-DE`
 // uses the same grouping/decimal characters Spanish readers expect, so we format with that

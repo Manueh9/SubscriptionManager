@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 // Mirrors docs/Api/Api.es.md — field names and shapes match the JSON the backend sends.
 
 export type ExpenseKind =

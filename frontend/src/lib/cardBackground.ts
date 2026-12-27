@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 import type { ExpenseKind } from "../api/types";
 import { engravingBackground, withOpacity } from "./engraving";
 

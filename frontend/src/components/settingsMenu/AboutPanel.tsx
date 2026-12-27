@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 import { APP_VERSION, LICENSE_LABEL, SOURCE_CODE_URL } from "../../lib/appInfo";
 import styles from "./SettingsMenu.module.css";
 

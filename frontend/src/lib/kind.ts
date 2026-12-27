@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 import type { ExpenseKind } from "../api/types";
 
 // Spec 12.3's engraving table doubles as the Spanish label for each kind.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 import type { PeriodTotal } from "../../api/types";
 import { formatCurrency, formatShortDate } from "../../lib/format";
 import styles from "./ForecastPanels.module.css";

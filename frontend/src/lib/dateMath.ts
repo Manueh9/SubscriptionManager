@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 // Whole days between two ISO dates (YYYY-MM-DD), both inclusive endpoints handled by the
 // caller. `T00:00:00` avoids the UTC-midnight shift `new Date("2026-11-18")` alone would cause
 // west of UTC — same fix as formatShortDate (lib/format.ts).

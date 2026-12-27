@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 import type { NoticeUnit } from "../../api/types";
 import { ALL_NOTICE_UNITS, NOTICE_UNIT_LABELS } from "../../lib/noticeUnit";
 import styles from "./FormFields.module.css";

@@ -34,14 +34,14 @@
 | 5 | ICS calendar | ✅ Done |
 | 6 | Backup (own JSON format) and Wallos import | ✅ Done |
 | 7 | Demo mode | ✅ Done |
-| 8 | Frontend (the prototype's 7 screens + the undesigned minimum) | 🔲 Not started |
+| 8 | Frontend (the prototype's 7 screens + the undesigned minimum) | ✅ Done |
 
 ---
 
 ## 🧱 Phase 0 — Base
 
 - [x] `LICENSE` (AGPL-3.0), `CLA.md`, `CONTRIBUTING.md` at the repo root; license section in the README; `THIRD-PARTY-NOTICES.md`.
-- [x] SPDX header (`SPDX-License-Identifier` + `Copyright`) on all 42 existing `.cs` files.
+- [x] SPDX header (`SPDX-License-Identifier` + `Copyright`) on all 42 existing `.cs` files. Extended in mini-step I2 (Phase 8) to the frontend's 85 `.ts`/`.tsx` files (84 under `src/` plus `vite.config.ts`), which were born without one back in mini-step A — a real gap against section 14's global acceptance criterion ("every code file"), found while reviewing the whole spec after closing Phase 8. `THIRD-PARTY-NOTICES.md` gains two new sections at the same time, "Frontend (runtime)" and "Frontend (build tools, not shipped)", with each package's real license checked in its own `package.json` (not its docs) — all fit the already-accepted list except GSAP, whose own EULA ("Standard 'no charge' license") isn't one of them; it's documented as a one-off exception in `CONTRIBUTING.md`, not a general opening to any "free" proprietary license.
 - [x] Configurable database location (`%AppData%/SubscriptionManager/data.db`) + automatic backup before each migration (keeping the 10 most recent). Pending migrations apply themselves on startup.
 - [x] Listen only on `127.0.0.1` (the app refuses to start otherwise), validate the `Host` header (`400` on anything else), 10MB upload limit. CORS is deferred to Phase 8, once a real frontend exists to configure it against.
 - [x] Injected `TimeProvider` at the one place "today" actually decides something right now (`DatabaseMigrationService`, for the backup timestamp); `ProblemDetails`, controller, and domain-validation messages now in plain Spanish.

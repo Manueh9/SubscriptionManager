@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Manuel Garcia Rodriguez
+
 import type { AnnualSuggestions } from "../../api/types";
 import { kindLabel } from "../../lib/kind";
 import styles from "./DetectionsSection.module.css";
