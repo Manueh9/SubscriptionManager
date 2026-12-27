@@ -759,4 +759,73 @@ Además de `npm run build`/`lint` limpios: se subió por `curl` el mismo extract
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase F1)</sub></p>
+## F2 — Lista de cobros detectados, anuales sugeridos, y "Listo"
+
+Con ella se cierra la mini-fase F (y la pantalla Importar) entera.
+
+### `lib/chargesPerYear.ts`
+
+```ts
+export function estimateChargesPerYear(intervalCount: number, intervalUnit: IntervalUnit, activeMonths: number | null): number {
+  let chargesPerYear: number;
+  switch (intervalUnit) {
+    case "Day": chargesPerYear = 365 / intervalCount; break;
+    case "Week": chargesPerYear = 52 / intervalCount; break;
+    case "Month": chargesPerYear = 12 / intervalCount; break;
+    case "Year": chargesPerYear = 1 / intervalCount; break;
+  }
+  if (activeMonths != null && intervalUnit !== "Year") {
+    chargesPerYear *= popCount(activeMonths) / 12;
+  }
+  return chargesPerYear;
+}
+```
+Calcado línea a línea de `RecurringExpense.ChargesPerYear` (el método `internal` real del backend, `Domain/Entities/RecurringExpense.cs`), incluido el ajuste por `activeMonths` (recuento de bits entre 12). Hace falta una copia porque una detección (`Detection`, lo que devuelve `GET .../detections`) **no es un gasto todavía** — no tiene `monthlyEquivalent` propio, ese campo solo existe en la respuesta de un gasto real — pero el apartado 12.1.2 pide un "total mensual de lo marcado" mientras el usuario todavía está decidiendo qué aceptar, antes de guardar nada. Verificado con `npx tsx` contra cuatro casos reales (mensual, anual, bimestral, y uno con `activeMonths` de septiembre a junio) — los cuatro dieron el resultado exacto esperado.
+
+### `routes/import/DetectionsSection.tsx`
+
+```tsx
+const [reloadToken, setReloadToken] = useState(0);
+
+useEffect(() => {
+  let cancelled = false;
+  getImportDetections(importId)
+    .then((result) => { if (!cancelled) { /* ...setDetections, setSelectedIds, setEdits, setError(null)... */ } })
+    .catch((loadError) => { if (!cancelled) setError(...); })
+    .finally(() => { if (!cancelled) setLoading(false); });
+  return () => { cancelled = true; };
+}, [importId, reloadToken]);
+
+function handleRetry() {
+  setLoading(true);
+  setReloadToken((token) => token + 1);
+}
+```
+Las detecciones no se guardan entre peticiones (apartado 9.6: `GET .../detections` las recalcula fresca cada vez), así que el botón "Volver a analizar" (para después de corregir un mapeo en la tabla de F1) tiene que volver a pedirlas. El primer intento llamaba a la función de carga directamente desde el `onClick` del botón **y** desde el efecto de montaje — `oxlint` marcó el efecto con el mismo aviso de B3/C (`react(set-state-in-effect)`), esta vez por una razón más simple que las anteriores: la función de carga ponía `setLoading(true)`/`setError(null)` como primeras líneas, **síncronas**, antes de cualquier `await` — exactamente lo que ese aviso vigila, sin importar si la llamada llega directa o a través de una función con nombre. La solución real no fue envolver nada en una función con nombre distinta (eso no cambia nada para el analizador): fue sacar **todas** las llamadas a `setState` del cuerpo síncrono del efecto, dejando solo las que ya iban dentro de `.then()`/`.catch()`/`.finally()` (que no cuentan, porque no se ejecutan en el mismo turno síncrono que el cuerpo del efecto) y moviendo la señal de "empieza a cargar" al propio manejador del botón (`handleRetry`), que sí es un sitio legítimo para una llamada síncrona a `setState` — no es un efecto. El efecto vuelve a ejecutarse porque `reloadToken` cambia, no porque nadie lo invoque directamente.
+
+### `routes/import/DetectionRow.tsx` y `AnnualSuggestionsList.tsx`
+
+El apartado 9.8 permite corregir nombre, tipo, importe, intervalo y meses activos antes de aceptar una detección; esta fila cubre los tres primeros (las correcciones más probables en la práctica — nombre mal puesto, tipo equivocado, importe que no cuadra) y deja intervalo/meses activos tal cual los propuso la detección, documentado aquí como un hueco real, no un olvido silencioso. `AnnualSuggestionsList` pinta "importe pendiente" en cuanto se marca una casilla (apartado 12.1.2, literal) — aceptar uno crea un gasto incompleto sin `Amount` ni `AnchorDate` (igual que un alta manual sin esos campos), así que el texto no es un simulacro de carga, es la vista previa honesta de lo que va a pasar.
+
+### `routes/import/DoneStep.tsx` y `api/expenses.ts` — `expenseToUpdateInput`
+
+```ts
+export function expenseToUpdateInput(expense: RecurringExpenseDetail): ExpenseUpdateInput {
+  return { name: expense.name, description: expense.description, /* ...los 21 campos, cada uno sin tocar... */ };
+}
+```
+Apartado 9.8: el `commit` solo **avisa** de un posible cambio de precio (`priceChangeCandidates`) — nunca lo aplica él mismo. "La interfaz pregunta '¿Actualizar el precio a X €?' y, si el usuario acepta, hace el PUT normal, que crea el registro en PriceHistory" — ese PUT normal es exactamente `updateExpense`, que exige el cuerpo completo (el mismo escollo de la mini-fase C). `expenseToUpdateInput` es el paso puro que arma ese cuerpo completo a partir de un gasto ya cargado, sin tocar ningún campo — así `DoneStep.tsx` solo tiene que pedir el gasto (`getExpense`), pasarlo por esta función, y sobreescribir `amount` con el nuevo precio:
+
+```tsx
+const expense = await getExpense(candidate.expenseId);
+await updateExpense(candidate.expenseId, { ...expenseToUpdateInput(expense), amount: candidate.newAmount });
+```
+Sin esta función, cada sitio que necesite un `PUT` de "cambia solo este campo" tendría que repetir los 21 nombres de campo a mano — ya ha pasado una vez, en `ExpenseForm.tsx` (D2), y esta es la segunda. Una tercera repetición habría sido la señal real de que hacía falta extraerla antes.
+
+### Verificación de F2
+
+Además de `npm run build`/`lint` limpios (el aviso de `set-state-in-effect` de arriba, corregido antes de darlo por bueno): el ciclo completo contra el backend en marcha. Un extracto de Netflix real (el mismo CSV de F1) importado y confirmado hasta crear el gasto de verdad (`createdExpenseIds: [16]`). Un segundo extracto, con el mismo concepto pero el precio subido de 12,99 € a 13,99 € (dos cargos, para que la detección saliera con confianza alta en vez de necesitar coincidencia de catálogo), importado sobre la misma base — el `commit` fusionó con el gasto ya existente (`updatedExpenseIds: [16]`) y devolvió exactamente un `priceChangeCandidate`. Aceptar ese cambio con el `PUT` que construye `expenseToUpdateInput` (más el nuevo importe) confirmó `priceChange: { from: 12.99, to: 13.99, percent: 7.7 }` en la respuesta real. El gasto de prueba se borró después. Sin verificación visual en un navegador real — con esta mini-fase se completa la quinta de las 7 pantallas del prototipo (Resumen, Detalle, Nuevo gasto/Editar, Previsión e Importar), quedan Tu foto y Bienvenida.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase F completa)</sub></p>

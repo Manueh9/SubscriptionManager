@@ -3,20 +3,21 @@ import type { ChangeEvent } from "react";
 
 import { ApiError } from "../../api";
 import { addImportFile } from "../../api/imports";
-import type { ImportFile, ImportSession } from "../../api/types";
+import type { CommitImportResult, ImportFile, ImportSession } from "../../api/types";
 import styles from "./ReviewStep.module.css";
 import ColumnMappingTable from "./ColumnMappingTable";
+import DetectionsSection from "./DetectionsSection";
 
 interface ReviewStepProps {
   session: ImportSession;
   onSessionUpdated: (session: ImportSession) => void;
+  onCommitted: (result: CommitImportResult) => void;
 }
 
 // Spec 12.1 item 2, step 2 — one ColumnMappingTable per file in the session (apartado 9.9: a
 // session can hold more than one file, "otro banco u otro periodo"), plus a way to add more
-// before moving on. Mini-fase F2 adds the detections list and the button that actually moves
-// past this step.
-export default function ReviewStep({ session, onSessionUpdated }: ReviewStepProps) {
+// before moving on, and (mini-fase F2) the detected-charges review below them.
+export default function ReviewStep({ session, onSessionUpdated, onCommitted }: ReviewStepProps) {
   const [addingFile, setAddingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,7 +56,7 @@ export default function ReviewStep({ session, onSessionUpdated }: ReviewStepProp
         <input type="file" accept=".csv,.xlsx,.xls" disabled={addingFile} onChange={handleAddFile} />
       </label>
       {error && <p className={styles.note}>{error}</p>}
-      <p className={styles.note}>Revisa que las columnas estén bien asignadas — la lista de cobros detectados llega en la mini-fase F2.</p>
+      <DetectionsSection importId={session.importId} onCommitted={onCommitted} />
     </div>
   );
 }

@@ -93,6 +93,37 @@ export function updateExpense(id: number, input: ExpenseUpdateInput) {
   return api.put<RecurringExpense>(`/expenses/${id}`, input);
 }
 
+// A pure passthrough — every field unchanged, for a caller that only wants to tweak one or
+// two (e.g. Import's price-change prompt, spec 9.8: accept a detected price rise with a normal
+// PUT). `ExpenseForm.tsx`'s own `buildUpdateInput` merges actual user edits in, so it isn't
+// just this plus overrides — kept separate rather than forcing one to reuse the other.
+export function expenseToUpdateInput(expense: RecurringExpenseDetail): ExpenseUpdateInput {
+  return {
+    name: expense.name,
+    description: expense.description,
+    kind: expense.kind,
+    intervalCount: expense.intervalCount,
+    intervalUnit: expense.intervalUnit,
+    anchorDate: expense.anchorDate,
+    activeMonths: expense.activeMonths,
+    startDate: expense.startDate,
+    endDate: expense.endDate,
+    amount: expense.amount,
+    commitmentEndDate: expense.commitmentEndDate,
+    earlyCancellationFee: expense.earlyCancellationFee,
+    promoEndDate: expense.promoEndDate,
+    priceAfterPromo: expense.priceAfterPromo,
+    trialEndDate: expense.trialEndDate,
+    noticeAmount: expense.noticeAmount,
+    noticeUnit: expense.noticeUnit,
+    remindBeforeCharge: expense.remindBeforeCharge,
+    remindBeforeDeadline: expense.remindBeforeDeadline,
+    accentColor: expense.accentColor,
+    icon: expense.icon,
+    catalogId: expense.catalogId,
+  };
+}
+
 export function setExpenseStatus(id: number, status: ExpenseStatus) {
   return api.post<RecurringExpense>(`/expenses/${id}/status`, { status });
 }
