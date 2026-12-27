@@ -1,0 +1,27 @@
+name: ✨ Propuesta de mejora
+description: Una idea para mejorar la app
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: ¿Qué problema resuelve?
+      description: ¿Qué echas en falta o qué te resulta incómodo ahora mismo?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: ¿Cómo lo resolverías?
+      description: Si tienes una idea de cómo debería funcionar, cuéntala aquí.
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Contexto adicional
+      description: Capturas, enlaces a mockups, o cualquier otro detalle útil.
+    validations:
+      required: false
