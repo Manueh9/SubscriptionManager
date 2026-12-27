@@ -18,6 +18,7 @@
   width: 100%;
   height: 100%;
   transition: transform 0.2s ease;
+  transform-style: preserve-3d;
   will-change: transform;
 }
 

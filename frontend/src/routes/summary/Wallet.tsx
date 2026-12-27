@@ -82,7 +82,11 @@ export default function Wallet({ expenses, period }: WalletProps) {
       stagger: { each: 0.08, from: "end" },
     });
     return () => {
-      timeline.kill();
+      // .revert() (not .kill()) — React StrictMode's double effect invocation on mount would
+      // otherwise kill the tween mid-flight and leave the opacity:0/translated inline styles
+      // it already applied in place, so the re-run's `.from()` reads those as its own target
+      // and the cards stay stuck invisible forever.
+      timeline.revert();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expenses.length]);

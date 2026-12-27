@@ -12,6 +12,23 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato si
 
 Nada todavía — ver la [Hoja de Ruta](docs/Roadmap/Roadmap.es.md) para lo que viene.
 
+## [0.2.0] — 2026-12-27 — MVP completo (frontend)
+
+Primera versión con interfaz de usuario de principio a fin — una persona ya puede usar la app entera por su cuenta, sin tocar la API directamente. Se queda en `0.x` (no en `1.0.0`) a propósito: todavía quedan asperezas por pulir antes de llamarla una versión estable.
+
+### Añadido
+
+- Las 7 pantallas del prototipo: Bienvenida, Importar, Tu foto, Resumen, Detalle, Previsión y Nuevo gasto/Editar.
+- Menú de ajustes en la cabecera: nómina, descarga de calendario, importar extracto, exportar/restaurar copia, importar desde Wallos, salir de la demo, y "Acerca de".
+- Banda de modo demo y modo demo completo (carga/salida de los 14 gastos de ejemplo).
+- Aviso de "gastos sin completar" y sección plegable de pausados/dados de baja en Resumen.
+- Opción "Empezar de cero" en Bienvenida, para dar de alta gastos a mano sin pasar por ningún importador.
+
+### Corregido
+
+- La cartera de tarjetas de Resumen podía quedar invisible en desarrollo por un efecto de entrada de GSAP que no se limpiaba bien con `React.StrictMode`.
+- Las tarjetas podían desaparecer al girarlas por una cadena de contenedores 3D (CSS) incompleta.
+
 ## [0.1.0] — 2026-11-20 — MVP de Backend
 
 Primera foto versionada. Esto no es "todo lo construido en esta fecha" — es el punto de partida desde el que este registro empieza a hacer seguimiento, cubriendo todo lo construido desde que arrancó el proyecto. **La app es solo backend en este punto: una API REST sin interfaz de usuario.** Se puede probar con los ficheros `.http`, la suite de tests automatizados, o cualquier cliente HTTP — todavía no por una persona a través de una interfaz.

@@ -9,6 +9,6 @@ export const SOURCE_CODE_URL = "https://github.com/Manueh9/SubscriptionManager";
 
 export const LICENSE_LABEL = "AGPL-3.0-or-later";
 
-// No automated versioning yet (CHANGELOG.es.md / the v0.1.0 tag are the source of truth) —
+// No automated versioning yet (CHANGELOG.es.md / the v0.2.0 tag are the source of truth) —
 // this is kept in sync by hand until the project has a real release process.
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0";

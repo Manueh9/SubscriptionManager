@@ -12,6 +12,23 @@ All notable changes to this project are documented here. The format follows [Kee
 
 Nothing yet — see the [Roadmap](docs/Roadmap/Roadmap.en.md) for what's next.
 
+## [0.2.0] — 2026-12-27 — Full MVP (Frontend)
+
+First version with an end-to-end user interface — a person can now use the whole app on their own, without touching the API directly. Stays on `0.x` (not `1.0.0`) on purpose: there are still rough edges to smooth out before calling it stable.
+
+### Added
+
+- The prototype's 7 screens: Welcome, Import, Your Snapshot, Summary, Detail, Forecast, and New/Edit Expense.
+- A settings menu in the header: payday, calendar download, import a statement, export/restore a backup, import from Wallos, exit the demo, and "About".
+- A demo-mode banner and full demo mode (loading/exiting the 14 sample expenses).
+- An "incomplete expenses" notice and a collapsible paused/cancelled section on Summary.
+- A "Start from scratch" option on Welcome, to add expenses by hand without going through any importer.
+
+### Fixed
+
+- The Summary wallet's cards could end up invisible in development because of a GSAP entrance effect that wasn't cleaned up correctly under `React.StrictMode`.
+- Cards could disappear when flipped because of an incomplete CSS 3D container chain.
+
 ## [0.1.0] — 2026-11-20 — Backend MVP
 
 First versioned snapshot. This isn't "everything built on this date" — it's the baseline this changelog starts tracking from, covering everything built since the project started. **The app is backend-only at this point: a REST API with no user interface.** It can be exercised via the `.http` files, the automated test suite, or any HTTP client — not yet by a person through a UI.
