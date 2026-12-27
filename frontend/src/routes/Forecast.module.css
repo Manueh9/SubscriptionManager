@@ -1,0 +1,25 @@
+.page {
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: 28px var(--layout-padding-inline) 72px;
+}
+
+.title {
+  margin: 44px 0 0;
+  font-family: var(--font-serif);
+  font-size: 28px;
+  color: var(--color-text);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  margin-top: 28px;
+}
+
+.loading {
+  margin-top: 44px;
+  font-family: var(--font-sans);
+  color: var(--color-muted);
+}

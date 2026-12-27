@@ -676,4 +676,52 @@ Además de `npm run build`/`lint` limpios: un alta real contra el backend en mar
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase D completa)</sub></p>
+## Mini-fase E — Pantalla Previsión
+
+Apartado 12.1.6. Sin diseño propio en `Dashboard.es.md` (igual que Detalle y Nuevo gasto/Editar) — el layout sigue los apartados 5.8/5.9 y la lista de 12.1 directamente.
+
+### `routes/forecast/ForecastTimeline.tsx`
+
+```tsx
+const windowStart = months[0].from;
+const windowEnd = months[months.length - 1].to;
+const totalDays = daysBetween(windowStart, windowEnd) + 1;
+
+function leftPercent(date: string) {
+  return (daysBetween(windowStart, date) / totalDays) * 100;
+}
+```
+"Línea de 90 días con meses y nóminas" (apartado 12.1.6) — una barra horizontal donde el ancho de cada mes es su parte **real** de la ventana, no un reparto a partes iguales entre los 3-4 meses que toquen. Esto importa porque el primer y el último bloque casi siempre son parciales (`isPartial`, apartado 5.8: "recortados a la ventana") — un mes que solo aporta 5 días a la ventana de 90 debe verse visiblemente más estrecho que uno completo, y con un reparto a partes iguales eso se perdería. Las nóminas se superponen como marcadores en su posición real (`leftPercent(payday.date)`), no agrupadas aparte.
+
+### `routes/forecast/HuchaPanel.tsx`
+
+```tsx
+const totalShouldHaveSaved = hucha.items.reduce((sum, item) => sum + item.shouldHaveSaved, 0);
+```
+La cifra de cabecera del apartado 12.1.6 ("Hucha con 'deberías llevar apartados'") no es un campo que la API devuelva directamente — `GET /api/forecast` da `shouldHaveSaved` **por elemento** de la hucha (apartado 5.9), nunca una suma total. Esta es la única cuenta nueva de esta mini-fase; el resto son solo campos que ya trae la API, mostrados tal cual.
+
+### `routes/forecast/PaydayPanels.tsx` y `PaydaySetup.tsx`
+
+```tsx
+{forecast.paydays === null ? (
+  <PaydaySetup settings={settings} onSaved={handlePaydaySaved} />
+) : (
+  <PaydayPanels beforeNextPayday={forecast.beforeNextPayday!} betweenPaydays={forecast.betweenPaydays!} />
+)}
+```
+Apartado 5.8: `paydays`/`beforeNextPayday`/`betweenPaydays` son `null` **los tres juntos** cuando no hay nómina configurada — nunca hay que comprobar los tres por separado, con mirar `paydays` basta. Cuando son `null`, en su lugar se pinta el aviso del apartado 12.2 ("¿Qué día cobras la nómina?") — ese aviso es, en rigor, parte de "lo mínimo sin diseño propio" de la mini-fase I, pero se construye aquí porque sin él la pantalla Previsión no sirve de nada para cualquiera que no tenga ya la nómina configurada: no es adelantar trabajo de otra mini-fase por adelantarlo, es la contraparte obligada del propio estado vacío de esta pantalla.
+
+```ts
+const JUNE_DECEMBER_MASK = (1 << 5) | (1 << 11);
+```
+Al elegir "14 pagas" en este formulario rápido, las dos pagas extra se fijan a junio+diciembre (el valor por defecto exacto del apartado 4.7 — `2080` en el `GET /api/settings` real, verificado más abajo) sin ofrecer elegir otros dos meses: el apartado 12.2 solo pide "el día y 12 o 14 pagas" para este aviso concreto, nada de un selector de meses — eso queda para el menú de ajustes real (mini-fase I), si en algún momento hiciera falta cambiarlo.
+
+`PaydaySetup` necesita los ajustes actuales enteros (no solo si hay nómina) porque `PUT /api/settings` exige el cuerpo completo — la misma asimetría de `POST`/`PUT` que ya aparecía en `RecurringExpense` (mini-fase C) — así que `Forecast.tsx` pide `GET /api/settings` aparte de `GET /api/forecast`, para tener con qué rellenar `reminderDaysBefore`/`reminderHour` sin tocarlos.
+
+### Verificación de E
+
+Además de `npm run build`/`lint` limpios: la geometría de la línea de 90 días se verificó con `npx tsx` contra los 4 bloques de mes reales que devuelve `GET /api/forecast` ahora mismo (ventana del 27 de diciembre al 27 de marzo, con hoy = 2026-12-27) — las anchuras de los 4 meses suman exactamente 100 % y son contiguas (el final de cada segmento coincide con el principio del siguiente, sin huecos ni solapes). Por separado, un `PUT /api/settings` real activando la nómina (día 25, 14 pagas) y leyendo `GET /api/forecast` después confirmó que `paydays` (3 fechas, ninguna marcada `isExtraPay` dentro de esta ventana de 90 días — las pagas extra de junio/diciembre caen fuera de ella desde finales de diciembre), `beforeNextPayday` y `betweenPaydays` llegan con la forma exacta que esperan `PaydayPanels`/`ForecastTimeline`. Los ajustes se devolvieron a su estado original (`paydayDay: null`, `paymentsPerYear: 12`) después, para no dejar la base de datos de desarrollo alterada. Sin verificación visual en un navegador real — con esta mini-fase se completa la cuarta de las 7 pantallas del prototipo (Resumen, Detalle, Nuevo gasto/Editar y, ahora, Previsión), quedan Importar, Tu foto y Bienvenida.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase E)</sub></p>
