@@ -14,3 +14,14 @@ export const KIND_LABELS: Record<ExpenseKind, string> = {
 export function kindLabel(kind: ExpenseKind): string {
   return KIND_LABELS[kind];
 }
+
+// Spec 4.2's enum order — used for the kind chips (mini-fase D).
+export const ALL_EXPENSE_KINDS: ExpenseKind[] = [
+  "Subscription",
+  "Utility",
+  "Insurance",
+  "Tax",
+  "Fee",
+  "Loan",
+  "Other",
+];

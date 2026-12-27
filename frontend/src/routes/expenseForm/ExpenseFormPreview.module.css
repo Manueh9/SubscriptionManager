@@ -1,0 +1,31 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 28px;
+}
+
+.title {
+  margin: 0;
+}
+
+.cardBox {
+  height: 256px;
+  max-width: 410px;
+}
+
+.placeholder {
+  height: 256px;
+  max-width: 410px;
+  border-radius: 18px;
+  border: 1px dashed var(--color-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-muted);
+}

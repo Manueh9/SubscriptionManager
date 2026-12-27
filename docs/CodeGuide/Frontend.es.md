@@ -533,4 +533,76 @@ Además de `npm run build`/`lint` limpios: se creó un gasto de prueba con preav
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-26 (Fase 8, mini-fase C)</sub></p>
+## Mini-fase D — Nuevo gasto / Editar
+
+Apartado 12.1.7. Dividida en 2 sub-pasos: D1 (cimientos — el camino de creación, esta sección), D2 (sección Contrato, avisos, y el modo Editar).
+
+### D1 — Cimientos del formulario
+
+### `expenseForm/CatalogSearch.tsx`
+
+El cuadro de búsqueda **es** el campo de nombre — no hay dos campos separados ("nombre" y "buscar en el catálogo"). Escribir busca en `GET /api/catalog?q=` con un *debounce* de 250 ms; si el usuario elige un resultado, `onSelect` rellena el resto del formulario (ver `ExpenseForm.tsx` debajo); si no elige ninguno y sigue escribiendo o se va, el texto tal cual se usa como nombre propio — cubre tanto los servicios conocidos como los que no están en el catálogo con un único control, en vez de dos.
+
+```tsx
+useEffect(() => {
+  if (value.trim().length === 0) return;
+  let cancelled = false;
+  const timeout = setTimeout(() => { searchCatalog(value).then(...); }, 250);
+  return () => { cancelled = true; clearTimeout(timeout); };
+}, [value]);
+```
+Un primer intento ponía `setResults([])` al principio del efecto cuando `value` está vacío, antes del `return` — `oxlint` lo marcó (`react(set-state-in-effect)`), con razón: no hace falta ningún estado para "no hay nada que buscar todavía", basta con no mostrar la lista cuando `value` está vacío (`{open && value.trim().length > 0 && results.length > 0 && ...}` en el render). El efecto, así, solo hace una cosa: sincronizar con el catálogo cuando de verdad hay algo que buscar.
+
+```tsx
+<button type="button" onMouseDown={() => { onSelect(item); setOpen(false); }}>
+```
+`onMouseDown`, no `onClick`, en cada resultado — el `onBlur` del campo de texto (que cierra la lista) se dispara **antes** que el `onClick` de un hijo, así que un `onClick` normal nunca llegaría a ejecutarse; `onMouseDown` ocurre antes que `onBlur` en la secuencia de eventos del navegador. Es el patrón estándar de cualquier *combobox* con sugerencias.
+
+### `expenseForm/KindChips.tsx`, `AmountModeFields.tsx`, `FrequencyFields.tsx` + `ActiveMonthsGrid.tsx`
+
+`KindChips` son los 7 valores de `ExpenseKind` (`lib/kind.ts` gana `ALL_EXPENSE_KINDS`, el orden del apartado 4.2) como un grupo de radio-botones con pinta de *chip*.
+
+`AmountModeFields` cambia qué campos pide según el modo (apartado 4.3): `Fixed`/`Variable` piden un único `Amount` (la etiqueta cambia a "Estimación inicial" en `Variable`, con una nota de que se recalculará con la media de cobros reales); `Approximate` pide `AmountMin`/`AmountMax` y **nunca** `Amount` — la especificación es explícita en que ese modo no lo usa.
+
+`FrequencyFields` + `ActiveMonthsGrid`: "Cada N + unidad" (un número y un `<select>`), la fecha del próximo cobro, y la casilla "Solo en algunos meses" — desactivada cuando la unidad es `Year`, tal cual exige el apartado 4.3 ("Solo con unidad Day, Week o Month"). `ActiveMonthsGrid` codifica directamente el bitmask de 12 bits (bit 0 = enero) con un simple XOR por casilla (`value ^ (1 << index)`) — el mismo formato que decodifica `lib/cycle.ts` desde la mini-fase C, así que un gasto creado aquí con "solo en algunos meses" sale con la etiqueta de ciclo correcta ("sep–jun"...) nada más guardarlo, sin ningún código de traducción intermedio.
+
+### `expenseForm/ExpenseFormPreview.tsx`
+
+```tsx
+{expense ? (
+  <SubscriptionCard expense={expense} flipped={flipped} staggerDelay={0} onToggleFlip={...} />
+) : (
+  <p>Rellena el nombre y el importe para ver la tarjeta.</p>
+)}
+```
+La vista previa "Así se verá" (apartado 12.1.7) **reutiliza la `SubscriptionCard` de B3 sin ningún cambio** — `POST /api/expenses/preview` devuelve exactamente la misma forma calculada que `GET /api/expenses` (color/icono por defecto ya resueltos, `cycleProgress`, `monthlyEquivalent`...), así que no hace falta ninguna lógica de previsualización aparte en el frontend: la tarjeta real es la vista previa real.
+
+### `routes/ExpenseForm.tsx`
+
+```tsx
+useEffect(() => {
+  let cancelled = false;
+  const timeout = setTimeout(() => {
+    previewExpense(buildInput(state))
+      .then((result) => { if (!cancelled) setPreview(result); })
+      .catch(() => { /* estado a medias mientras se escribe: se mantiene la última vista previa válida */ });
+  }, 350);
+  return () => { cancelled = true; clearTimeout(timeout); };
+}, [state]);
+```
+Un único `useState<FormState>` con todos los campos como `string` (incluso los numéricos — `intervalCount`, `amount`...) para que los `<input>` sean siempre controlados sin pelear con valores intermedios inválidos (p. ej. escribir "1.5" dígito a dígito); `buildInput` convierte a los tipos reales (`parseNumber`, que trata `""` y `NaN` como `undefined`) justo antes de llamar a la API, tanto para la vista previa como para guardar — una sola función, nunca dos implementaciones del mismo mapeo. Cada cambio de cualquier campo dispara el mismo efecto con su propio *debounce* de 350 ms; un error de validación (por ejemplo, mientras el nombre está vacío y no hay `catalogId`) se traga en el `catch` sin más — la vista previa simplemente no se actualiza hasta que el formulario vuelve a ser válido, en vez de parpadear a un estado vacío en cada tecla.
+
+```tsx
+if (id) {
+  return (/* placeholder: "La edición de gastos llega en la mini-fase D2." */);
+}
+```
+La ruta `/expenses/:id/edit` ya apuntaba a este mismo componente desde la mini-fase A — aquí se detecta con `useParams` y, a falta de D2, se muestra un aviso en vez de un formulario de creación a medio rellenar con los datos de otro gasto (que sería un paso atrás real, no un simple hueco).
+
+### Verificación de D1
+
+Además de `npm run build`/`lint` limpios (el aviso de `set-state-in-effect` de `CatalogSearch` de arriba, corregido antes de darlo por bueno): cuatro llamadas a `POST /api/expenses/preview` contra el backend en marcha, cada una comprobando una regla distinta del apartado 4.3/4.9/10.4 — sin catálogo (`Fee` sale con `#E65A82`/`receipt`, los valores por defecto exactos de la tabla del apartado 4.9), con `catalogId: "netflix"` (nombre/tipo/color/icono rellenos desde el catálogo), `AmountMode: "Approximate"` (`isEstimate: true`, `nextChargeAmount` igual a la media de `amountMin`/`amountMax`), y con `catalogId: "colegio"` (el `activeMonths` que calcula el backend, `3903`, es bit a bit idéntico al que ya se había verificado a mano en la mini-fase C para "sep–jun" — confirma que `ActiveMonthsGrid` y el catálogo real hablan el mismo formato). Un alta de principio a fin (`POST /api/expenses` con el cuerpo exacto que construye `buildInput` → `201 Created` → `DELETE` → `204`) cierra el ciclo completo de creación. Sin verificación visual en un navegador real.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-26 (Fase 8, mini-fase D1)</sub></p>
