@@ -259,7 +259,9 @@ export interface CatalogItem {
   verified: boolean;
 }
 
-export type MappingConfidence = "High" | "Medium" | "Low";
+// Import/ColumnMapping.cs's ImportConfidence — only two values (Low always implies
+// needsConfirmation: true), unlike DetectionConfidence below.
+export type MappingConfidence = "High" | "Low";
 
 export interface ColumnMapping {
   dateColumn: number | null;

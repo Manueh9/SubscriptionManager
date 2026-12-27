@@ -724,4 +724,39 @@ Además de `npm run build`/`lint` limpios: la geometría de la línea de 90 día
 
 ---
 
-<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase E)</sub></p>
+## Mini-fase F — Pantalla Importar
+
+Apartado 12.1.2. Dividida en 2 sub-pasos: F1 (Fichero + Revisar mapeo — esta sección), F2 (lista de cobros detectados, anuales sugeridos, y el paso "Listo").
+
+### Un bug real corregido antes de escribir nada de F1
+
+`MappingConfidence` en `types.ts` tenía tres valores (`"High" | "Medium" | "Low"`) desde la mini-fase A — copiado de memoria, sin mirar el enum real. `Import/ColumnMapping.cs` solo tiene dos: `High`/`Low` (`Low` implica siempre `needsConfirmation: true`). No es el mismo enum que `DetectionConfidence` (`High`/`Medium`/`NotLikelyFixed`, apartado 9.6) — los dos se llaman "confianza" en español pero miden cosas distintas (la asignación de columnas, frente a si un grupo de cargos es un gasto fijo de verdad), y es fácil mezclarlos de memoria. Corregido contra el código fuente del backend, antes de que ningún componente llegara a usarlo mal.
+
+### `routes/import/ColumnMappingTable.tsx`
+
+El paso del apartado 12.1.2 que el propio prototipo no dibuja ("hazlo sencillo, con una tabla de 5 filas y un desplegable por dato"). La lectura literal — un desplegable por cada **columna cruda** del fichero — no encaja con lo que la API expone: `columns` son las cabeceras reales, y `mapping` son solo los índices de cuál-es-cuál. La lectura que sí encaja, y la que implementa este componente: un desplegable por cada **dato que hace falta** (fecha, concepto, e importe — o cargo/abono en su lugar), cada uno relleno con `columns` como opciones. Debajo, la tabla de 5 filas usa `sampleRows` tal cual la devuelve el backend, ya reinterpretada con el mapeo vigente — `Import/FileAnalysis.cs` las limita a exactamente 5 (`SampleRowCount`), así que no hace falta recortar nada aquí.
+
+```tsx
+const mode: "amount" | "debitCredit" = file.mapping.debitColumn != null || file.mapping.creditColumn != null ? "debitCredit" : "amount";
+```
+`ColumnMapping.cs`: o `AmountColumn`, o `DebitColumn`+`CreditColumn` — nunca los dos a la vez. El modo no es un estado de React aparte: se **deriva** del `mapping` que ya trae el fichero, así que no puede desincronizarse de lo que de verdad hay guardado. Cambiar de modo (`setMode`) construye el `ColumnMapping` completo con los campos del modo contrario a `null` explícitamente — mandar solo el campo que cambia dejaría colgando los de la forma anterior.
+
+```tsx
+async function applyMapping(mapping: ColumnMapping) {
+  const updated = await updateImportMapping(importId, file.fileId, { mapping });
+  onFileUpdated(updated);
+}
+```
+Cada desplegable llama a esto directamente al cambiar — sin *debounce*, a diferencia de los campos de texto de otras pantallas: un `<select>` no dispara eventos a cada tecla, cada cambio ya es una decisión completa del usuario. La respuesta real de `PUT .../mapping` (confianza, `needsConfirmation`, `sampleRows` recalculadas) sustituye el fichero entero en el estado del padre — nunca se construye una versión optimista a mano, siempre se espera la respuesta real del backend antes de repintar.
+
+### `routes/import/ReviewStep.tsx` y `FileStep.tsx`
+
+Una sesión de importación puede tener más de un fichero (apartado 9.9: "otro banco u otro periodo") — `ReviewStep` monta una `ColumnMappingTable` por cada uno en `session.files`, y un `+ Añadir otro fichero` que llama a `POST /api/imports/{id}/files` y sustituye la sesión entera con la respuesta (que ya trae el fichero nuevo añadido a la lista). `FileStep` es deliberadamente mínimo — un solo `<input type="file">`, sin arrastrar-y-soltar — subir el primer fichero crea la sesión (`POST /api/imports`) y pasa directo al paso "Revisar"; no hay manera de volver atrás a "Fichero" todavía (el `ImportStepper` es solo indicador, apartado 12.1.2 no pide poder retroceder).
+
+### Verificación de F1
+
+Además de `npm run build`/`lint` limpios: se subió por `curl` el mismo extracto de Netflix que usan los tests de aceptación del backend (`ImportsCommitEndpointTests.cs` — `Fecha;Concepto;Importe` separado por `;`, fechas `dd/mm/aaaa`, coma decimal, 4 cargos de -12,99 €) — la detección automática de columnas salió con `mappingConfidence: "High"` y las 4 filas de muestra bien interpretadas (fecha/concepto/importe correctos cada una). Una corrección manual del mapeo (mandando el mismo mapeo explícitamente, simulando lo que haría el usuario al tocar un desplegable) confirmó que una asignación corregida a mano siempre vuelve con `"High"`/`needsConfirmation: false`, tal cual documenta `Api.es.md`. Por último, `GET .../detections` sobre esa misma sesión encontró la suscripción de Netflix real (1 detección, 0 descartados) antes de cancelarla (`DELETE`, `204`) — las sesiones de importación viven solo en memoria, así que no hay nada que limpiar en la base de datos aparte de esto. Sin verificación visual en un navegador real.
+
+---
+
+<p align="center"><sub>Última actualización: 2026-12-27 (Fase 8, mini-fase F1)</sub></p>
