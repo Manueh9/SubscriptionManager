@@ -1,0 +1,7 @@
+.ticks {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  -webkit-mask: radial-gradient(circle closest-side, transparent 88%, #000 89%, #000 99%, transparent 100%);
+  mask: radial-gradient(circle closest-side, transparent 88%, #000 89%, #000 99%, transparent 100%);
+}

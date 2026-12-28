@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
-export type CardSkin = "default" | "telon" | "vinilo" | "noche" | "cielo";
+export type CardSkin = "default" | "telon" | "vinilo" | "noche" | "cielo" | "televisor";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
@@ -13,6 +13,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   spotify: "vinilo",
   "disney-plus": "noche",
   icloud: "cielo",
+  "hbo-max": "televisor",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -228,4 +229,31 @@ export const CIELO_SKIN = {
   // The only skin whose text shadow isn't black — a navy shadow reads better against this
   // bright sky than the other skins' shared `rgba(0,0,0,0.5)` would.
   textShadow: "0 1px 2px rgba(6, 24, 60, 0.45)",
+} as const;
+
+// "Televisor" — HBO Max's own skin (design reference: HBOMaxTarjetas.dc.html, variant "02 ·
+// Televisor"): black and white, matching the brand's palette since 2025 — a tube TV playing
+// static (TvScreen.tsx) stands in for the old logo, and the days ring becomes a channel dial
+// (DialTicks.tsx, used both inside DaysRing on the front and standalone on the back label).
+export const TELEVISOR_SKIN = {
+  // §4 — bottom darkening, a faint glow off the screen, and the base.
+  front: [
+    "linear-gradient(0deg, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0) 40%)",
+    "radial-gradient(80% 90% at 30% 45%, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0) 70%)",
+    "linear-gradient(135deg, #1A1A1A 0%, #0A0A0A 100%)",
+  ].join(", "),
+  // §7 — one extra darkening layer on top of the same background, for the back face.
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  // §6 — the days ring, doubling as the dial: white progress around a dark "mando" disc, with
+  // its own relief shadow, plus the 24-tick dial ring (DialTicks.tsx) around the outside.
+  ring: {
+    color: "#FFFFFF",
+    track: "rgba(255, 255, 255, 0.14)",
+    disc: "radial-gradient(circle at 40% 35%, #2B2B2B 0%, #0E0E0E 70%)",
+    discShadow: "0 4px 10px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12)",
+  },
+  dial: { ticks: 24, tickColor: "rgba(255, 255, 255, 0.4)", outset: 9 },
+  iconColor: "#EDEDED",
+  iconBg: "rgba(0, 0, 0, 0.5)",
+  textShadow: "0 1px 2px rgba(0, 0, 0, 0.5)",
 } as const;

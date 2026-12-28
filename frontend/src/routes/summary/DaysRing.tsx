@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 
+import DialTicks from "./DialTicks";
 import styles from "./DaysRing.module.css";
 
 const SIZE = 98;
@@ -23,9 +24,14 @@ interface DaysRingProps {
    * an SVG `fill` attribute accepts. */
   trackColor?: string;
   discBackground?: string;
+  /** The disc's own shadow (e.g. HBO Max's "mando" relief), separate from `glow` (which shadows
+   * the whole wrapper, used for a soft halo around the ring instead). */
+  discShadow?: string;
   glow?: string;
   numberColor?: string;
   unitColor?: string;
+  /** HBO Max's "Televisor" skin only — the channel-dial ring of tick marks around the ring. */
+  ticks?: { count: number; color: string; outset: number };
 }
 
 // Dashboard.es.md § 4.7's "anillo de días": progress is `cycleProgress` straight from the API
@@ -38,9 +44,11 @@ export default function DaysRing({
   accentColor,
   trackColor = "rgba(255, 255, 255, 0.16)",
   discBackground = "rgba(8, 9, 12, 0.62)",
+  discShadow,
   glow,
   numberColor,
   unitColor,
+  ticks,
 }: DaysRingProps) {
   const arcRef = useRef<SVGCircleElement>(null);
 
@@ -66,7 +74,8 @@ export default function DaysRing({
 
   return (
     <div className={styles.wrapper} style={glow ? { boxShadow: glow } : undefined}>
-      <div className={styles.disc} style={{ background: discBackground }} />
+      {ticks && <DialTicks count={ticks.count} color={ticks.color} outset={ticks.outset} />}
+      <div className={styles.disc} style={{ background: discBackground, boxShadow: discShadow }} />
       <svg width={SIZE} height={SIZE} className={styles.svg}>
         <circle cx={CENTER} cy={CENTER} r={RADIUS} fill="none" stroke={trackColor} strokeWidth={STROKE} />
         <circle

@@ -313,6 +313,11 @@
     0 0 8px rgba(6, 24, 60, 0.5);
 }
 
+/* Televisor's icon badge is very slightly less opaque than Telón/Vinilo's shared rule. */
+.televisorFace .iconBadge {
+  background: rgba(0, 0, 0, 0.5);
+}
+
 .telonCenefa {
   position: absolute;
   left: 0;
@@ -379,9 +384,20 @@
   right: 24px;
 }
 
+/* Televisor's back face can't use .skinBackTop — the TV sits right where top:84 would be
+   (§7: "en lugar de a 84px, porque ahí está el televisor") — so instead it's anchored from the
+   bottom, in the gap between the screen (ends at y=180) and the bottom row (starts at y=205). */
+.televisorBackTop {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 56px;
+}
+
 .viniloBackLabel,
 .nocheBackLabel,
-.cieloBackLabel {
+.cieloBackLabel,
+.televisorBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -390,12 +406,23 @@
   justify-content: center;
 }
 
+/* Needs its own positioning context — unlike the other back labels, this one has an
+   absolutely-positioned child (DialTicks, the dial's tick-mark ring). */
+.televisorBackLabel {
+  position: relative;
+}
+
 .viniloBackLabelText,
 .nocheBackLabelText,
-.cieloBackLabelText {
+.cieloBackLabelText,
+.televisorBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
+}
+
+.televisorBackLabelText {
+  color: #ffffff;
 }
 
 .viniloBackLabelText {

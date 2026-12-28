@@ -8,7 +8,7 @@ import { Link } from "react-router";
 
 import type { RecurringExpense } from "../../api/types";
 import { cardBackgroundLayers } from "../../lib/cardBackground";
-import { CIELO_SKIN, getCardSkin, NOCHE_SKIN, TELON_SKIN, VINILO_SKIN } from "../../lib/cardSkins";
+import { CIELO_SKIN, getCardSkin, NOCHE_SKIN, TELEVISOR_SKIN, TELON_SKIN, VINILO_SKIN } from "../../lib/cardSkins";
 import { chargesPerYearDetail, cycleLabel, isAnnualCycle } from "../../lib/cycle";
 import { withOpacity } from "../../lib/engraving";
 import { formatCurrency, formatShortDate } from "../../lib/format";
@@ -17,8 +17,10 @@ import ServiceIcon, { type IconName } from "../../lib/icons";
 import { cardBadge } from "../../lib/upcomingEvents";
 import styles from "./SubscriptionCard.module.css";
 import DaysRing from "./DaysRing";
+import DialTicks from "./DialTicks";
 import DriftingCloud from "./DriftingCloud";
 import NightSky from "./NightSky";
+import TvScreen from "./TvScreen";
 import VinylDisc from "./VinylDisc";
 
 // lib/cardSkins.ts § CIELO_SKIN.clouds — three drifting clouds, back to front, identical on
@@ -186,7 +188,8 @@ export default function SubscriptionCard({
   const isVinilo = skin === "vinilo";
   const isNoche = skin === "noche";
   const isCielo = skin === "cielo";
-  const isSkinned = isTelon || isVinilo || isNoche || isCielo;
+  const isTelevisor = skin === "televisor";
+  const isSkinned = isTelon || isVinilo || isNoche || isCielo || isTelevisor;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -195,7 +198,9 @@ export default function SubscriptionCard({
         ? NOCHE_SKIN.front
         : isCielo
           ? CIELO_SKIN.front
-          : cardBackgroundLayers(expense.kind, expense.accentColor);
+          : isTelevisor
+            ? TELEVISOR_SKIN.front
+            : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -204,7 +209,9 @@ export default function SubscriptionCard({
         ? `${NOCHE_SKIN.backOverlay}, ${NOCHE_SKIN.front}`
         : isCielo
           ? `${CIELO_SKIN.backOverlay}, ${CIELO_SKIN.front}`
-          : backgroundImage;
+          : isTelevisor
+            ? `${TELEVISOR_SKIN.backOverlay}, ${TELEVISOR_SKIN.front}`
+            : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -213,14 +220,22 @@ export default function SubscriptionCard({
         ? NOCHE_SKIN.iconColor
         : isCielo
           ? CIELO_SKIN.iconColor
-          : expense.accentColor;
+          : isTelevisor
+            ? TELEVISOR_SKIN.iconColor
+            : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
 
   const faceVars = { "--card-border-annual": annualBorderColor, "--card-frame-color": frameColor } as CSSProperties;
 
-  const skinFaceExtra = isNoche ? styles.nocheFace : isCielo ? styles.cieloFace : "";
+  const skinFaceExtra = isNoche
+    ? styles.nocheFace
+    : isCielo
+      ? styles.cieloFace
+      : isTelevisor
+        ? styles.televisorFace
+        : "";
   const frontFaceClass = isSkinned
     ? `${styles.face} ${styles.skinFace} ${skinFaceExtra}`
     : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
@@ -267,6 +282,11 @@ export default function SubscriptionCard({
                 <CloudField />
                 <div className={styles.glow} />
               </>
+            ) : isTelevisor ? (
+              <>
+                <TvScreen />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -274,7 +294,13 @@ export default function SubscriptionCard({
               </>
             )}
             <div
-              className={isTelon ? styles.telonTopRow : isVinilo || isNoche || isCielo ? styles.skinTopRow : styles.topRow}
+              className={
+                isTelon
+                  ? styles.telonTopRow
+                  : isVinilo || isNoche || isCielo || isTelevisor
+                    ? styles.skinTopRow
+                    : styles.topRow
+              }
             >
               <span className={styles.kindLabel}>{kindLabel(expense.kind)}</span>
               <span className={styles.cycleLabel}>{cycle}</span>
@@ -334,6 +360,22 @@ export default function SubscriptionCard({
                   unitColor={CIELO_SKIN.ring.unitColor}
                 />
               </div>
+            ) : isTelevisor ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={TELEVISOR_SKIN.ring.color}
+                  trackColor={TELEVISOR_SKIN.ring.track}
+                  discBackground={TELEVISOR_SKIN.ring.disc}
+                  discShadow={TELEVISOR_SKIN.ring.discShadow}
+                  ticks={{
+                    count: TELEVISOR_SKIN.dial.ticks,
+                    color: TELEVISOR_SKIN.dial.tickColor,
+                    outset: TELEVISOR_SKIN.dial.outset,
+                  }}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -385,18 +427,28 @@ export default function SubscriptionCard({
               <NightSky />
             ) : isCielo ? (
               <CloudField />
+            ) : isTelevisor ? (
+              <TvScreen />
             ) : (
               <>
                 <div className={styles.innerFrame} />
                 <div className={styles.backBand} />
               </>
             )}
-            <div className={isSkinned ? `${styles.backTop} ${styles.skinBackTop}` : styles.backTop}>
+            <div
+              className={
+                isTelevisor
+                  ? `${styles.backTop} ${styles.televisorBackTop}`
+                  : isSkinned
+                    ? `${styles.backTop} ${styles.skinBackTop}`
+                    : styles.backTop
+              }
+            >
               <div>
                 <span className={styles.kindLabel}>Coste anual</span>
                 <p className={styles.backDetail}>{chargesPerYearDetail(expense)}</p>
               </div>
-              {!isVinilo && !isNoche && !isCielo && (
+              {!isVinilo && !isNoche && !isCielo && !isTelevisor && (
                 <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>
               )}
             </div>
@@ -425,6 +477,20 @@ export default function SubscriptionCard({
                   style={{ background: CIELO_SKIN.ring.disc, boxShadow: CIELO_SKIN.ring.glow }}
                 >
                   <span className={styles.cieloBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isTelevisor ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.televisorBackLabel}
+                  style={{ background: TELEVISOR_SKIN.ring.disc, boxShadow: TELEVISOR_SKIN.ring.discShadow }}
+                >
+                  <DialTicks
+                    count={TELEVISOR_SKIN.dial.ticks}
+                    color={TELEVISOR_SKIN.dial.tickColor}
+                    outset={TELEVISOR_SKIN.dial.outset}
+                  />
+                  <span className={styles.televisorBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (
