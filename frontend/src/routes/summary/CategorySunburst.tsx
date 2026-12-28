@@ -80,8 +80,13 @@ export default function CategorySunburst({ byKind, period, total }: CategorySunb
 
   function isDimmed(target: Highlight): boolean {
     if (!highlight) return false;
+    // Hovering a kind (legend, or its own inner-ring slice) keeps that whole category lit up,
+    // inner slice and every one of its expenses in the outer ring — only other kinds dim.
     if (highlight.type === "kind") return highlight.kindIndex !== target.kindIndex;
-    if (target.type === "kind") return true;
+    // Hovering one expense in the outer ring: its own slice stays lit, and so does its kind's
+    // inner slice (same category, same angular position) — every other expense dims, including
+    // siblings under the same kind, since only this one expense is "selected".
+    if (target.type === "kind") return target.kindIndex !== highlight.kindIndex;
     return highlight.kindIndex !== target.kindIndex || highlight.expenseIndex !== target.expenseIndex;
   }
 
@@ -132,7 +137,11 @@ export default function CategorySunburst({ byKind, period, total }: CategorySunb
                     innerSlices[kindIndex].end,
                   )}
                   fill={rgbToCss(palette[kindIndex])}
-                  opacity={isDimmed({ type: "kind", kindIndex }) ? 0.2 : 1}
+                  // Inline `style`, not the `opacity` attribute: the entrance animation below
+                  // leaves `style.opacity` set on every slice once it finishes (GSAP doesn't
+                  // clear it), and inline style always wins over a presentation attribute in
+                  // SVG — the attribute would keep updating on hover with no visible effect.
+                  style={{ opacity: isDimmed({ type: "kind", kindIndex }) ? 0.2 : 1 }}
                   onMouseEnter={() => setHighlight({ type: "kind", kindIndex })}
                 />
               ))}
@@ -162,7 +171,7 @@ export default function CategorySunburst({ byKind, period, total }: CategorySunb
                         kind.expenses.length > 1 ? (expenseIndex / (kind.expenses.length - 1)) * 0.6 : 0,
                       ),
                     )}
-                    opacity={isDimmed({ type: "expense", kindIndex, expenseIndex }) ? 0.2 : 1}
+                    style={{ opacity: isDimmed({ type: "expense", kindIndex, expenseIndex }) ? 0.2 : 1 }}
                     onMouseEnter={() => setHighlight({ type: "expense", kindIndex, expenseIndex })}
                   />
                 ));

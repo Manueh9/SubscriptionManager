@@ -16,27 +16,12 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function sampleBaseGradient(t: number): Rgb {
-  const segments = BASE_CHART_COLORS.length - 1;
-  const scaled = Math.min(Math.max(t, 0), 1) * segments;
-  const index = Math.min(Math.floor(scaled), segments - 1);
-  const localT = scaled - index;
-  const [r1, g1, b1] = BASE_CHART_COLORS[index];
-  const [r2, g2, b2] = BASE_CHART_COLORS[index + 1];
-  return [lerp(r1, r2, localT), lerp(g1, g2, localT), lerp(b1, b2, localT)];
-}
-
-// Dashboard.es.md § 4.5's "pendiente de decidir": the 4 chart colors aren't enough once there
-// are more than 4 expense kinds with spend. Decided here: up to 4, use the exact 4 tokens (the
-// common case, pixel-identical to the design); beyond that, sample `count` evenly-spaced points
-// along the same light-to-dark gradient those 4 colors already trace out, so "lighter = more
-// spend" stays true regardless of how many kinds exist.
+// Temporary: every kind's slice uses the same single color for now (the lightest token —
+// what "Subscription" already showed) instead of ranking by spend. Per-kind color comes back
+// later.
 export function chartPalette(count: number): Rgb[] {
   if (count <= 0) return [];
-  if (count <= BASE_CHART_COLORS.length) {
-    return BASE_CHART_COLORS.slice(0, count);
-  }
-  return Array.from({ length: count }, (_, i) => sampleBaseGradient(i / (count - 1)));
+  return Array.from({ length: count }, () => BASE_CHART_COLORS[0]);
 }
 
 // Dashboard.es.md § 4.5: "cada suscripción usa el color de su categoría aclarado
