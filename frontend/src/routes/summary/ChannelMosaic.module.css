@@ -1,0 +1,118 @@
+.screen {
+  position: absolute;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.label {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.futbol {
+  background: repeating-linear-gradient(90deg, #1c5c36 0px, #1c5c36 24px, #184f2f 24px, #184f2f 48px);
+}
+
+.futbol::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.futbol::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+}
+
+.cine {
+  background:
+    radial-gradient(circle at 58% 54%, #ffe2b0 0 9px, rgba(255, 226, 176, 0) 10px),
+    radial-gradient(40% 18% at 58% 66%, rgba(255, 200, 140, 0.55) 0%, rgba(255, 200, 140, 0) 70%),
+    radial-gradient(70% 45% at 58% 54%, rgba(255, 170, 110, 0.55) 0%, rgba(255, 170, 110, 0) 70%),
+    linear-gradient(180deg, rgba(31, 46, 84, 0) 58%, #2a3f6e 58%, #182544 100%),
+    linear-gradient(180deg, #3a2a55 0%, #a24e6a 38%, #f0956a 58%);
+}
+
+.series {
+  background:
+    radial-gradient(60% 70% at 70% 35%, rgba(255, 180, 120, 0.45) 0%, rgba(255, 180, 120, 0) 70%),
+    linear-gradient(160deg, #2b2140 0%, #4a2c4f 50%, #12101c 100%);
+}
+
+.tenis {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0) 49%, rgba(255, 255, 255, 0.8) 49%, rgba(255, 255, 255, 0.8) 51%, rgba(255, 255, 255, 0) 51%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0) 18%,
+      rgba(255, 255, 255, 0.7) 18%,
+      rgba(255, 255, 255, 0.7) 21%,
+      rgba(255, 255, 255, 0) 21%,
+      rgba(255, 255, 255, 0) 79%,
+      rgba(255, 255, 255, 0.7) 79%,
+      rgba(255, 255, 255, 0.7) 82%,
+      rgba(255, 255, 255, 0) 82%
+    ),
+    linear-gradient(180deg, #2e5fa8 0%, #234c8c 100%);
+}
+
+.frame {
+  position: absolute;
+  left: 22px;
+  top: 50px;
+  width: 116px;
+  height: 62px;
+  border-radius: 7px;
+  box-shadow:
+    0 0 0 2px #0060ff,
+    0 0 16px rgba(0, 96, 255, 0.7);
+  pointer-events: none;
+  animation: zapping 10s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+
+@keyframes zapping {
+  0%,
+  22% {
+    transform: translate(0, 0);
+  }
+  25%,
+  47% {
+    transform: translate(120px, 0);
+  }
+  50%,
+  72% {
+    transform: translate(0, 66px);
+  }
+  75%,
+  97% {
+    transform: translate(120px, 66px);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame {
+    animation: none !important;
+    transform: translate(0, 0);
+  }
+}

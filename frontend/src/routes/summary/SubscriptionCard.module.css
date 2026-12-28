@@ -462,7 +462,8 @@
 .multideporteBackLabel,
 .cajaBackLabel,
 .almacenamientoBackLabel,
-.muroBackLabel {
+.muroBackLabel,
+.mosaicoBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -485,7 +486,8 @@
 .multideporteBackLabelText,
 .cajaBackLabelText,
 .almacenamientoBackLabelText,
-.muroBackLabelText {
+.muroBackLabelText,
+.mosaicoBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
@@ -496,7 +498,8 @@
 .multideporteBackLabelText,
 .cajaBackLabelText,
 .almacenamientoBackLabelText,
-.muroBackLabelText {
+.muroBackLabelText,
+.mosaicoBackLabelText {
   color: #ffffff;
 }
 

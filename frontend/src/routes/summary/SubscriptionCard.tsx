@@ -14,6 +14,7 @@ import {
   CIELO_SKIN,
   getCardSkin,
   MINIATURAS_SKIN,
+  MOSAICO_SKIN,
   MULTIDEPORTE_SKIN,
   MURO_SKIN,
   NOCHE_SKIN,
@@ -28,6 +29,7 @@ import { kindLabel } from "../../lib/kind";
 import ServiceIcon, { type IconName } from "../../lib/icons";
 import { cardBadge } from "../../lib/upcomingEvents";
 import styles from "./SubscriptionCard.module.css";
+import ChannelMosaic from "./ChannelMosaic";
 import DaysRing from "./DaysRing";
 import DialTicks from "./DialTicks";
 import DriftingCloud from "./DriftingCloud";
@@ -212,6 +214,7 @@ export default function SubscriptionCard({
   const isCaja = skin === "caja";
   const isAlmacenamiento = skin === "almacenamiento";
   const isMuro = skin === "muro";
+  const isMosaico = skin === "mosaico";
   const isSkinned =
     isTelon ||
     isVinilo ||
@@ -222,7 +225,8 @@ export default function SubscriptionCard({
     isMultideporte ||
     isCaja ||
     isAlmacenamiento ||
-    isMuro;
+    isMuro ||
+    isMosaico;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -243,7 +247,9 @@ export default function SubscriptionCard({
                     ? ALMACENAMIENTO_SKIN.front
                     : isMuro
                       ? MURO_SKIN.front
-                      : cardBackgroundLayers(expense.kind, expense.accentColor);
+                      : isMosaico
+                        ? MOSAICO_SKIN.front
+                        : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -264,7 +270,9 @@ export default function SubscriptionCard({
                     ? `${ALMACENAMIENTO_SKIN.backOverlay}, ${ALMACENAMIENTO_SKIN.front}`
                     : isMuro
                       ? `${MURO_SKIN.backOverlay}, ${MURO_SKIN.front}`
-                      : backgroundImage;
+                      : isMosaico
+                        ? `${MOSAICO_SKIN.backOverlay}, ${MOSAICO_SKIN.front}`
+                        : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -285,7 +293,9 @@ export default function SubscriptionCard({
                     ? ALMACENAMIENTO_SKIN.iconColor
                     : isMuro
                       ? MURO_SKIN.iconColor
-                      : expense.accentColor;
+                      : isMosaico
+                        ? MOSAICO_SKIN.iconColor
+                        : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
@@ -402,6 +412,12 @@ export default function SubscriptionCard({
                 <div className={styles.skinVeil} style={{ background: MURO_SKIN.edgeVeil }} />
                 <div className={styles.glow} />
               </>
+            ) : isMosaico ? (
+              <>
+                <ChannelMosaic />
+                <div className={styles.skinVeil} style={{ background: MOSAICO_SKIN.veil }} />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -420,7 +436,8 @@ export default function SubscriptionCard({
                       isMultideporte ||
                       isCaja ||
                       isAlmacenamiento ||
-                      isMuro
+                      isMuro ||
+                      isMosaico
                     ? styles.skinTopRow
                     : styles.topRow
               }
@@ -554,6 +571,17 @@ export default function SubscriptionCard({
                   discShadow={MURO_SKIN.ring.discShadow}
                 />
               </div>
+            ) : isMosaico ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={MOSAICO_SKIN.ring.color}
+                  trackColor={MOSAICO_SKIN.ring.track}
+                  discBackground={MOSAICO_SKIN.ring.disc}
+                  discShadow={MOSAICO_SKIN.ring.discShadow}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -624,6 +652,8 @@ export default function SubscriptionCard({
                 <div className={styles.skinVeil} style={{ background: MURO_SKIN.sideVeil }} />
                 <div className={styles.skinVeil} style={{ background: MURO_SKIN.edgeVeil }} />
               </>
+            ) : isMosaico ? (
+              <div className={styles.skinVeil} style={{ background: MOSAICO_SKIN.veil }} />
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -651,7 +681,8 @@ export default function SubscriptionCard({
                 !isMultideporte &&
                 !isCaja &&
                 !isAlmacenamiento &&
-                !isMuro && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
+                !isMuro &&
+                !isMosaico && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
             </div>
             {isVinilo ? (
               <div className={styles.skinRingWrap}>
@@ -737,6 +768,15 @@ export default function SubscriptionCard({
                   style={{ background: MURO_SKIN.ring.disc, boxShadow: MURO_SKIN.ring.discShadow }}
                 >
                   <span className={styles.muroBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isMosaico ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.mosaicoBackLabel}
+                  style={{ background: MOSAICO_SKIN.ring.disc, boxShadow: MOSAICO_SKIN.ring.discShadow }}
+                >
+                  <span className={styles.mosaicoBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (

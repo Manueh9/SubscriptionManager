@@ -12,7 +12,8 @@ export type CardSkin =
   | "multideporte"
   | "caja"
   | "almacenamiento"
-  | "muro";
+  | "muro"
+  | "mosaico";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
@@ -32,6 +33,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   "amazon-prime": "caja",
   "google-one": "almacenamiento",
   filmin: "muro",
+  "movistar-plus": "mosaico",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -547,5 +549,38 @@ export const MURO_SKIN = {
     discShadow: "0 0 18px rgba(0, 255, 162, 0.25)",
   },
   iconColor: "#00FFA2",
+  iconBg: "rgba(255, 255, 255, 0.06)",
+} as const;
+
+// §5.1 — the four channel screens, in reading order (the zapping frame's own keyframes in
+// ChannelMosaic.module.css visit them in this same order: fútbol, cine, series, tenis).
+export const MOVISTAR_SCREENS = [
+  { label: "Fútbol", scene: "futbol", x: 24, y: 52 },
+  { label: "Cine", scene: "cine", x: 144, y: 52 },
+  { label: "Series", scene: "series", x: 24, y: 118 },
+  { label: "Tenis", scene: "tenis", x: 144, y: 118 },
+] as const;
+
+// "Mosaico" — Movistar Plus's own skin (design reference: MovistarPlusTarjetas.dc.html,
+// variant "04 · Mosaico"): a 2×2 mosaic of channel screens (ChannelMosaic.tsx) with an
+// electric-blue "zapping" frame jumping between them, like changing channels with the remote.
+export const MOSAICO_SKIN = {
+  front: "linear-gradient(135deg, #0B0D12 0%, #000000 100%)",
+  veil: "linear-gradient(0deg, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0) 42%)",
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  mosaic: {
+    screenW: 112,
+    screenH: 58,
+    screens: MOVISTAR_SCREENS,
+  },
+  // §6 — the days ring: a lighter blue than the mosaic frame's own, so it still reads clearly
+  // against the black card.
+  ring: {
+    color: "#3D86FF",
+    track: "rgba(255, 255, 255, 0.14)",
+    disc: "rgba(0, 0, 0, 0.92)",
+    discShadow: "0 0 18px rgba(0, 96, 255, 0.35)",
+  },
+  iconColor: "#3D86FF",
   iconBg: "rgba(255, 255, 255, 0.06)",
 } as const;
