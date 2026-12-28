@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
-export type CardSkin = "default" | "telon";
+export type CardSkin = "default" | "telon" | "vinilo";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own skin.
 const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   netflix: "telon",
+  spotify: "vinilo",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -45,5 +46,49 @@ export const TELON_SKIN = {
     top: 66,
   },
   iconColor: "#FF4A52",
+  textShadow: "0 1px 2px rgba(0, 0, 0, 0.5)",
+} as const;
+
+// "Vinilo" — Spotify's own skin (design reference: SpotifyTarjetas.dc.html, variant "01 ·
+// Vinilo"): a black backdrop with a green halo and a spinning vinyl record peeking out from
+// behind the days ring, which doubles as the record's label.
+export const VINILO_SKIN = {
+  // §4 — base black with a soft green halo top-left.
+  front: [
+    "linear-gradient(0deg, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0) 42%)",
+    "radial-gradient(70% 90% at 0% 0%, rgba(30,215,96,0.14) 0%, rgba(30,215,96,0) 60%)",
+    // `background-image` only accepts images/gradients, never a bare color — a plain "#0E0E0E"
+    // here would make this whole comma-separated value invalid, so the browser drops ALL of it
+    // (leaving nothing but whatever's behind the card). A flat-color gradient keeps it valid.
+    "linear-gradient(#0E0E0E, #0E0E0E)",
+  ].join(", "),
+  // §7 — one extra darkening layer on top of the same backdrop, for the back face.
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  // §5 — the disc itself: centered on the ring (ring at right:24/top:64, 98×98 ⇒ its center is
+  // at x=337,y=113 ⇒ a 300×300 disc sits at left:187/top:-37), clipped by the card's own
+  // `overflow: hidden`. Two light-reflection wedges on top of fine concentric grooves, so what
+  // reads as "spinning" is the reflections sliding around, since the grooves are symmetric.
+  disc: {
+    size: 300,
+    left: 187,
+    top: -37,
+    background: [
+      "conic-gradient(from 20deg, rgba(255,255,255,0) 0deg, rgba(255,255,255,0.13) 28deg, rgba(255,255,255,0) 62deg, rgba(255,255,255,0) 200deg, rgba(255,255,255,0.09) 228deg, rgba(255,255,255,0) 262deg)",
+      "repeating-radial-gradient(circle at 50% 50%, #111111 0px, #111111 2px, #1D1D1D 2.6px, #111111 3.4px)",
+    ].join(", "),
+    shadow: "inset 0 0 0 7px #0A0A0A, 0 0 0 1px rgba(255,255,255,0.06), 0 24px 44px rgba(0,0,0,0.6)",
+    secondsPerTurn: 7,
+  },
+  // §6 — the days ring: green progress on the vinyl's own grooves, with a green record-label
+  // disc (dark text — white wouldn't have enough contrast on this green) and a matching glow.
+  ring: {
+    color: "#1ED760",
+    track: "rgba(255, 255, 255, 0.14)",
+    disc: "radial-gradient(circle, #1ED760 0%, #1DB954 62%, #128A3E 100%)",
+    glow: "0 0 22px rgba(30, 215, 96, 0.45)",
+    numberColor: "#0B0B0B",
+    unitColor: "rgba(0, 0, 0, 0.78)",
+  },
+  iconColor: "#1ED760",
   textShadow: "0 1px 2px rgba(0, 0, 0, 0.5)",
 } as const;

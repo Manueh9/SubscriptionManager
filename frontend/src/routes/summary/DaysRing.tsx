@@ -17,10 +17,15 @@ interface DaysRingProps {
   days: number;
   accentColor: string;
   /** Card skins (lib/cardSkins.ts) that can't tint the ring with their own accent color — e.g.
-   * Netflix's red velvet, where a red ring wouldn't read — override these three. */
+   * Netflix's red velvet or Spotify's vinyl label, where a flat accent-colored ring wouldn't
+   * read — override these. `discBackground` is a CSS `background` (solid color or gradient, e.g.
+   * Spotify's green label), rendered as a plain div behind the ring so it isn't limited to what
+   * an SVG `fill` attribute accepts. */
   trackColor?: string;
-  discFill?: string;
+  discBackground?: string;
   glow?: string;
+  numberColor?: string;
+  unitColor?: string;
 }
 
 // Dashboard.es.md § 4.7's "anillo de días": progress is `cycleProgress` straight from the API
@@ -32,8 +37,10 @@ export default function DaysRing({
   days,
   accentColor,
   trackColor = "rgba(255, 255, 255, 0.16)",
-  discFill = "rgba(8, 9, 12, 0.62)",
+  discBackground = "rgba(8, 9, 12, 0.62)",
   glow,
+  numberColor,
+  unitColor,
 }: DaysRingProps) {
   const arcRef = useRef<SVGCircleElement>(null);
 
@@ -59,15 +66,9 @@ export default function DaysRing({
 
   return (
     <div className={styles.wrapper} style={glow ? { boxShadow: glow } : undefined}>
+      <div className={styles.disc} style={{ background: discBackground }} />
       <svg width={SIZE} height={SIZE} className={styles.svg}>
-        <circle
-          cx={CENTER}
-          cy={CENTER}
-          r={RADIUS}
-          fill={discFill}
-          stroke={trackColor}
-          strokeWidth={STROKE}
-        />
+        <circle cx={CENTER} cy={CENTER} r={RADIUS} fill="none" stroke={trackColor} strokeWidth={STROKE} />
         <circle
           ref={arcRef}
           cx={CENTER}
@@ -82,8 +83,12 @@ export default function DaysRing({
         />
       </svg>
       <div className={styles.center}>
-        <span className={`${styles.days} tabular-nums`}>{days}</span>
-        <span className={styles.label}>días</span>
+        <span className={`${styles.days} tabular-nums`} style={numberColor ? { color: numberColor } : undefined}>
+          {days}
+        </span>
+        <span className={styles.label} style={unitColor ? { color: unitColor } : undefined}>
+          {days === 1 ? "día" : "días"}
+        </span>
       </div>
     </div>
   );

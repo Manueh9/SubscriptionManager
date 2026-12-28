@@ -8,6 +8,13 @@
 
 .svg {
   display: block;
+  position: relative;
+}
+
+.disc {
+  position: absolute;
+  inset: 3.5px;
+  border-radius: 50%;
 }
 
 .center {
