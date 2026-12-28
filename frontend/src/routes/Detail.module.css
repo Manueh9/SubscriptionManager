@@ -57,6 +57,81 @@
   cursor: pointer;
 }
 
+.actionDanger {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  border: 1px solid var(--color-accent);
+  background: none;
+  color: var(--color-accent);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.deleteSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.deleteHint {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.deleteConfirmRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.deleteConfirmButton {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  border: none;
+  background: var(--color-accent);
+  color: var(--color-pill-ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.deleteConfirmButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.cancelButton {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  border: 1px solid var(--color-line);
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cancelButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.deleteError {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-accent);
+}
+
 .detailsColumn {
   flex: 2 1 420px;
   display: flex;

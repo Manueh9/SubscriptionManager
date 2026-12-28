@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
-import { getExpense, setExpenseStatus } from "../api/expenses";
+import { ApiError } from "../api";
+import { deleteExpense, getExpense, setExpenseStatus } from "../api/expenses";
 import type { RecurringExpenseDetail } from "../api/types";
 import Header from "../components/Header";
 import styles from "./Detail.module.css";
@@ -18,9 +19,13 @@ import SubscriptionCard from "./summary/SubscriptionCard";
 // Dashboard.es.md is Resumen-only, so the layout here follows spec 12.1's bullet list directly.
 export default function Detail() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const expenseId = Number(id);
   const [expense, setExpense] = useState<RecurringExpenseDetail | null>(null);
   const [flipped, setFlipped] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Reset during render (same pattern as Wallet's period reset in B3) when navigating from one
   // expense's detail straight to another's, so the effect below only ever does the one thing
@@ -29,6 +34,8 @@ export default function Detail() {
   if (expenseId !== loadedId) {
     setLoadedId(expenseId);
     setExpense(null);
+    setConfirmingDelete(false);
+    setDeleteError(null);
   }
 
   useEffect(() => {
@@ -46,6 +53,19 @@ export default function Detail() {
     await setExpenseStatus(expense.id, expense.status === "Active" ? "Cancelled" : "Active");
     const refreshed = await getExpense(expenseId);
     setExpense(refreshed);
+  }
+
+  async function handleDelete() {
+    if (!expense) return;
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      await deleteExpense(expense.id);
+      navigate("/");
+    } catch (error) {
+      setDeleteError(error instanceof ApiError ? (error.detail ?? error.title ?? "No se pudo borrar.") : "No se pudo borrar.");
+      setDeleting(false);
+    }
   }
 
   if (!expense) {
@@ -75,7 +95,33 @@ export default function Detail() {
             <button type="button" className={styles.actionSecondary} onClick={handleStatusToggle}>
               {expense.status === "Active" ? "Marcar como dado de baja" : "Reactivar"}
             </button>
+            {!confirmingDelete && (
+              <button type="button" className={styles.actionDanger} onClick={() => setConfirmingDelete(true)}>
+                Borrar
+              </button>
+            )}
           </div>
+          {confirmingDelete && (
+            <div className={styles.deleteSection}>
+              <p className={styles.deleteHint}>
+                Se borrará este gasto junto con sus cobros y su historial de precio. Esto no se puede deshacer.
+              </p>
+              <div className={styles.deleteConfirmRow}>
+                <button type="button" className={styles.deleteConfirmButton} disabled={deleting} onClick={handleDelete}>
+                  {deleting ? "Borrando…" : "Sí, borrar"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.cancelButton}
+                  disabled={deleting}
+                  onClick={() => setConfirmingDelete(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+              {deleteError && <p className={styles.deleteError}>{deleteError}</p>}
+            </div>
+          )}
         </div>
         <div className={styles.detailsColumn}>
           <DetailFields expense={expense} />

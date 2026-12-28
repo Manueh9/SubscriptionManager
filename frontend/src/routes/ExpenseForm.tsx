@@ -6,7 +6,7 @@ import type { FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api";
-import { createExpense, getExpense, previewExpense, updateExpense } from "../api/expenses";
+import { createExpense, deleteExpense, getExpense, previewExpense, updateExpense } from "../api/expenses";
 import type { ExpenseInput, ExpenseUpdateInput } from "../api/expenses";
 import { getSettings } from "../api/settings";
 import type {
@@ -194,6 +194,9 @@ export default function ExpenseForm() {
   const [preview, setPreview] = useState<RecurringExpense | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Same render-time reset as Detail.tsx (mini-fase C): navigating from editing one expense
   // straight to editing another keeps this component mounted, with only `id` changing.
@@ -203,6 +206,8 @@ export default function ExpenseForm() {
     setState(INITIAL_STATE);
     setOriginal(null);
     setRemindBeforeCharge(null);
+    setConfirmingDelete(false);
+    setDeleteError(null);
   }
 
   useEffect(() => {
@@ -274,6 +279,19 @@ export default function ExpenseForm() {
       setSubmitError(error instanceof ApiError ? (error.detail ?? error.title ?? "No se pudo guardar.") : "No se pudo guardar.");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!id) return;
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      await deleteExpense(Number(id));
+      navigate("/");
+    } catch (error) {
+      setDeleteError(error instanceof ApiError ? (error.detail ?? error.title ?? "No se pudo borrar.") : "No se pudo borrar.");
+      setDeleting(false);
     }
   }
 
@@ -358,6 +376,35 @@ export default function ExpenseForm() {
             </button>
             {submitError && <p className={styles.submitError}>{submitError}</p>}
           </div>
+          {id && (
+            <div className={styles.deleteSection}>
+              {confirmingDelete ? (
+                <>
+                  <p className={styles.deleteHint}>
+                    Se borrará este gasto junto con sus cobros y su historial de precio. Esto no se puede deshacer.
+                  </p>
+                  <div className={styles.deleteConfirmRow}>
+                    <button type="button" className={styles.deleteConfirmButton} disabled={deleting} onClick={handleDelete}>
+                      {deleting ? "Borrando…" : "Sí, borrar"}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.cancelButton}
+                      disabled={deleting}
+                      onClick={() => setConfirmingDelete(false)}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button type="button" className={styles.deleteButton} onClick={() => setConfirmingDelete(true)}>
+                  Borrar gasto
+                </button>
+              )}
+              {deleteError && <p className={styles.submitError}>{deleteError}</p>}
+            </div>
+          )}
         </div>
         <div className={styles.previewColumn}>
           <ExpenseFormPreview expense={preview} />
