@@ -9,6 +9,7 @@ import { Link } from "react-router";
 import type { RecurringExpense } from "../../api/types";
 import { cardBackgroundLayers } from "../../lib/cardBackground";
 import {
+  ALMACENAMIENTO_SKIN,
   CAJA_SKIN,
   CIELO_SKIN,
   getCardSkin,
@@ -33,6 +34,7 @@ import NightSky from "./NightSky";
 import PackingTape from "./PackingTape";
 import ShippingLabel from "./ShippingLabel";
 import SportsCycle from "./SportsCycle";
+import StorageBar from "./StorageBar";
 import ThumbFeed from "./ThumbFeed";
 import TvScreen from "./TvScreen";
 import VinylDisc from "./VinylDisc";
@@ -206,6 +208,7 @@ export default function SubscriptionCard({
   const isMiniaturas = skin === "miniaturas";
   const isMultideporte = skin === "multideporte";
   const isCaja = skin === "caja";
+  const isAlmacenamiento = skin === "almacenamiento";
   const isSkinned =
     isTelon ||
     isVinilo ||
@@ -214,7 +217,8 @@ export default function SubscriptionCard({
     isTelevisor ||
     isMiniaturas ||
     isMultideporte ||
-    isCaja;
+    isCaja ||
+    isAlmacenamiento;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -231,7 +235,9 @@ export default function SubscriptionCard({
                 ? MULTIDEPORTE_SKIN.front
                 : isCaja
                   ? CAJA_SKIN.front
-                  : cardBackgroundLayers(expense.kind, expense.accentColor);
+                  : isAlmacenamiento
+                    ? ALMACENAMIENTO_SKIN.front
+                    : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -248,7 +254,9 @@ export default function SubscriptionCard({
                 ? `${MULTIDEPORTE_SKIN.backOverlay}, ${MULTIDEPORTE_SKIN.front}`
                 : isCaja
                   ? `${CAJA_SKIN.backOverlay}, ${CAJA_SKIN.front}`
-                  : backgroundImage;
+                  : isAlmacenamiento
+                    ? `${ALMACENAMIENTO_SKIN.backOverlay}, ${ALMACENAMIENTO_SKIN.front}`
+                    : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -265,7 +273,9 @@ export default function SubscriptionCard({
                 ? MULTIDEPORTE_SKIN.iconColor
                 : isCaja
                   ? CAJA_SKIN.iconColor
-                  : expense.accentColor;
+                  : isAlmacenamiento
+                    ? ALMACENAMIENTO_SKIN.iconColor
+                    : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
@@ -298,7 +308,9 @@ export default function SubscriptionCard({
             ? styles.multideporteFace
             : isCaja
               ? styles.cajaFace
-              : "";
+              : isAlmacenamiento
+                ? styles.almacenamientoFace
+                : "";
   const frontFaceClass = isSkinned
     ? `${styles.face} ${styles.skinFace} ${skinFaceExtra}`
     : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
@@ -364,7 +376,13 @@ export default function SubscriptionCard({
               <>
                 <PackingTape />
                 <ShippingLabel />
-                <div className={styles.cajaVignette} style={{ background: CAJA_SKIN.vignette }} />
+                <div className={styles.skinVeil} style={{ background: CAJA_SKIN.vignette }} />
+                <div className={styles.glow} />
+              </>
+            ) : isAlmacenamiento ? (
+              <>
+                <StorageBar />
+                <div className={styles.skinVeil} style={{ background: ALMACENAMIENTO_SKIN.veil }} />
                 <div className={styles.glow} />
               </>
             ) : (
@@ -383,7 +401,8 @@ export default function SubscriptionCard({
                       isTelevisor ||
                       isMiniaturas ||
                       isMultideporte ||
-                      isCaja
+                      isCaja ||
+                      isAlmacenamiento
                     ? styles.skinTopRow
                     : styles.topRow
               }
@@ -495,6 +514,17 @@ export default function SubscriptionCard({
                   discShadow={CAJA_SKIN.ring.discShadow}
                 />
               </div>
+            ) : isAlmacenamiento ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={ALMACENAMIENTO_SKIN.ring.color}
+                  trackColor={ALMACENAMIENTO_SKIN.ring.track}
+                  discBackground={ALMACENAMIENTO_SKIN.ring.disc}
+                  discShadow={ALMACENAMIENTO_SKIN.ring.discShadow}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -555,8 +585,10 @@ export default function SubscriptionCard({
             ) : isCaja ? (
               <>
                 <PackingTape />
-                <div className={styles.cajaVignette} style={{ background: CAJA_SKIN.vignette }} />
+                <div className={styles.skinVeil} style={{ background: CAJA_SKIN.vignette }} />
               </>
+            ) : isAlmacenamiento ? (
+              <div className={styles.skinVeil} style={{ background: ALMACENAMIENTO_SKIN.veil }} />
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -582,7 +614,8 @@ export default function SubscriptionCard({
                 !isTelevisor &&
                 !isMiniaturas &&
                 !isMultideporte &&
-                !isCaja && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
+                !isCaja &&
+                !isAlmacenamiento && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
             </div>
             {isVinilo ? (
               <div className={styles.skinRingWrap}>
@@ -650,6 +683,15 @@ export default function SubscriptionCard({
                   style={{ background: CAJA_SKIN.ring.disc, boxShadow: CAJA_SKIN.ring.discShadow }}
                 >
                   <span className={styles.cajaBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isAlmacenamiento ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.almacenamientoBackLabel}
+                  style={{ background: ALMACENAMIENTO_SKIN.ring.disc, boxShadow: ALMACENAMIENTO_SKIN.ring.discShadow }}
+                >
+                  <span className={styles.almacenamientoBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (

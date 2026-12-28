@@ -1,0 +1,53 @@
+.bar {
+  position: absolute;
+  display: flex;
+  pointer-events: none;
+}
+
+.segment {
+  height: 100%;
+}
+
+.grow {
+  transform-origin: 0 50%;
+  animation-name: grow;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation-fill-mode: both;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grow {
+    animation: none !important;
+    transform: none;
+  }
+}
+
+.legend {
+  position: absolute;
+  display: flex;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}

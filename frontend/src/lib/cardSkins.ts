@@ -10,13 +10,16 @@ export type CardSkin =
   | "televisor"
   | "miniaturas"
   | "multideporte"
-  | "caja";
+  | "caja"
+  | "almacenamiento";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
 // skin. Keyed by catalogId, not by name or kind — e.g. a bank import tagged generic "apple"
 // (Catalog/catalog.es.json's catch-all for any Apple charge) stays on the default card even if
 // renamed to "iCloud+" by the user; only an expense actually linked to catalogId "icloud" gets it.
+// Same reasoning keeps the generic "google" catalog entry (any other Google charge) off
+// "almacenamiento" — only "google-one" specifically gets it.
 const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   netflix: "telon",
   spotify: "vinilo",
@@ -26,6 +29,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   "youtube-premium": "miniaturas",
   dazn: "multideporte",
   "amazon-prime": "caja",
+  "google-one": "almacenamiento",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -440,4 +444,52 @@ export const CAJA_SKIN = {
   iconColor: "#0F6FC6",
   iconBg: "rgba(42, 26, 10, 0.1)",
   iconBorder: "rgba(42, 26, 10, 0.28)",
+} as const;
+
+// §5.1/§10 — the storage bar's segments, always these same proportions. Decorative only: the
+// app has no idea how much of anyone's storage is actually used (§1's own note), so this is
+// never computed from expense data.
+export const GOOGLE_ONE_STORAGE = [
+  { name: "Drive", color: "#4285F4", share: 44 },
+  { name: "Gmail", color: "#EA4335", share: 16 },
+  { name: "Fotos", color: "#FBBC04", share: 22 },
+  { name: null, color: "rgba(255, 255, 255, 0.14)", share: 18 },
+] as const;
+
+// "Almacenamiento" — Google One's own skin (design reference: GoogleOneTarjetas.dc.html,
+// variant "01 · Almacenamiento"): a dark-gray card with Google One's own storage-split bar
+// (StorageBar.tsx) standing in for its logo — the screen the product is actually about.
+export const ALMACENAMIENTO_SKIN = {
+  // §4 — a soft blue glow behind the bar, over the dark-gray base.
+  front: [
+    "radial-gradient(70% 90% at 25% 40%, rgba(66,133,244,0.12) 0%, rgba(66,133,244,0) 70%)",
+    "linear-gradient(135deg, #202124 0%, #17181B 100%)",
+  ].join(", "),
+  veil: "linear-gradient(0deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 40%)",
+  // §7 — one extra darkening layer on top of the same backdrop, for the back face.
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  storage: {
+    left: 24,
+    top: 104,
+    width: 240,
+    height: 10,
+    gap: 3,
+    radius: 5,
+    legendTop: 128,
+    legendGap: 16,
+    legendColor: "rgba(255, 255, 255, 0.78)",
+    growSeconds: 0.9,
+    firstDelay: 0.5,
+    stagger: 0.12,
+    segments: GOOGLE_ONE_STORAGE,
+  },
+  // §6 — the days ring: Google blue progress around a near-black disc with a blue glow.
+  ring: {
+    color: "#4285F4",
+    track: "rgba(255, 255, 255, 0.14)",
+    disc: "rgba(32, 33, 36, 0.92)",
+    discShadow: "0 0 18px rgba(66, 133, 244, 0.35)",
+  },
+  iconColor: "#4285F4",
+  iconBg: "rgba(255, 255, 255, 0.06)",
 } as const;

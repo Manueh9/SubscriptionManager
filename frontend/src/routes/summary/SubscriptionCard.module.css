@@ -365,7 +365,14 @@
   border-color: rgba(42, 26, 10, 0.28);
 }
 
-.cajaVignette {
+/* Almacenamiento's icon badge is a soft white tint instead of the shared dark one. */
+.almacenamientoFace .iconBadge {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Shared by any skin with a flat darkening overlay on top of its decorations (Caja's vignette,
+   Almacenamiento's veil) — just a plain full-bleed layer, background supplied inline per skin. */
+.skinVeil {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -453,7 +460,8 @@
 .televisorBackLabel,
 .miniaturasBackLabel,
 .multideporteBackLabel,
-.cajaBackLabel {
+.cajaBackLabel,
+.almacenamientoBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -474,7 +482,8 @@
 .televisorBackLabelText,
 .miniaturasBackLabelText,
 .multideporteBackLabelText,
-.cajaBackLabelText {
+.cajaBackLabelText,
+.almacenamientoBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
@@ -483,7 +492,8 @@
 .televisorBackLabelText,
 .miniaturasBackLabelText,
 .multideporteBackLabelText,
-.cajaBackLabelText {
+.cajaBackLabelText,
+.almacenamientoBackLabelText {
   color: #ffffff;
 }
 
