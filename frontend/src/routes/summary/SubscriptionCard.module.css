@@ -250,3 +250,81 @@
   font-size: 52px;
   color: var(--color-text);
 }
+
+/* "Telón" skin (lib/cardSkins.ts) — Netflix only. No border, no inner frame, no rosette: the
+   curtain background fills the whole card, so `.face` loses its flex/padding layout in favor
+   of absolutely-positioned rows matching the design's exact coordinates. */
+
+.telonFace {
+  padding: 0;
+  display: block;
+  border: none;
+}
+
+.telonCenefa {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 52px;
+  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.55));
+  pointer-events: none;
+}
+
+.telonTopRow {
+  position: absolute;
+  top: 9px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.telonRingWrap {
+  position: absolute;
+  top: 66px;
+  right: 24px;
+}
+
+.telonBottomRow {
+  position: absolute;
+  left: 18px;
+  right: 24px;
+  bottom: 9px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.telonBackTop {
+  position: absolute;
+  top: 84px;
+  left: 24px;
+  right: 24px;
+}
+
+/* White text on dark/curtain backgrounds everywhere in this skin, with the same shadow for
+   legibility — overriding the default per-field muted/accent colors via descendant selectors,
+   so the JSX itself never has to know which skin it's rendering text for. */
+.telonFace .kindLabel,
+.telonFace .cycleLabel,
+.telonFace .name,
+.telonFace .price,
+.telonFace .backMultiplier {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.telonFace .date,
+.telonFace .priceCaption,
+.telonFace .backDetail {
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.telonFace .iconBadge {
+  background: rgba(0, 0, 0, 0.55);
+}

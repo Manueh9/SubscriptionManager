@@ -8,6 +8,7 @@ import { Link } from "react-router";
 
 import type { RecurringExpense } from "../../api/types";
 import { cardBackgroundLayers } from "../../lib/cardBackground";
+import { getCardSkin, TELON_SKIN } from "../../lib/cardSkins";
 import { chargesPerYearDetail, cycleLabel, isAnnualCycle } from "../../lib/cycle";
 import { withOpacity } from "../../lib/engraving";
 import { formatCurrency, formatShortDate } from "../../lib/format";
@@ -153,12 +154,25 @@ export default function SubscriptionCard({
   const cycle = cycleLabel(expense);
   const badge = cardBadge(expense.upcomingEvents);
   const iconName = expense.icon as IconName;
-  const backgroundImage = cardBackgroundLayers(expense.kind, expense.accentColor);
+  // lib/cardSkins.ts: a catalogId can replace the whole default look with its own ("telón" for
+  // Netflix) — decided purely in the frontend, never stored in the database.
+  const skin = getCardSkin(expense.catalogId);
+  const isTelon = skin === "telon";
+  const backgroundImage = isTelon ? TELON_SKIN.front : cardBackgroundLayers(expense.kind, expense.accentColor);
+  const backBackgroundImage = isTelon ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}` : backgroundImage;
+  const iconColor = isTelon ? TELON_SKIN.iconColor : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
 
   const faceVars = { "--card-border-annual": annualBorderColor, "--card-frame-color": frameColor } as CSSProperties;
+
+  const frontFaceClass = isTelon
+    ? `${styles.face} ${styles.telonFace}`
+    : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
+  const backFaceClass = isTelon
+    ? `${styles.face} ${styles.telonFace}`
+    : `${styles.face} ${isAnnual ? styles.backAnnual : styles.back}`;
 
   return (
     <div
@@ -174,13 +188,16 @@ export default function SubscriptionCard({
     >
       <div ref={tiltRef} className={styles.tilt}>
         <div ref={innerRef} className={styles.inner}>
-          <div
-            className={`${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`}
-            style={{ ...faceVars, backgroundImage }}
-          >
-            <div className={styles.innerFrame} />
-            <div className={styles.glow} />
-            <div className={styles.topRow}>
+          <div className={frontFaceClass} style={{ ...faceVars, backgroundImage }}>
+            {isTelon ? (
+              <div className={styles.telonCenefa} aria-hidden="true" style={{ background: TELON_SKIN.cenefa }} />
+            ) : (
+              <>
+                <div className={styles.innerFrame} />
+                <div className={styles.glow} />
+              </>
+            )}
+            <div className={isTelon ? styles.telonTopRow : styles.topRow}>
               <span className={styles.kindLabel}>{kindLabel(expense.kind)}</span>
               <span className={styles.cycleLabel}>{cycle}</span>
             </div>
@@ -189,17 +206,30 @@ export default function SubscriptionCard({
                 <span className={styles.badge}>{badge}</span>
               </div>
             )}
-            <div className={styles.middleRow}>
-              <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
-              <DaysRing
-                progress={expense.cycleProgress ?? 0.04}
-                days={expense.daysUntilNextCharge ?? 0}
-                accentColor={expense.accentColor}
-              />
-            </div>
-            <div className={styles.bottomRow}>
+            {isTelon ? (
+              <div className={styles.telonRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={TELON_SKIN.ring.color}
+                  trackColor={TELON_SKIN.ring.track}
+                  discFill={TELON_SKIN.ring.disc}
+                  glow={TELON_SKIN.ring.glow}
+                />
+              </div>
+            ) : (
+              <div className={styles.middleRow}>
+                <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={expense.accentColor}
+                />
+              </div>
+            )}
+            <div className={isTelon ? styles.telonBottomRow : styles.bottomRow}>
               <div className={styles.bottomLeft}>
-                <span className={styles.iconBadge} style={{ color: expense.accentColor }}>
+                <span className={styles.iconBadge} style={{ color: iconColor }}>
                   <ServiceIcon name={iconName} />
                 </span>
                 <div className={styles.nameDate}>
@@ -222,23 +252,26 @@ export default function SubscriptionCard({
             </div>
           </div>
 
-          <div
-            className={`${styles.face} ${isAnnual ? styles.backAnnual : styles.back}`}
-            style={{ ...faceVars, backgroundImage }}
-          >
-            <div className={styles.innerFrame} />
-            <div className={styles.backBand} />
-            <div className={styles.backTop}>
+          <div className={backFaceClass} style={{ ...faceVars, backgroundImage: backBackgroundImage }}>
+            {isTelon ? (
+              <div className={styles.telonCenefa} aria-hidden="true" style={{ background: TELON_SKIN.cenefa }} />
+            ) : (
+              <>
+                <div className={styles.innerFrame} />
+                <div className={styles.backBand} />
+              </>
+            )}
+            <div className={isTelon ? `${styles.backTop} ${styles.telonBackTop}` : styles.backTop}>
               <div>
                 <span className={styles.kindLabel}>Coste anual</span>
                 <p className={styles.backDetail}>{chargesPerYearDetail(expense)}</p>
               </div>
               <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>
             </div>
-            <div className={styles.middleRow} />
-            <div className={styles.bottomRow}>
+            {!isTelon && <div className={styles.middleRow} />}
+            <div className={isTelon ? styles.telonBottomRow : styles.bottomRow}>
               <div className={styles.bottomLeft}>
-                <span className={styles.iconBadge} style={{ color: expense.accentColor }}>
+                <span className={styles.iconBadge} style={{ color: iconColor }}>
                   <ServiceIcon name={iconName} />
                 </span>
                 <div className={styles.nameDate}>

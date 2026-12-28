@@ -3,6 +3,7 @@
   flex: none;
   width: 98px;
   height: 98px;
+  border-radius: 50%;
 }
 
 .svg {
