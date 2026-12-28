@@ -1,0 +1,98 @@
+.wrap {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.motion {
+  position: relative;
+  animation-name: shooting;
+  animation-timing-function: cubic-bezier(0.45, 0.05, 0.75, 0.95);
+  animation-iteration-count: infinite;
+}
+
+.trail {
+  position: absolute;
+  top: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(160, 230, 255, 0) 0%, rgba(160, 230, 255, 0.55) 70%, #ffffff 100%);
+}
+
+.head {
+  position: absolute;
+  right: -4px;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 0 8px 2px rgba(255, 255, 255, 0.9),
+    0 0 18px 6px rgba(61, 224, 255, 0.6);
+}
+
+@keyframes shooting {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  17% {
+    opacity: 1;
+  }
+  20% {
+    transform: translateX(calc(var(--travel) * 1px));
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(calc(var(--travel) * 1px));
+    opacity: 0;
+  }
+}
+
+.dust {
+  position: absolute;
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+  background:
+    radial-gradient(50% 8% at 50% 50%, #ffffff 0%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(8% 50% at 50% 50%, #ffffff 0%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(circle, rgba(160, 220, 255, 0.6) 0%, rgba(160, 220, 255, 0) 30%);
+  animation-name: dust;
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes dust {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  2% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  26% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6) translateY(6px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6) translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion {
+    animation: none !important;
+    transform: translateX(calc(var(--travel) * 0.5 * 1px));
+  }
+  .dust {
+    animation: none !important;
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}

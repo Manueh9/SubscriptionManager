@@ -8,7 +8,7 @@ import { Link } from "react-router";
 
 import type { RecurringExpense } from "../../api/types";
 import { cardBackgroundLayers } from "../../lib/cardBackground";
-import { getCardSkin, TELON_SKIN, VINILO_SKIN } from "../../lib/cardSkins";
+import { getCardSkin, NOCHE_SKIN, TELON_SKIN, VINILO_SKIN } from "../../lib/cardSkins";
 import { chargesPerYearDetail, cycleLabel, isAnnualCycle } from "../../lib/cycle";
 import { withOpacity } from "../../lib/engraving";
 import { formatCurrency, formatShortDate } from "../../lib/format";
@@ -17,6 +17,7 @@ import ServiceIcon, { type IconName } from "../../lib/icons";
 import { cardBadge } from "../../lib/upcomingEvents";
 import styles from "./SubscriptionCard.module.css";
 import DaysRing from "./DaysRing";
+import NightSky from "./NightSky";
 import VinylDisc from "./VinylDisc";
 
 interface SubscriptionCardProps {
@@ -160,33 +161,41 @@ export default function SubscriptionCard({
   const skin = getCardSkin(expense.catalogId);
   const isTelon = skin === "telon";
   const isVinilo = skin === "vinilo";
+  const isNoche = skin === "noche";
+  const isSkinned = isTelon || isVinilo || isNoche;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
       ? VINILO_SKIN.front
-      : cardBackgroundLayers(expense.kind, expense.accentColor);
+      : isNoche
+        ? NOCHE_SKIN.front
+        : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
       ? `${VINILO_SKIN.backOverlay}, ${VINILO_SKIN.front}`
-      : backgroundImage;
-  const iconColor = isTelon ? TELON_SKIN.iconColor : isVinilo ? VINILO_SKIN.iconColor : expense.accentColor;
+      : isNoche
+        ? `${NOCHE_SKIN.backOverlay}, ${NOCHE_SKIN.front}`
+        : backgroundImage;
+  const iconColor = isTelon
+    ? TELON_SKIN.iconColor
+    : isVinilo
+      ? VINILO_SKIN.iconColor
+      : isNoche
+        ? NOCHE_SKIN.iconColor
+        : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
 
   const faceVars = { "--card-border-annual": annualBorderColor, "--card-frame-color": frameColor } as CSSProperties;
 
-  const frontFaceClass = isTelon
-    ? `${styles.face} ${styles.telonFace}`
-    : isVinilo
-      ? `${styles.face} ${styles.viniloFace}`
-      : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
-  const backFaceClass = isTelon
-    ? `${styles.face} ${styles.telonFace}`
-    : isVinilo
-      ? `${styles.face} ${styles.viniloFace}`
-      : `${styles.face} ${isAnnual ? styles.backAnnual : styles.back}`;
+  const frontFaceClass = isSkinned
+    ? `${styles.face} ${styles.skinFace} ${isNoche ? styles.nocheFace : ""}`
+    : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
+  const backFaceClass = isSkinned
+    ? `${styles.face} ${styles.skinFace} ${isNoche ? styles.nocheFace : ""}`
+    : `${styles.face} ${isAnnual ? styles.backAnnual : styles.back}`;
 
   return (
     <div
@@ -217,15 +226,18 @@ export default function SubscriptionCard({
                 />
                 <div className={styles.glow} />
               </>
+            ) : isNoche ? (
+              <>
+                <NightSky />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
                 <div className={styles.glow} />
               </>
             )}
-            <div
-              className={isTelon ? styles.telonTopRow : isVinilo ? styles.viniloTopRow : styles.topRow}
-            >
+            <div className={isTelon ? styles.telonTopRow : isVinilo || isNoche ? styles.skinTopRow : styles.topRow}>
               <span className={styles.kindLabel}>{kindLabel(expense.kind)}</span>
               <span className={styles.cycleLabel}>{cycle}</span>
             </div>
@@ -246,7 +258,7 @@ export default function SubscriptionCard({
                 />
               </div>
             ) : isVinilo ? (
-              <div className={styles.viniloRingWrap}>
+              <div className={styles.skinRingWrap}>
                 <DaysRing
                   progress={expense.cycleProgress ?? 0.04}
                   days={expense.daysUntilNextCharge ?? 0}
@@ -256,6 +268,19 @@ export default function SubscriptionCard({
                   glow={VINILO_SKIN.ring.glow}
                   numberColor={VINILO_SKIN.ring.numberColor}
                   unitColor={VINILO_SKIN.ring.unitColor}
+                />
+              </div>
+            ) : isNoche ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={NOCHE_SKIN.ring.color}
+                  trackColor={NOCHE_SKIN.ring.track}
+                  discBackground={NOCHE_SKIN.ring.disc}
+                  glow={NOCHE_SKIN.ring.glow}
+                  numberColor={NOCHE_SKIN.ring.numberColor}
+                  unitColor={NOCHE_SKIN.ring.unitColor}
                 />
               </div>
             ) : (
@@ -268,7 +293,7 @@ export default function SubscriptionCard({
                 />
               </div>
             )}
-            <div className={isTelon || isVinilo ? styles.skinBottomRow : styles.bottomRow}>
+            <div className={isSkinned ? styles.skinBottomRow : styles.bottomRow}>
               <div className={styles.bottomLeft}>
                 <span className={styles.iconBadge} style={{ color: iconColor }}>
                   <ServiceIcon name={iconName} />
@@ -305,21 +330,25 @@ export default function SubscriptionCard({
                 shadow={VINILO_SKIN.disc.shadow}
                 secondsPerTurn={VINILO_SKIN.disc.secondsPerTurn}
               />
+            ) : isNoche ? (
+              <NightSky />
             ) : (
               <>
                 <div className={styles.innerFrame} />
                 <div className={styles.backBand} />
               </>
             )}
-            <div className={isTelon || isVinilo ? `${styles.backTop} ${styles.skinBackTop}` : styles.backTop}>
+            <div className={isSkinned ? `${styles.backTop} ${styles.skinBackTop}` : styles.backTop}>
               <div>
                 <span className={styles.kindLabel}>Coste anual</span>
                 <p className={styles.backDetail}>{chargesPerYearDetail(expense)}</p>
               </div>
-              {!isVinilo && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
+              {!isVinilo && !isNoche && (
+                <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>
+              )}
             </div>
             {isVinilo ? (
-              <div className={styles.viniloRingWrap}>
+              <div className={styles.skinRingWrap}>
                 <div
                   className={styles.viniloBackLabel}
                   style={{ background: VINILO_SKIN.ring.disc, boxShadow: VINILO_SKIN.ring.glow }}
@@ -327,10 +356,19 @@ export default function SubscriptionCard({
                   <span className={styles.viniloBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
+            ) : isNoche ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.nocheBackLabel}
+                  style={{ background: NOCHE_SKIN.ring.disc, boxShadow: NOCHE_SKIN.ring.glow }}
+                >
+                  <span className={styles.nocheBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
             ) : (
               !isTelon && <div className={styles.middleRow} />
             )}
-            <div className={isTelon || isVinilo ? styles.skinBottomRow : styles.bottomRow}>
+            <div className={isSkinned ? styles.skinBottomRow : styles.bottomRow}>
               <div className={styles.bottomLeft}>
                 <span className={styles.iconBadge} style={{ color: iconColor }}>
                   <ServiceIcon name={iconName} />

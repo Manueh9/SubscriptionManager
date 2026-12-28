@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
-export type CardSkin = "default" | "telon" | "vinilo";
+export type CardSkin = "default" | "telon" | "vinilo" | "noche";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own skin.
 const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   netflix: "telon",
   spotify: "vinilo",
+  "disney-plus": "noche",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -90,5 +91,98 @@ export const VINILO_SKIN = {
     unitColor: "rgba(0, 0, 0, 0.78)",
   },
   iconColor: "#1ED760",
+  textShadow: "0 1px 2px rgba(0, 0, 0, 0.5)",
+} as const;
+
+// Fixed star field for "Noche estrellada" (§4/§10): [x%, y%, size px, opacity]. Fixed, not
+// random, so the card looks the same on every render — one `radial-gradient` layer per star.
+const NIGHT_STARS: [number, number, number, number][] = [
+  [33.1, 14.0, 0.8, 0.5],
+  [80.8, 10.2, 1.4, 0.5],
+  [89.3, 18.2, 0.8, 0.95],
+  [42.1, 19.9, 1.4, 0.95],
+  [7.7, 41.3, 1.0, 0.5],
+  [57.4, 30.2, 1.0, 0.5],
+  [55.4, 12.8, 1.2, 0.65],
+  [53.9, 41.7, 1.4, 0.65],
+  [11.9, 41.7, 1.0, 0.8],
+  [11.4, 51.0, 1.4, 0.5],
+  [61.4, 36.8, 1.4, 0.95],
+  [25.8, 15.9, 1.0, 0.5],
+  [57.1, 38.7, 1.0, 0.95],
+  [29.6, 68.7, 0.8, 0.95],
+  [17.8, 26.6, 1.2, 0.95],
+  [5.8, 48.1, 1.4, 0.8],
+  [34.7, 27.1, 1.2, 0.95],
+  [8.6, 10.2, 1.0, 0.95],
+  [68.9, 8.3, 1.0, 0.95],
+  [29.3, 29.5, 1.0, 0.5],
+  [60.6, 36.6, 1.0, 0.8],
+  [14.4, 20.3, 1.2, 0.95],
+  [9.7, 33.6, 1.4, 0.8],
+  [41.9, 27.7, 1.2, 0.65],
+  [16.5, 15.6, 1.0, 0.65],
+  [3.2, 58.9, 1.0, 0.8],
+  [29.1, 13.6, 1.4, 0.8],
+  [60.5, 25.0, 1.0, 0.5],
+  [45.8, 61.5, 1.4, 0.95],
+  [40.2, 30.0, 1.2, 0.95],
+  [8.0, 8.4, 1.0, 0.95],
+  [17.6, 26.4, 0.8, 0.5],
+  [2.0, 14.0, 0.8, 0.8],
+  [60.9, 8.6, 1.0, 0.95],
+];
+
+const star = ([x, y, size, a]: [number, number, number, number]) =>
+  `radial-gradient(${size}px ${size}px at ${x}% ${y}%, rgba(235,242,255,${a}), rgba(235,242,255,0) 100%)`;
+
+// "Noche estrellada" — Disney+'s own skin (design reference: DisneyTarjetas.dc.html, variant
+// "01 · Noche estrellada"): a starry night sky (NightSky.tsx) with the days ring doubling as a
+// full moon. Deliberately no curved light arc anywhere (shooting stars travel in a straight
+// line) and no castle/characters — nothing that reads as the Disney brand mark.
+export const NOCHE_SKIN = {
+  // §4 — bottom darkening, the fixed star field, the moon's halo, a blue glow bottom-left, and
+  // the sky gradient itself.
+  front: [
+    "linear-gradient(0deg, rgba(2,4,20,0.75) 0%, rgba(2,4,20,0) 42%)",
+    ...NIGHT_STARS.map(star),
+    "radial-gradient(60% 80% at 74% 34%, rgba(61,224,255,0.16) 0%, rgba(61,224,255,0) 70%)",
+    "radial-gradient(55% 70% at 18% 85%, rgba(65,90,235,0.4) 0%, rgba(65,90,235,0) 70%)",
+    "linear-gradient(160deg, #0B1A5C 0%, #070B2E 55%, #04061A 100%)",
+  ].join(", "),
+  // §7 — one extra darkening layer on top of the same sky, for the back face.
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  // §5.1 — three temporary fireworks (NightSky.tsx), each centered at (cx, cy) in card-local px.
+  fireworks: [
+    { cx: 96, cy: 92, size: 140, rgb: "61,224,255", delay: 2.6 },
+    { cx: 214, cy: 56, size: 96, rgb: "220,232,255", delay: 2.9 },
+    { cx: 176, cy: 128, size: 72, rgb: "110,134,255", delay: 3.3 },
+  ],
+  fireworkCycle: 9,
+  // §5.2 — five twinkling four-point sparkles.
+  twinkles: [
+    { left: 46, top: 58, size: 18, delay: 0 },
+    { left: 150, top: 40, size: 14, delay: 0.9 },
+    { left: 222, top: 92, size: 20, delay: 1.6 },
+    { left: 110, top: 118, size: 12, delay: 0.5 },
+    { left: 258, top: 30, size: 12, delay: 2.1 },
+  ],
+  // §5.3 — two shooting stars (ShootingStar.tsx), same 6s cycle, offset 3s apart.
+  shootingStars: [
+    { left: 24, top: 14, angle: 13, travel: 300, tail: 120, delay: 1.0, dust: 5 },
+    { left: 150, top: 46, angle: 28, travel: 140, tail: 70, delay: 4.0, dust: 3 },
+  ],
+  shootingCycle: 6,
+  // §6 — the days ring: cyan progress around a full moon, with dark-blue text (white wouldn't
+  // have enough contrast on the moon's pale disc).
+  ring: {
+    color: "#3DE0FF",
+    track: "rgba(255, 255, 255, 0.16)",
+    disc: "radial-gradient(circle at 38% 34%, #FFFFFF 0%, #E3EBFF 42%, #A9BCF2 100%)",
+    glow: "0 0 30px rgba(190, 214, 255, 0.6), 0 0 70px rgba(61, 224, 255, 0.25)",
+    numberColor: "#0A1340",
+    unitColor: "rgba(10, 19, 64, 0.8)",
+  },
+  iconColor: "#7FE9FF",
   textShadow: "0 1px 2px rgba(0, 0, 0, 0.5)",
 } as const;

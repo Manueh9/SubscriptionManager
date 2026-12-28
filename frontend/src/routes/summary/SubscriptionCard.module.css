@@ -251,14 +251,43 @@
   color: var(--color-text);
 }
 
-/* "Telón" skin (lib/cardSkins.ts) — Netflix only. No border, no inner frame, no rosette: the
-   curtain background fills the whole card, so `.face` loses its flex/padding layout in favor
-   of absolutely-positioned rows matching the design's exact coordinates. */
+/* Special card skins (lib/cardSkins.ts) — Telón (Netflix), Vinilo (Spotify), Noche estrellada
+   (Disney+). No border, no inner frame, no rosette: each skin's own background/decorations
+   fill the whole card, so `.face` loses its flex/padding layout in favor of absolutely-
+   positioned rows matching each design's exact coordinates. Icon-badge background and text
+   colors are identical across all three, so they're set once here on the shared `.skinFace`;
+   only the icon's own color varies, and that's cheap enough to just set inline per skin. */
 
-.telonFace {
+.skinFace {
   padding: 0;
   display: block;
   border: none;
+}
+
+.skinFace .kindLabel,
+.skinFace .cycleLabel,
+.skinFace .name,
+.skinFace .price,
+.skinFace .backMultiplier {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.skinFace .date,
+.skinFace .priceCaption,
+.skinFace .backDetail {
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.skinFace .iconBadge {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+/* Noche estrellada's icon badge is a touch more blue than Telón/Vinilo's — overrides the
+   shared rule above via source order (same selector specificity, declared later). */
+.nocheFace .iconBadge {
+  background: rgba(2, 4, 24, 0.5);
 }
 
 .telonCenefa {
@@ -288,8 +317,27 @@
   right: 24px;
 }
 
-/* Shared by every absolutely-positioned skin (Telón, Vinilo, …) — both specs give these same
-   exact coordinates for the bottom row and the back face's top content block. */
+/* Shared by every absolutely-positioned skin — Vinilo and Noche both place the top row and
+   ring at these same coordinates (Telón's cenefa needs its own, higher-up numbers, above). */
+.skinTopRow {
+  position: absolute;
+  top: 22px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.skinRingWrap {
+  position: absolute;
+  top: 64px;
+  right: 24px;
+}
+
+/* Shared by every absolutely-positioned skin — all three specs give these same exact
+   coordinates for the bottom row and the back face's top content block. */
 .skinBottomRow {
   position: absolute;
   left: 18px;
@@ -308,57 +356,8 @@
   right: 24px;
 }
 
-/* White text on dark/curtain backgrounds everywhere in this skin, with the same shadow for
-   legibility — overriding the default per-field muted/accent colors via descendant selectors,
-   so the JSX itself never has to know which skin it's rendering text for. */
-.telonFace .kindLabel,
-.telonFace .cycleLabel,
-.telonFace .name,
-.telonFace .price,
-.telonFace .backMultiplier {
-  color: #ffffff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-}
-
-.telonFace .date,
-.telonFace .priceCaption,
-.telonFace .backDetail {
-  color: rgba(255, 255, 255, 0.86);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-}
-
-.telonFace .iconBadge {
-  background: rgba(0, 0, 0, 0.55);
-}
-
-/* "Vinilo" skin (lib/cardSkins.ts) — Spotify only. Same absolutely-positioned approach as
-   Telón, but its own top row/ring coordinates (the bottom row and back-face top block are
-   identical between the two skins, hence .skinBottomRow/.skinBackTop above). */
-
-.viniloFace {
-  padding: 0;
-  display: block;
-  border: none;
-}
-
-.viniloTopRow {
-  position: absolute;
-  top: 22px;
-  left: 24px;
-  right: 24px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.viniloRingWrap {
-  position: absolute;
-  top: 64px;
-  right: 24px;
-}
-
-.viniloBackLabel {
+.viniloBackLabel,
+.nocheBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -367,31 +366,17 @@
   justify-content: center;
 }
 
-.viniloBackLabelText {
+.viniloBackLabelText,
+.nocheBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
+}
+
+.viniloBackLabelText {
   color: #0b0b0b;
 }
 
-/* White text on the black/green backdrop, same pattern as .telonFace — except the record
-   label disc keeps dark text (white has no contrast on its green), handled via DaysRing's own
-   numberColor/unitColor props and .viniloBackLabelText above instead of here. */
-.viniloFace .kindLabel,
-.viniloFace .cycleLabel,
-.viniloFace .name,
-.viniloFace .price {
-  color: #ffffff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-}
-
-.viniloFace .date,
-.viniloFace .priceCaption,
-.viniloFace .backDetail {
-  color: rgba(255, 255, 255, 0.86);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-}
-
-.viniloFace .iconBadge {
-  background: rgba(0, 0, 0, 0.55);
+.nocheBackLabelText {
+  color: #0a1340;
 }
