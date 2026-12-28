@@ -9,7 +9,8 @@ export type CardSkin =
   | "cielo"
   | "televisor"
   | "miniaturas"
-  | "multideporte";
+  | "multideporte"
+  | "caja";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
@@ -24,6 +25,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   "hbo-max": "televisor",
   "youtube-premium": "miniaturas",
   dazn: "multideporte",
+  "amazon-prime": "caja",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -376,4 +378,66 @@ export const MULTIDEPORTE_SKIN = {
   iconColor: "#F7FF1A",
   iconBg: "rgba(0, 0, 0, 0.42)",
   textShadow: "0 1px 3px rgba(0, 0, 0, 0.85)",
+} as const;
+
+// Barcode bar/gap widths in px, alternating starting with a bar — fixed and decorative, never
+// swapped for anything real (§5.2's own note: "el número de pedido no es un dato real").
+export const BOX_BARCODE = [
+  3, 1, 2, 1, 1, 3, 2, 1, 3, 1, 2, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1,
+] as const;
+
+// "Caja" — Amazon Prime's own skin (design reference: AmazonPrimeTarjetas.dc.html, variant
+// "01 · Caja"): a shipping box's cardboard lid, crossed by packing tape (PackingTape.tsx) with
+// a shipping label (ShippingLabel.tsx) stuck on top — the first (and so far only) skin with
+// dark text, since it's the only light-background card. §10 asks for the text colors to live
+// here as data (`text`/`textMuted`/`labelColor`) rather than as `isCaja` exceptions in
+// SubscriptionCard — they're applied as the `--skin-text*` CSS custom properties in
+// SubscriptionCard.module.css, which every other skin leaves unset and so falls back to white.
+export const CAJA_SKIN = {
+  // §4 — corrugated-cardboard ribbing, a soft light top-left, and the cardboard gradient.
+  front: [
+    "repeating-linear-gradient(0deg, rgba(90,55,20,0.07) 0px, rgba(90,55,20,0.07) 1px, rgba(0,0,0,0) 1px, rgba(0,0,0,0) 4px)",
+    "radial-gradient(80% 90% at 30% 30%, rgba(255,235,200,0.28) 0%, rgba(255,235,200,0) 70%)",
+    "linear-gradient(135deg, #C99A62 0%, #B4844C 100%)",
+  ].join(", "),
+  vignette: "radial-gradient(130% 110% at 50% 45%, rgba(0,0,0,0) 55%, rgba(60,35,10,0.35) 100%)",
+  // §7 — a much softer darkening than the other skins' backOverlay, because this skin's text
+  // is dark, not white.
+  backOverlay: "linear-gradient(180deg, rgba(60,35,10,0.06), rgba(60,35,10,0.18))",
+  tape: {
+    top: 128,
+    height: 30,
+    color: "#1A98FF",
+    gloss: "linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 38%, rgba(0,0,0,0.08) 100%)",
+    text: "ENVÍO RÁPIDO",
+    repeat: 6,
+    textColor: "rgba(255, 255, 255, 0.92)",
+  },
+  shippingLabel: {
+    left: 24,
+    top: 54,
+    width: 156,
+    height: 54,
+    rotate: -2,
+    paper: "linear-gradient(180deg, #FBFAF6 0%, #EFECE4 100%)",
+    ink: "#1A1A1A",
+    badge: "1D",
+    badgeColor: "#1A98FF",
+    order: "N.º 402-7718-112",
+    barcode: BOX_BARCODE,
+  },
+  text: "#2A1A0A",
+  textMuted: "rgba(42, 26, 10, 0.72)",
+  labelColor: "rgba(42, 26, 10, 0.78)",
+  // §6 — the days ring: Prime blue progress around a dark disc, standing out against the
+  // cardboard.
+  ring: {
+    color: "#1A98FF",
+    track: "rgba(255, 255, 255, 0.18)",
+    disc: "rgba(35, 47, 62, 0.96)",
+    discShadow: "0 4px 12px rgba(60, 35, 10, 0.45)",
+  },
+  iconColor: "#0F6FC6",
+  iconBg: "rgba(42, 26, 10, 0.1)",
+  iconBorder: "rgba(42, 26, 10, 0.28)",
 } as const;

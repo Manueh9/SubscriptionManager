@@ -9,6 +9,7 @@ import { Link } from "react-router";
 import type { RecurringExpense } from "../../api/types";
 import { cardBackgroundLayers } from "../../lib/cardBackground";
 import {
+  CAJA_SKIN,
   CIELO_SKIN,
   getCardSkin,
   MINIATURAS_SKIN,
@@ -29,6 +30,8 @@ import DaysRing from "./DaysRing";
 import DialTicks from "./DialTicks";
 import DriftingCloud from "./DriftingCloud";
 import NightSky from "./NightSky";
+import PackingTape from "./PackingTape";
+import ShippingLabel from "./ShippingLabel";
 import SportsCycle from "./SportsCycle";
 import ThumbFeed from "./ThumbFeed";
 import TvScreen from "./TvScreen";
@@ -202,8 +205,16 @@ export default function SubscriptionCard({
   const isTelevisor = skin === "televisor";
   const isMiniaturas = skin === "miniaturas";
   const isMultideporte = skin === "multideporte";
+  const isCaja = skin === "caja";
   const isSkinned =
-    isTelon || isVinilo || isNoche || isCielo || isTelevisor || isMiniaturas || isMultideporte;
+    isTelon ||
+    isVinilo ||
+    isNoche ||
+    isCielo ||
+    isTelevisor ||
+    isMiniaturas ||
+    isMultideporte ||
+    isCaja;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -218,7 +229,9 @@ export default function SubscriptionCard({
               ? MINIATURAS_SKIN.front
               : isMultideporte
                 ? MULTIDEPORTE_SKIN.front
-                : cardBackgroundLayers(expense.kind, expense.accentColor);
+                : isCaja
+                  ? CAJA_SKIN.front
+                  : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -233,7 +246,9 @@ export default function SubscriptionCard({
               ? `${MINIATURAS_SKIN.backOverlay}, ${MINIATURAS_SKIN.front}`
               : isMultideporte
                 ? `${MULTIDEPORTE_SKIN.backOverlay}, ${MULTIDEPORTE_SKIN.front}`
-                : backgroundImage;
+                : isCaja
+                  ? `${CAJA_SKIN.backOverlay}, ${CAJA_SKIN.front}`
+                  : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -248,12 +263,28 @@ export default function SubscriptionCard({
               ? MINIATURAS_SKIN.iconColor
               : isMultideporte
                 ? MULTIDEPORTE_SKIN.iconColor
-                : expense.accentColor;
+                : isCaja
+                  ? CAJA_SKIN.iconColor
+                  : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
 
-  const faceVars = { "--card-border-annual": annualBorderColor, "--card-frame-color": frameColor } as CSSProperties;
+  // §10 of Caja's spec: dark-text colors live as skin data, applied as custom properties that
+  // the shared `.skinFace` rules read (lib/cardSkins.ts § CAJA_SKIN) — every other skin leaves
+  // these unset and keeps the white defaults, so this needs no `isCaja` branch in the CSS.
+  const faceVars = {
+    "--card-border-annual": annualBorderColor,
+    "--card-frame-color": frameColor,
+    ...(isCaja
+      ? {
+          "--skin-text": CAJA_SKIN.text,
+          "--skin-text-muted": CAJA_SKIN.textMuted,
+          "--skin-label": CAJA_SKIN.labelColor,
+          "--skin-text-shadow": "none",
+        }
+      : {}),
+  } as CSSProperties;
 
   const skinFaceExtra = isNoche
     ? styles.nocheFace
@@ -265,7 +296,9 @@ export default function SubscriptionCard({
           ? styles.miniaturasFace
           : isMultideporte
             ? styles.multideporteFace
-            : "";
+            : isCaja
+              ? styles.cajaFace
+              : "";
   const frontFaceClass = isSkinned
     ? `${styles.face} ${styles.skinFace} ${skinFaceExtra}`
     : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
@@ -327,6 +360,13 @@ export default function SubscriptionCard({
                 <SportsCycle />
                 <div className={styles.glow} />
               </>
+            ) : isCaja ? (
+              <>
+                <PackingTape />
+                <ShippingLabel />
+                <div className={styles.cajaVignette} style={{ background: CAJA_SKIN.vignette }} />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -337,7 +377,13 @@ export default function SubscriptionCard({
               className={
                 isTelon
                   ? styles.telonTopRow
-                  : isVinilo || isNoche || isCielo || isTelevisor || isMiniaturas || isMultideporte
+                  : isVinilo ||
+                      isNoche ||
+                      isCielo ||
+                      isTelevisor ||
+                      isMiniaturas ||
+                      isMultideporte ||
+                      isCaja
                     ? styles.skinTopRow
                     : styles.topRow
               }
@@ -438,6 +484,17 @@ export default function SubscriptionCard({
                   discShadow={MULTIDEPORTE_SKIN.ring.discShadow}
                 />
               </div>
+            ) : isCaja ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={CAJA_SKIN.ring.color}
+                  trackColor={CAJA_SKIN.ring.track}
+                  discBackground={CAJA_SKIN.ring.disc}
+                  discShadow={CAJA_SKIN.ring.discShadow}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -495,6 +552,11 @@ export default function SubscriptionCard({
               <ThumbFeed />
             ) : isMultideporte ? (
               <SportsCycle />
+            ) : isCaja ? (
+              <>
+                <PackingTape />
+                <div className={styles.cajaVignette} style={{ background: CAJA_SKIN.vignette }} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -514,9 +576,13 @@ export default function SubscriptionCard({
                 <span className={styles.kindLabel}>Coste anual</span>
                 <p className={styles.backDetail}>{chargesPerYearDetail(expense)}</p>
               </div>
-              {!isVinilo && !isNoche && !isCielo && !isTelevisor && !isMiniaturas && !isMultideporte && (
-                <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>
-              )}
+              {!isVinilo &&
+                !isNoche &&
+                !isCielo &&
+                !isTelevisor &&
+                !isMiniaturas &&
+                !isMultideporte &&
+                !isCaja && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
             </div>
             {isVinilo ? (
               <div className={styles.skinRingWrap}>
@@ -575,6 +641,15 @@ export default function SubscriptionCard({
                   style={{ background: MULTIDEPORTE_SKIN.ring.disc, boxShadow: MULTIDEPORTE_SKIN.ring.discShadow }}
                 >
                   <span className={styles.multideporteBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isCaja ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.cajaBackLabel}
+                  style={{ background: CAJA_SKIN.ring.disc, boxShadow: CAJA_SKIN.ring.discShadow }}
+                >
+                  <span className={styles.cajaBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (

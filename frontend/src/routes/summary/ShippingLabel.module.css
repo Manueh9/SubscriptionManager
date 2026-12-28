@@ -1,0 +1,55 @@
+.label {
+  position: absolute;
+  border-radius: 3px;
+  box-shadow:
+    0 2px 4px rgba(60, 35, 10, 0.35),
+    0 0 0 1px rgba(60, 35, 10, 0.08);
+}
+
+.topRow {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 7px;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-sans);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.barcode {
+  position: absolute;
+  left: 10px;
+  top: 20px;
+  width: 53px;
+  height: 18px;
+  display: flex;
+}
+
+.badge {
+  position: absolute;
+  left: 73px;
+  top: 20px;
+  width: 26px;
+  height: 18px;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.order {
+  position: absolute;
+  left: 10px;
+  bottom: 6px;
+  font-family: var(--font-sans);
+  font-size: 7.5px;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
