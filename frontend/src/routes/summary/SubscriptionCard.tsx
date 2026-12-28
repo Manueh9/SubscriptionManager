@@ -21,6 +21,7 @@ import {
   NOCHE_SKIN,
   TELEVISOR_SKIN,
   TELON_SKIN,
+  TORRES_SKIN,
   VENTANAS_SKIN,
   VINILO_SKIN,
 } from "../../lib/cardSkins";
@@ -39,6 +40,7 @@ import Headphones from "./Headphones";
 import NightSky from "./NightSky";
 import PackingTape from "./PackingTape";
 import PosterWall from "./PosterWall";
+import PowerLines from "./PowerLines";
 import ShippingLabel from "./ShippingLabel";
 import SportsCycle from "./SportsCycle";
 import StorageBar from "./StorageBar";
@@ -221,6 +223,7 @@ export default function SubscriptionCard({
   const isMosaico = skin === "mosaico";
   const isAuriculares = skin === "auriculares";
   const isVentanas = skin === "ventanas";
+  const isTorres = skin === "torres";
   const isSkinned =
     isTelon ||
     isVinilo ||
@@ -234,7 +237,8 @@ export default function SubscriptionCard({
     isMuro ||
     isMosaico ||
     isAuriculares ||
-    isVentanas;
+    isVentanas ||
+    isTorres;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -261,7 +265,9 @@ export default function SubscriptionCard({
                           ? AURICULARES_SKIN.front
                           : isVentanas
                             ? VENTANAS_SKIN.front
-                            : cardBackgroundLayers(expense.kind, expense.accentColor);
+                            : isTorres
+                              ? TORRES_SKIN.front
+                              : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -288,7 +294,9 @@ export default function SubscriptionCard({
                           ? `${AURICULARES_SKIN.backOverlay}, ${AURICULARES_SKIN.front}`
                           : isVentanas
                             ? `${VENTANAS_SKIN.backOverlay}, ${VENTANAS_SKIN.front}`
-                            : backgroundImage;
+                            : isTorres
+                              ? `${TORRES_SKIN.backOverlay}, ${TORRES_SKIN.front}`
+                              : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -315,7 +323,9 @@ export default function SubscriptionCard({
                           ? AURICULARES_SKIN.iconColor
                           : isVentanas
                             ? VENTANAS_SKIN.iconColor
-                            : expense.accentColor;
+                            : isTorres
+                              ? TORRES_SKIN.iconColor
+                              : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
@@ -352,7 +362,9 @@ export default function SubscriptionCard({
                 ? styles.almacenamientoFace
                 : isVentanas
                   ? styles.ventanasFace
-                  : "";
+                  : isTorres
+                    ? styles.torresFace
+                    : "";
   const frontFaceClass = isSkinned
     ? `${styles.face} ${styles.skinFace} ${skinFaceExtra}`
     : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
@@ -366,7 +378,7 @@ export default function SubscriptionCard({
       tabIndex={0}
       className={styles.outer}
       aria-pressed={flipped}
-      aria-label={`${expense.name}, ${formatCurrency(expense.monthlyEquivalent, { estimate: expense.isEstimate })} al mes, próximo cobro ${expense.nextChargeDate ? formatShortDate(expense.nextChargeDate) : "sin fecha"}`}
+      aria-label={`${expense.name}, ${expense.isEstimate ? "unos " : ""}${formatCurrency(expense.monthlyEquivalent)} al mes, próximo cobro ${expense.nextChargeDate ? formatShortDate(expense.nextChargeDate) : "sin fecha"}`}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       onMouseMove={handleMouseMove}
@@ -451,6 +463,12 @@ export default function SubscriptionCard({
                 <WindowCascade />
                 <div className={styles.glow} />
               </>
+            ) : isTorres ? (
+              <>
+                <PowerLines />
+                <div className={styles.skinVeil} style={{ background: TORRES_SKIN.veil }} />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -472,7 +490,8 @@ export default function SubscriptionCard({
                       isMuro ||
                       isMosaico ||
                       isAuriculares ||
-                      isVentanas
+                      isVentanas ||
+                      isTorres
                     ? styles.skinTopRow
                     : styles.topRow
               }
@@ -639,6 +658,17 @@ export default function SubscriptionCard({
                   discShadow={VENTANAS_SKIN.ring.discShadow}
                 />
               </div>
+            ) : isTorres ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={TORRES_SKIN.ring.color}
+                  trackColor={TORRES_SKIN.ring.track}
+                  discBackground={TORRES_SKIN.ring.disc}
+                  discShadow={TORRES_SKIN.ring.discShadow}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -668,7 +698,9 @@ export default function SubscriptionCard({
                 <p className={styles.priceCaption}>
                   {isAnnual
                     ? `AL MES · ${formatCurrency(expense.annualCost, { estimate: expense.isEstimate })}/AÑO`
-                    : "AL MES"}
+                    : expense.isEstimate
+                      ? "AL MES · VARIABLE"
+                      : "AL MES"}
                 </p>
               </div>
             </div>
@@ -713,7 +745,9 @@ export default function SubscriptionCard({
               <div className={styles.skinVeil} style={{ background: MOSAICO_SKIN.veil }} />
             ) : isAuriculares ? (
               <div className={styles.skinVeil} style={{ background: AURICULARES_SKIN.veil }} />
-            ) : isVentanas ? null : (
+            ) : isVentanas ? null : isTorres ? (
+              <PowerLines towers={false} />
+            ) : (
               <>
                 <div className={styles.innerFrame} />
                 <div className={styles.backBand} />
@@ -743,7 +777,8 @@ export default function SubscriptionCard({
                 !isMuro &&
                 !isMosaico &&
                 !isAuriculares &&
-                !isVentanas && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
+                !isVentanas &&
+                !isTorres && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
             </div>
             {isVinilo ? (
               <div className={styles.skinRingWrap}>
@@ -856,6 +891,15 @@ export default function SubscriptionCard({
                   style={{ background: VENTANAS_SKIN.ring.disc, boxShadow: VENTANAS_SKIN.ring.discShadow }}
                 >
                   <span className={styles.ventanasBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isTorres ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.torresBackLabel}
+                  style={{ background: TORRES_SKIN.ring.disc, boxShadow: TORRES_SKIN.ring.discShadow }}
+                >
+                  <span className={styles.torresBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (

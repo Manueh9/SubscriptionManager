@@ -1,0 +1,48 @@
+.svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.pulse {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  offset-rotate: 0deg;
+  offset-anchor: center;
+  animation-name: pulso;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  pointer-events: none;
+}
+
+@keyframes pulso {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    display: none !important;
+  }
+}
+
+@supports not (offset-path: path("M0 0")) {
+  .pulse {
+    display: none;
+  }
+}

@@ -375,6 +375,24 @@
   background: rgba(255, 255, 255, 0.07);
 }
 
+/* Torres (Luz) — its own icon badge tint/border, and a shadow a touch stronger than the
+   shared default so white text holds up against the dusk sky's lighter bands. */
+.torresFace .iconBadge {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.torresFace .kindLabel,
+.torresFace .cycleLabel,
+.torresFace .name,
+.torresFace .price,
+.torresFace .backMultiplier,
+.torresFace .date,
+.torresFace .priceCaption,
+.torresFace .backDetail {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
 /* Shared by any skin with a flat darkening overlay on top of its decorations (Caja's vignette,
    Almacenamiento's veil) — just a plain full-bleed layer, background supplied inline per skin. */
 .skinVeil {
@@ -470,7 +488,8 @@
 .muroBackLabel,
 .mosaicoBackLabel,
 .auricularesBackLabel,
-.ventanasBackLabel {
+.ventanasBackLabel,
+.torresBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -496,7 +515,8 @@
 .muroBackLabelText,
 .mosaicoBackLabelText,
 .auricularesBackLabelText,
-.ventanasBackLabelText {
+.ventanasBackLabelText,
+.torresBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
@@ -510,7 +530,8 @@
 .muroBackLabelText,
 .mosaicoBackLabelText,
 .auricularesBackLabelText,
-.ventanasBackLabelText {
+.ventanasBackLabelText,
+.torresBackLabelText {
   color: #ffffff;
 }
 
