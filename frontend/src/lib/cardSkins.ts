@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
-export type CardSkin = "default" | "telon" | "vinilo" | "noche" | "cielo" | "televisor" | "miniaturas";
+export type CardSkin =
+  | "default"
+  | "telon"
+  | "vinilo"
+  | "noche"
+  | "cielo"
+  | "televisor"
+  | "miniaturas"
+  | "multideporte";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
@@ -15,6 +23,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   icloud: "cielo",
   "hbo-max": "televisor",
   "youtube-premium": "miniaturas",
+  dazn: "multideporte",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -341,5 +350,30 @@ export const MINIATURAS_SKIN = {
   iconBg: "rgba(15, 15, 15, 0.8)",
   // Stronger than the other skins' shared shadow — this skin's text sits directly over the
   // moving thumbnail feed, not a calmer background.
+  textShadow: "0 1px 3px rgba(0, 0, 0, 0.85)",
+} as const;
+
+// "Multideporte" — DAZN's own skin (design reference: DAZNTarjetas.dc.html, variant "02 ·
+// Multideporte"): a 12s cycle through three sports scenes (SportsCycle.tsx — pitch, court,
+// track), wiped in and out with a lime diagonal transition. All the scene geometry itself
+// (pitch lines, court lines, track curve) is fixed layout, not configurable data, so it lives
+// directly in SportsCycle.module.css — this object only holds what SubscriptionCard.tsx's
+// shared skin logic needs: the flat background, the ring, and the icon.
+export const MULTIDEPORTE_SKIN = {
+  // §4 — a flat-color gradient (not a bare hex string) for the same reason as
+  // VINILO_SKIN.front/MINIATURAS_SKIN.front: `background-image` rejects plain colors outright.
+  front: "linear-gradient(#0D161D, #0D161D)",
+  // §8 — one extra darkening layer on top of the same backdrop, for the back face.
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  // §7 — the days ring: lime progress, doubling as the center circle/curve of all three
+  // scenes, with a disc opaque enough to blot out whatever scene is passing behind it.
+  ring: {
+    color: "#F7FF1A",
+    track: "rgba(255, 255, 255, 0.18)",
+    disc: "rgba(10, 16, 20, 0.92)",
+    discShadow: "0 0 18px rgba(0, 0, 0, 0.45)",
+  },
+  iconColor: "#F7FF1A",
+  iconBg: "rgba(0, 0, 0, 0.42)",
   textShadow: "0 1px 3px rgba(0, 0, 0, 0.85)",
 } as const;

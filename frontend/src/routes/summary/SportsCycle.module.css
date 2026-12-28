@@ -1,0 +1,533 @@
+/* §4 — all three scenes fill the card; the pitch sits permanently underneath, the court and
+   track are revealed/hidden over it via `clip-path`, animated in lockstep with the wipe. */
+.scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lines {
+  position: absolute;
+  inset: 0;
+  -webkit-mask: linear-gradient(180deg, transparent 0%, #000 22%, #000 60%, transparent 84%);
+  mask: linear-gradient(180deg, transparent 0%, #000 22%, #000 60%, transparent 84%);
+}
+
+/* ---------- §5.1 Football ---------- */
+
+.pitch {
+  background: repeating-linear-gradient(90deg, #1b5a34 0px, #1b5a34 41px, #174f2e 41px, #174f2e 82px);
+}
+
+.touchline {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  right: -20px;
+  bottom: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.62);
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.halfway {
+  position: absolute;
+  left: 336px;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.centerCircle {
+  position: absolute;
+  left: 262px;
+  top: 38px;
+  width: 150px;
+  height: 150px;
+  border: 2px solid rgba(255, 255, 255, 0.62);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.penaltyArea {
+  position: absolute;
+  left: 12px;
+  top: 53px;
+  width: 72px;
+  height: 150px;
+  border: 2px solid rgba(255, 255, 255, 0.62);
+  border-left: none;
+  box-sizing: border-box;
+}
+
+.goalArea {
+  position: absolute;
+  left: 12px;
+  top: 93px;
+  width: 28px;
+  height: 70px;
+  border: 2px solid rgba(255, 255, 255, 0.62);
+  border-left: none;
+  box-sizing: border-box;
+}
+
+.penaltySpot {
+  position: absolute;
+  left: 62px;
+  top: 126px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.penaltyArc {
+  position: absolute;
+  left: 30px;
+  top: 94px;
+  width: 68px;
+  height: 68px;
+  border: 2px solid rgba(255, 255, 255, 0.62);
+  border-radius: 50%;
+  box-sizing: border-box;
+  clip-path: inset(0 0 0 54px);
+}
+
+.ball {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #2a2f35 0 1.6px, rgba(42, 47, 53, 0) 2.2px),
+    radial-gradient(circle at 35% 30%, #ffffff 0%, #e3e7eb 55%, #9aa3ad 100%);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  animation: ball 12s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+
+@keyframes ball {
+  0%,
+  6% {
+    opacity: 0;
+    transform: translate(64px, 150px) rotate(0deg);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(64px, 150px) rotate(0deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(232px, 104px) rotate(540deg);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(232px, 104px) rotate(540deg);
+  }
+  33%,
+  100% {
+    opacity: 0;
+    transform: translate(232px, 104px) rotate(540deg);
+  }
+}
+
+/* ---------- §5.2 Basketball ---------- */
+
+.court {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0px, rgba(0, 0, 0, 0.18) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 22px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, rgba(255, 255, 255, 0) 1px, rgba(255, 255, 255, 0) 9px),
+    linear-gradient(90deg, #7c4b26 0%, #8a552c 50%, #7c4b26 100%);
+  clip-path: inset(0 100% 0 0);
+  animation: courtReveal 12s linear infinite;
+}
+
+@keyframes courtReveal {
+  0%,
+  33.33% {
+    clip-path: inset(0 100% 0 0);
+  }
+  38.33%,
+  71.67% {
+    clip-path: inset(0 0 0 0);
+  }
+  71.68%,
+  100% {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+.paint {
+  position: absolute;
+  left: 12px;
+  top: 92px;
+  width: 104px;
+  height: 72px;
+  background: rgba(13, 22, 29, 0.5);
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-left: none;
+  box-sizing: border-box;
+}
+
+.courtTouchline {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  right: -20px;
+  bottom: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.courtHalfway {
+  position: absolute;
+  left: 336px;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.courtCenterCircle {
+  position: absolute;
+  left: 262px;
+  top: 38px;
+  width: 150px;
+  height: 150px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.freeThrowArc {
+  position: absolute;
+  left: 80px;
+  top: 92px;
+  width: 72px;
+  height: 72px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  box-sizing: border-box;
+  clip-path: inset(0 0 0 36px);
+}
+
+.threePoint {
+  position: absolute;
+  left: -66px;
+  top: 18px;
+  width: 220px;
+  height: 220px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  box-sizing: border-box;
+  clip-path: inset(0 0 0 78px);
+}
+
+.backboard {
+  position: absolute;
+  left: 32px;
+  top: 114px;
+  width: 2px;
+  height: 28px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.hoop {
+  position: absolute;
+  left: 36px;
+  top: 122px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #ff7a1a;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.basketball {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0) 45%, rgba(40, 16, 4, 0.7) 45%, rgba(40, 16, 4, 0.7) 55%, rgba(0, 0, 0, 0) 55%),
+    radial-gradient(circle at 35% 30%, #ffb066 0%, #f07a22 55%, #b4500f 100%);
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  animation: tiro 12s ease-in-out infinite;
+}
+
+@keyframes tiro {
+  0%,
+  41% {
+    opacity: 0;
+    transform: translate(236px, 150px) scale(1);
+  }
+  43% {
+    opacity: 1;
+    transform: translate(236px, 150px) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(140px, 112px) scale(1.7);
+  }
+  57% {
+    opacity: 1;
+    transform: translate(42px, 128px) scale(0.85);
+  }
+  59%,
+  100% {
+    opacity: 0;
+    transform: translate(42px, 128px) scale(0.6);
+  }
+}
+
+/* ---------- §5.3 Motor ---------- */
+
+.track {
+  background:
+    radial-gradient(circle at 337px 113px, #173a24 75px, rgba(23, 58, 36, 0) 75.5px),
+    radial-gradient(circle at 337px 113px, #2c3136 115px, rgba(44, 49, 54, 0) 115.5px),
+    radial-gradient(circle, rgba(214, 196, 160, 0.16) 0 1px, rgba(214, 196, 160, 0) 1.6px) 0 0 / 5px 5px,
+    #1b1e21;
+  clip-path: inset(0 100% 0 0);
+  animation: trackReveal 12s linear infinite;
+}
+
+@keyframes trackReveal {
+  0% {
+    clip-path: inset(0 0 0 0);
+  }
+  5% {
+    clip-path: inset(0 0 0 100%);
+  }
+  5.01%,
+  66.67% {
+    clip-path: inset(0 100% 0 0);
+  }
+  71.67%,
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.straightAsphalt {
+  position: absolute;
+  left: 337px;
+  right: 0;
+  top: -2px;
+  height: 230px;
+  background: #2c3136;
+}
+
+.straightGrass {
+  position: absolute;
+  left: 337px;
+  right: 0;
+  top: 38px;
+  height: 150px;
+  background: #173a24;
+}
+
+.curveKerb {
+  position: absolute;
+  left: 254px;
+  top: 30px;
+  width: 166px;
+  height: 166px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, #e10600 0deg 9deg, #f2f2f2 9deg 18deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 90.4%, #000 90.8%);
+  mask: radial-gradient(circle closest-side, transparent 90.4%, #000 90.8%);
+  clip-path: inset(0 83px 0 0);
+}
+
+.topKerb {
+  position: absolute;
+  left: 337px;
+  right: 0;
+  top: 30px;
+  height: 8px;
+  background: repeating-linear-gradient(90deg, #e10600 0px, #e10600 13px, #f2f2f2 13px, #f2f2f2 26px);
+}
+
+.bottomKerb {
+  position: absolute;
+  left: 337px;
+  right: 0;
+  top: 188px;
+  height: 8px;
+  background: repeating-linear-gradient(90deg, #e10600 0px, #e10600 13px, #f2f2f2 13px, #f2f2f2 26px);
+}
+
+.curveOuterLimit {
+  position: absolute;
+  left: 222px;
+  top: -2px;
+  width: 230px;
+  height: 230px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  box-sizing: border-box;
+  clip-path: inset(0 115px 0 0);
+}
+
+.bottomOuterLimit {
+  position: absolute;
+  left: 337px;
+  right: 0;
+  top: 226px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.tyreWall {
+  position: absolute;
+  left: 189px;
+  top: -35px;
+  width: 296px;
+  height: 296px;
+  border-radius: 50%;
+  border: 8px dotted #07090b;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
+  clip-path: inset(0 148px 0 0);
+}
+
+.tyreWallLine {
+  position: absolute;
+  left: 183px;
+  top: -41px;
+  width: 308px;
+  height: 308px;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  box-sizing: border-box;
+  clip-path: inset(0 154px 0 0);
+}
+
+.carFrame {
+  position: absolute;
+  left: 242px;
+  top: 18px;
+  width: 190px;
+  height: 190px;
+  clip-path: inset(0 95px 0 0);
+}
+
+.car {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(247, 255, 26, 0) 0deg 270deg, rgba(247, 255, 26, 0.95) 356deg, #ffffff 360deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 94%, #000 94.6%, #000 99%, transparent 99.6%);
+  mask: radial-gradient(circle closest-side, transparent 94%, #000 94.6%, #000 99%, transparent 99.6%);
+  animation: coche 2.4s linear infinite;
+}
+
+@keyframes coche {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- §6 Wipe ---------- */
+
+.wipe {
+  position: absolute;
+  top: -20px;
+  bottom: -20px;
+  left: 0;
+  width: 120px;
+  transform: translateX(-170px);
+  animation: wipe 12s linear infinite;
+  pointer-events: none;
+}
+
+.wipe::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: skewX(-18deg);
+  background: linear-gradient(
+    90deg,
+    rgba(247, 255, 26, 0) 0%,
+    #f7ff1a 16%,
+    #f7ff1a 68%,
+    #0d161d 68%,
+    #0d161d 82%,
+    rgba(13, 22, 29, 0) 100%
+  );
+}
+
+@keyframes wipe {
+  0% {
+    transform: translateX(-170px);
+  }
+  5% {
+    transform: translateX(470px);
+  }
+  5.01%,
+  33.33% {
+    transform: translateX(-170px);
+  }
+  38.33% {
+    transform: translateX(470px);
+  }
+  38.34%,
+  66.67% {
+    transform: translateX(-170px);
+  }
+  71.67% {
+    transform: translateX(470px);
+  }
+  71.68%,
+  100% {
+    transform: translateX(-170px);
+  }
+}
+
+/* ---------- §7 Veil ---------- */
+
+.veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 100% at 50% 50%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.45) 100%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 45%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0) 28%);
+}
+
+/* ---------- §9 reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .court,
+  .track {
+    animation: none !important;
+    clip-path: inset(0 100% 0 0) !important;
+  }
+  .wipe {
+    display: none !important;
+  }
+  .ball {
+    animation: none !important;
+    opacity: 1;
+    transform: translate(232px, 104px);
+  }
+  .basketball {
+    animation: none !important;
+    opacity: 0;
+  }
+  .car {
+    animation: none !important;
+    opacity: 0;
+  }
+}

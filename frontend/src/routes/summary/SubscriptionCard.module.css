@@ -335,6 +335,23 @@
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 
+/* Multideporte also sits over moving scenes, same treatment as Miniaturas, plus its own icon
+   badge color. */
+.multideporteFace .iconBadge {
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.multideporteFace .kindLabel,
+.multideporteFace .cycleLabel,
+.multideporteFace .name,
+.multideporteFace .price,
+.multideporteFace .backMultiplier,
+.multideporteFace .date,
+.multideporteFace .priceCaption,
+.multideporteFace .backDetail {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
 .telonCenefa {
   position: absolute;
   left: 0;
@@ -415,7 +432,8 @@
 .nocheBackLabel,
 .cieloBackLabel,
 .televisorBackLabel,
-.miniaturasBackLabel {
+.miniaturasBackLabel,
+.multideporteBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -434,14 +452,16 @@
 .nocheBackLabelText,
 .cieloBackLabelText,
 .televisorBackLabelText,
-.miniaturasBackLabelText {
+.miniaturasBackLabelText,
+.multideporteBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
 }
 
 .televisorBackLabelText,
-.miniaturasBackLabelText {
+.miniaturasBackLabelText,
+.multideporteBackLabelText {
   color: #ffffff;
 }
 

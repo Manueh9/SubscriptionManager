@@ -12,6 +12,7 @@ import {
   CIELO_SKIN,
   getCardSkin,
   MINIATURAS_SKIN,
+  MULTIDEPORTE_SKIN,
   NOCHE_SKIN,
   TELEVISOR_SKIN,
   TELON_SKIN,
@@ -28,6 +29,7 @@ import DaysRing from "./DaysRing";
 import DialTicks from "./DialTicks";
 import DriftingCloud from "./DriftingCloud";
 import NightSky from "./NightSky";
+import SportsCycle from "./SportsCycle";
 import ThumbFeed from "./ThumbFeed";
 import TvScreen from "./TvScreen";
 import VinylDisc from "./VinylDisc";
@@ -199,7 +201,9 @@ export default function SubscriptionCard({
   const isCielo = skin === "cielo";
   const isTelevisor = skin === "televisor";
   const isMiniaturas = skin === "miniaturas";
-  const isSkinned = isTelon || isVinilo || isNoche || isCielo || isTelevisor || isMiniaturas;
+  const isMultideporte = skin === "multideporte";
+  const isSkinned =
+    isTelon || isVinilo || isNoche || isCielo || isTelevisor || isMiniaturas || isMultideporte;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -212,7 +216,9 @@ export default function SubscriptionCard({
             ? TELEVISOR_SKIN.front
             : isMiniaturas
               ? MINIATURAS_SKIN.front
-              : cardBackgroundLayers(expense.kind, expense.accentColor);
+              : isMultideporte
+                ? MULTIDEPORTE_SKIN.front
+                : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -225,7 +231,9 @@ export default function SubscriptionCard({
             ? `${TELEVISOR_SKIN.backOverlay}, ${TELEVISOR_SKIN.front}`
             : isMiniaturas
               ? `${MINIATURAS_SKIN.backOverlay}, ${MINIATURAS_SKIN.front}`
-              : backgroundImage;
+              : isMultideporte
+                ? `${MULTIDEPORTE_SKIN.backOverlay}, ${MULTIDEPORTE_SKIN.front}`
+                : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -238,7 +246,9 @@ export default function SubscriptionCard({
             ? TELEVISOR_SKIN.iconColor
             : isMiniaturas
               ? MINIATURAS_SKIN.iconColor
-              : expense.accentColor;
+              : isMultideporte
+                ? MULTIDEPORTE_SKIN.iconColor
+                : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
@@ -253,7 +263,9 @@ export default function SubscriptionCard({
         ? styles.televisorFace
         : isMiniaturas
           ? styles.miniaturasFace
-          : "";
+          : isMultideporte
+            ? styles.multideporteFace
+            : "";
   const frontFaceClass = isSkinned
     ? `${styles.face} ${styles.skinFace} ${skinFaceExtra}`
     : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
@@ -310,6 +322,11 @@ export default function SubscriptionCard({
                 <ThumbFeed />
                 <div className={styles.glow} />
               </>
+            ) : isMultideporte ? (
+              <>
+                <SportsCycle />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -320,7 +337,7 @@ export default function SubscriptionCard({
               className={
                 isTelon
                   ? styles.telonTopRow
-                  : isVinilo || isNoche || isCielo || isTelevisor || isMiniaturas
+                  : isVinilo || isNoche || isCielo || isTelevisor || isMiniaturas || isMultideporte
                     ? styles.skinTopRow
                     : styles.topRow
               }
@@ -410,6 +427,17 @@ export default function SubscriptionCard({
                   discShadow={MINIATURAS_SKIN.ring.discShadow}
                 />
               </div>
+            ) : isMultideporte ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={MULTIDEPORTE_SKIN.ring.color}
+                  trackColor={MULTIDEPORTE_SKIN.ring.track}
+                  discBackground={MULTIDEPORTE_SKIN.ring.disc}
+                  discShadow={MULTIDEPORTE_SKIN.ring.discShadow}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -465,6 +493,8 @@ export default function SubscriptionCard({
               <TvScreen />
             ) : isMiniaturas ? (
               <ThumbFeed />
+            ) : isMultideporte ? (
+              <SportsCycle />
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -484,7 +514,7 @@ export default function SubscriptionCard({
                 <span className={styles.kindLabel}>Coste anual</span>
                 <p className={styles.backDetail}>{chargesPerYearDetail(expense)}</p>
               </div>
-              {!isVinilo && !isNoche && !isCielo && !isTelevisor && !isMiniaturas && (
+              {!isVinilo && !isNoche && !isCielo && !isTelevisor && !isMiniaturas && !isMultideporte && (
                 <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>
               )}
             </div>
@@ -536,6 +566,15 @@ export default function SubscriptionCard({
                   style={{ background: MINIATURAS_SKIN.ring.disc, boxShadow: MINIATURAS_SKIN.ring.discShadow }}
                 >
                   <span className={styles.miniaturasBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isMultideporte ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.multideporteBackLabel}
+                  style={{ background: MULTIDEPORTE_SKIN.ring.disc, boxShadow: MULTIDEPORTE_SKIN.ring.discShadow }}
+                >
+                  <span className={styles.multideporteBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (
