@@ -318,6 +318,23 @@
   background: rgba(0, 0, 0, 0.5);
 }
 
+/* Miniaturas sits directly over a moving thumbnail feed (no calm background behind it), so it
+   needs its own stronger text shadow and a slightly different icon badge. */
+.miniaturasFace .iconBadge {
+  background: rgba(15, 15, 15, 0.8);
+}
+
+.miniaturasFace .kindLabel,
+.miniaturasFace .cycleLabel,
+.miniaturasFace .name,
+.miniaturasFace .price,
+.miniaturasFace .backMultiplier,
+.miniaturasFace .date,
+.miniaturasFace .priceCaption,
+.miniaturasFace .backDetail {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
 .telonCenefa {
   position: absolute;
   left: 0;
@@ -397,7 +414,8 @@
 .viniloBackLabel,
 .nocheBackLabel,
 .cieloBackLabel,
-.televisorBackLabel {
+.televisorBackLabel,
+.miniaturasBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -415,13 +433,15 @@
 .viniloBackLabelText,
 .nocheBackLabelText,
 .cieloBackLabelText,
-.televisorBackLabelText {
+.televisorBackLabelText,
+.miniaturasBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
 }
 
-.televisorBackLabelText {
+.televisorBackLabelText,
+.miniaturasBackLabelText {
   color: #ffffff;
 }
 

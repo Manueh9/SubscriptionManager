@@ -1,0 +1,64 @@
+.marco {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.grid {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  will-change: transform;
+  animation-name: feed;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes feed {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid {
+    animation: none !important;
+  }
+}
+
+.thumb {
+  position: relative;
+  overflow: hidden;
+}
+
+.duration {
+  position: absolute;
+  right: 4px;
+  bottom: 5px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.watched {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: #ff0033;
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}

@@ -8,7 +8,15 @@ import { Link } from "react-router";
 
 import type { RecurringExpense } from "../../api/types";
 import { cardBackgroundLayers } from "../../lib/cardBackground";
-import { CIELO_SKIN, getCardSkin, NOCHE_SKIN, TELEVISOR_SKIN, TELON_SKIN, VINILO_SKIN } from "../../lib/cardSkins";
+import {
+  CIELO_SKIN,
+  getCardSkin,
+  MINIATURAS_SKIN,
+  NOCHE_SKIN,
+  TELEVISOR_SKIN,
+  TELON_SKIN,
+  VINILO_SKIN,
+} from "../../lib/cardSkins";
 import { chargesPerYearDetail, cycleLabel, isAnnualCycle } from "../../lib/cycle";
 import { withOpacity } from "../../lib/engraving";
 import { formatCurrency, formatShortDate } from "../../lib/format";
@@ -20,6 +28,7 @@ import DaysRing from "./DaysRing";
 import DialTicks from "./DialTicks";
 import DriftingCloud from "./DriftingCloud";
 import NightSky from "./NightSky";
+import ThumbFeed from "./ThumbFeed";
 import TvScreen from "./TvScreen";
 import VinylDisc from "./VinylDisc";
 
@@ -189,7 +198,8 @@ export default function SubscriptionCard({
   const isNoche = skin === "noche";
   const isCielo = skin === "cielo";
   const isTelevisor = skin === "televisor";
-  const isSkinned = isTelon || isVinilo || isNoche || isCielo || isTelevisor;
+  const isMiniaturas = skin === "miniaturas";
+  const isSkinned = isTelon || isVinilo || isNoche || isCielo || isTelevisor || isMiniaturas;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -200,7 +210,9 @@ export default function SubscriptionCard({
           ? CIELO_SKIN.front
           : isTelevisor
             ? TELEVISOR_SKIN.front
-            : cardBackgroundLayers(expense.kind, expense.accentColor);
+            : isMiniaturas
+              ? MINIATURAS_SKIN.front
+              : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -211,7 +223,9 @@ export default function SubscriptionCard({
           ? `${CIELO_SKIN.backOverlay}, ${CIELO_SKIN.front}`
           : isTelevisor
             ? `${TELEVISOR_SKIN.backOverlay}, ${TELEVISOR_SKIN.front}`
-            : backgroundImage;
+            : isMiniaturas
+              ? `${MINIATURAS_SKIN.backOverlay}, ${MINIATURAS_SKIN.front}`
+              : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -222,7 +236,9 @@ export default function SubscriptionCard({
           ? CIELO_SKIN.iconColor
           : isTelevisor
             ? TELEVISOR_SKIN.iconColor
-            : expense.accentColor;
+            : isMiniaturas
+              ? MINIATURAS_SKIN.iconColor
+              : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
@@ -235,7 +251,9 @@ export default function SubscriptionCard({
       ? styles.cieloFace
       : isTelevisor
         ? styles.televisorFace
-        : "";
+        : isMiniaturas
+          ? styles.miniaturasFace
+          : "";
   const frontFaceClass = isSkinned
     ? `${styles.face} ${styles.skinFace} ${skinFaceExtra}`
     : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
@@ -287,6 +305,11 @@ export default function SubscriptionCard({
                 <TvScreen />
                 <div className={styles.glow} />
               </>
+            ) : isMiniaturas ? (
+              <>
+                <ThumbFeed />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -297,7 +320,7 @@ export default function SubscriptionCard({
               className={
                 isTelon
                   ? styles.telonTopRow
-                  : isVinilo || isNoche || isCielo || isTelevisor
+                  : isVinilo || isNoche || isCielo || isTelevisor || isMiniaturas
                     ? styles.skinTopRow
                     : styles.topRow
               }
@@ -376,6 +399,17 @@ export default function SubscriptionCard({
                   }}
                 />
               </div>
+            ) : isMiniaturas ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={MINIATURAS_SKIN.ring.color}
+                  trackColor={MINIATURAS_SKIN.ring.track}
+                  discBackground={MINIATURAS_SKIN.ring.disc}
+                  discShadow={MINIATURAS_SKIN.ring.discShadow}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -429,6 +463,8 @@ export default function SubscriptionCard({
               <CloudField />
             ) : isTelevisor ? (
               <TvScreen />
+            ) : isMiniaturas ? (
+              <ThumbFeed />
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -448,7 +484,7 @@ export default function SubscriptionCard({
                 <span className={styles.kindLabel}>Coste anual</span>
                 <p className={styles.backDetail}>{chargesPerYearDetail(expense)}</p>
               </div>
-              {!isVinilo && !isNoche && !isCielo && !isTelevisor && (
+              {!isVinilo && !isNoche && !isCielo && !isTelevisor && !isMiniaturas && (
                 <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>
               )}
             </div>
@@ -491,6 +527,15 @@ export default function SubscriptionCard({
                     outset={TELEVISOR_SKIN.dial.outset}
                   />
                   <span className={styles.televisorBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isMiniaturas ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.miniaturasBackLabel}
+                  style={{ background: MINIATURAS_SKIN.ring.disc, boxShadow: MINIATURAS_SKIN.ring.discShadow }}
+                >
+                  <span className={styles.miniaturasBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (

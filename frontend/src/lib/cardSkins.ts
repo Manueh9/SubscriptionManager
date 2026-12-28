@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
-export type CardSkin = "default" | "telon" | "vinilo" | "noche" | "cielo" | "televisor";
+export type CardSkin = "default" | "telon" | "vinilo" | "noche" | "cielo" | "televisor" | "miniaturas";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
@@ -14,6 +14,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   "disney-plus": "noche",
   icloud: "cielo",
   "hbo-max": "televisor",
+  "youtube-premium": "miniaturas",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -256,4 +257,89 @@ export const TELEVISOR_SKIN = {
   iconColor: "#EDEDED",
   iconBg: "rgba(0, 0, 0, 0.5)",
   textShadow: "0 1px 2px rgba(0, 0, 0, 0.5)",
+} as const;
+
+// Fixed feed for "Miniaturas" (§5.2) — always the same 25 thumbnails, so the card looks the
+// same every time. `g` indexes MINIATURAS_SKIN.feed.palette, `d` is the duration label, `w` the
+// optional "watched" percentage.
+const FEED_THUMBS = [
+  { g: 4, d: "48:22" },
+  { g: 7, d: "16:41", w: 50 },
+  { g: 1, d: "24:30" },
+  { g: 1, d: "37:15", w: 57 },
+  { g: 6, d: "18:11" },
+  { g: 2, d: "5:08" },
+  { g: 2, d: "9:00" },
+  { g: 3, d: "14:10" },
+  { g: 5, d: "13:34" },
+  { g: 2, d: "45:12" },
+  { g: 4, d: "2:23" },
+  { g: 4, d: "5:21", w: 30 },
+  { g: 5, d: "5:19" },
+  { g: 7, d: "45:20", w: 90 },
+  { g: 2, d: "4:16" },
+  { g: 5, d: "26:01" },
+  { g: 5, d: "25:37" },
+  { g: 0, d: "46:11" },
+  { g: 1, d: "16:59" },
+  { g: 5, d: "33:22" },
+  { g: 7, d: "7:37" },
+  { g: 4, d: "3:27" },
+  { g: 3, d: "22:32" },
+  { g: 5, d: "18:59" },
+  { g: 4, d: "44:20", w: 40 },
+] as const;
+
+// "Miniaturas" — YouTube Premium's own skin (design reference: YouTubeTarjetas.dc.html,
+// variant "03 · Miniaturas"): a slowly-scrolling, tilted grid of video thumbnails behind a
+// darkening veil (ThumbFeed.tsx), identified by the duration labels and "watched" bars rather
+// than YouTube's own logo or play button.
+export const MINIATURAS_SKIN = {
+  // §4 — almost-black, same as YouTube's own dark mode. A flat-color gradient (not a bare hex
+  // string) because `background-image` only accepts images/gradients — see VINILO_SKIN.front's
+  // own comment above for why a plain color here would silently drop the whole declaration.
+  front: "linear-gradient(#0F0F0F, #0F0F0F)",
+  // §7 — one extra darkening layer on top of the same backdrop, for the back face.
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  feed: {
+    left: -60,
+    top: -80,
+    width: 600,
+    height: 460,
+    rotate: -10,
+    columns: 5,
+    thumbW: 104,
+    thumbH: 58,
+    gap: 12,
+    radius: 8,
+    seconds: 40,
+    thumbs: FEED_THUMBS,
+    palette: [
+      ["#5A0A16", "#1E1E1E"],
+      ["#3A3A3A", "#151515"],
+      ["#7A1A10", "#2A0A0A"],
+      ["#24324A", "#0F141E"],
+      ["#4A3A20", "#1A140A"],
+      ["#2E2E2E", "#0F0F0F"],
+      ["#8A0F24", "#2A0610"],
+      ["#1E3A32", "#0A1612"],
+    ],
+    watchedColor: "#FF0033",
+    // §5.3 — darker at the bottom/top (name+price, kind labels) than in the middle, where the
+    // feed should read clearly.
+    veil: "linear-gradient(0deg, rgba(15,15,15,0.95) 0%, rgba(15,15,15,0.55) 40%, rgba(15,15,15,0.35) 70%, rgba(15,15,15,0.7) 100%)",
+  },
+  // §6 — the days ring: red progress, and a disc opaque enough to blot out the feed passing
+  // behind it.
+  ring: {
+    color: "#FF0033",
+    track: "rgba(255, 255, 255, 0.16)",
+    disc: "rgba(15, 15, 15, 0.92)",
+    discShadow: "0 0 18px rgba(0, 0, 0, 0.6)",
+  },
+  iconColor: "#FF0033",
+  iconBg: "rgba(15, 15, 15, 0.8)",
+  // Stronger than the other skins' shared shadow — this skin's text sits directly over the
+  // moving thumbnail feed, not a calmer background.
+  textShadow: "0 1px 3px rgba(0, 0, 0, 0.85)",
 } as const;
