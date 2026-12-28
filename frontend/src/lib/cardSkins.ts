@@ -16,7 +16,8 @@ export type CardSkin =
   | "mosaico"
   | "auriculares"
   | "ventanas"
-  | "torres";
+  | "torres"
+  | "router";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
@@ -40,6 +41,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   audible: "auriculares",
   "microsoft-365": "ventanas",
   luz: "torres",
+  "fibra-movil": "router",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -763,4 +765,62 @@ export const TORRES_SKIN = {
   iconColor: "#F5B437",
   iconBg: "rgba(255, 255, 255, 0.08)",
   iconBorder: "rgba(255, 255, 255, 0.16)",
+} as const;
+
+// §5.3/§10 — the router's four panel LEDs, left to right. "hit" (Fibra) flashes each time a
+// destello arrives (FiberRouter.module.css's `fogonazo` keyframe); "traffic" ones blink their
+// own ragged cycle (`trafico`), each at a different duration/offset so the three never go dark
+// together.
+export const ROUTER_LEDS = [
+  { label: "Fibra", kind: "hit" },
+  { label: "Internet", kind: "traffic", seconds: 1.3, delay: -0.4 },
+  { label: "Wi‑Fi", kind: "traffic", seconds: 1.9, delay: -0.8 },
+  { label: "LAN", kind: "traffic", seconds: 2.6, delay: -1.2 },
+] as const;
+
+// "Fibra al router" — Fibra y móvil's own skin (design reference: FibraMovilTarjetas.dc.html,
+// variant "05 · Fibra al router"), the second utility skin, also applied by catalogId
+// regardless of provider (§10's own note). A yellow fiber cable plugs into a generic white
+// router (FiberRouter.tsx): destellos travel the cable and flash the "Fibra" LED on arrival,
+// while three wifi arcs light up from the inside out above it. No logos, no operator name —
+// the router is deliberately generic (§1's own note).
+export const ROUTER_SKIN = {
+  front: [
+    "radial-gradient(60% 80% at 50% 60%, rgba(200,80,200,0.2) 0%, rgba(200,80,200,0) 70%)",
+    "linear-gradient(135deg, #160D1A 0%, #07050A 100%)",
+  ].join(", "),
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  // §5.1 — the cable's own path, reused both for the stroke and for the destellos' `offset-path`.
+  cable: { d: "M-12 172 C 30 172, 58 146, 84 146", color: "#F2C230", width: 4, shine: "rgba(255,255,255,0.35)" },
+  connector: { x: 95, y: 139, w: 20, h: 14, color: "#3FAF55", boot: "#256B35" },
+  // §5.3 — the router body, its boca (where the connector plugs in), panel, and feet.
+  router: {
+    left: 114,
+    top: 122,
+    width: 156,
+    height: 50,
+    body: "linear-gradient(180deg, #F4F4F6 0%, #D9D9DF 100%)",
+    panel: "linear-gradient(180deg, #2C2933 0%, #1B1920 100%)",
+    led: "#49E28A",
+    ledGlow: "rgba(73,226,138,0.9)",
+    feet: [130, 238],
+  },
+  // §5.2 — three quarter-circle wifi arcs, lighting up small-to-large (inside out).
+  wifi: { cx: 193, cy: 116, radii: [10, 20, 30] as const, color: "#FFFFFF", width: 2.4, seconds: 2.4, step: 0.28 },
+  // §5.4 — two destellos, 1.1s apart (half the duration), so one arrives at the connector every
+  // 1.1s — exactly the Fibra LED's own `fogonazo` cycle (lib/cardSkins.ts § ROUTER_LEDS' own
+  // comment). Keep the two in sync if either duration changes.
+  pulses: { count: 2, seconds: 2.2, glow: "#FF7BF0" },
+  leds: ROUTER_LEDS,
+  // §6 — the days ring: a lighter magenta than the catalog's own #C850C8, so the progress arc
+  // still reads clearly against the dark disc.
+  ring: {
+    color: "#D466D4",
+    track: "rgba(255, 255, 255, 0.14)",
+    disc: "rgba(16, 9, 20, 0.94)",
+    discShadow: "0 0 18px rgba(200, 80, 200, 0.4)",
+  },
+  textShadow: "0 1px 3px rgba(0, 0, 0, 0.55)",
+  iconColor: "#C850C8",
+  iconBg: "rgba(255, 255, 255, 0.06)",
 } as const;

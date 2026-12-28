@@ -19,6 +19,7 @@ import {
   MULTIDEPORTE_SKIN,
   MURO_SKIN,
   NOCHE_SKIN,
+  ROUTER_SKIN,
   TELEVISOR_SKIN,
   TELON_SKIN,
   TORRES_SKIN,
@@ -36,6 +37,7 @@ import ChannelMosaic from "./ChannelMosaic";
 import DaysRing from "./DaysRing";
 import DialTicks from "./DialTicks";
 import DriftingCloud from "./DriftingCloud";
+import FiberRouter from "./FiberRouter";
 import Headphones from "./Headphones";
 import NightSky from "./NightSky";
 import PackingTape from "./PackingTape";
@@ -224,6 +226,7 @@ export default function SubscriptionCard({
   const isAuriculares = skin === "auriculares";
   const isVentanas = skin === "ventanas";
   const isTorres = skin === "torres";
+  const isRouter = skin === "router";
   const isSkinned =
     isTelon ||
     isVinilo ||
@@ -238,7 +241,8 @@ export default function SubscriptionCard({
     isMosaico ||
     isAuriculares ||
     isVentanas ||
-    isTorres;
+    isTorres ||
+    isRouter;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -267,7 +271,9 @@ export default function SubscriptionCard({
                             ? VENTANAS_SKIN.front
                             : isTorres
                               ? TORRES_SKIN.front
-                              : cardBackgroundLayers(expense.kind, expense.accentColor);
+                              : isRouter
+                                ? ROUTER_SKIN.front
+                                : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -296,7 +302,9 @@ export default function SubscriptionCard({
                             ? `${VENTANAS_SKIN.backOverlay}, ${VENTANAS_SKIN.front}`
                             : isTorres
                               ? `${TORRES_SKIN.backOverlay}, ${TORRES_SKIN.front}`
-                              : backgroundImage;
+                              : isRouter
+                                ? `${ROUTER_SKIN.backOverlay}, ${ROUTER_SKIN.front}`
+                                : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -325,7 +333,9 @@ export default function SubscriptionCard({
                             ? VENTANAS_SKIN.iconColor
                             : isTorres
                               ? TORRES_SKIN.iconColor
-                              : expense.accentColor;
+                              : isRouter
+                                ? ROUTER_SKIN.iconColor
+                                : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
@@ -364,7 +374,9 @@ export default function SubscriptionCard({
                   ? styles.ventanasFace
                   : isTorres
                     ? styles.torresFace
-                    : "";
+                    : isRouter
+                      ? styles.routerFace
+                      : "";
   const frontFaceClass = isSkinned
     ? `${styles.face} ${styles.skinFace} ${skinFaceExtra}`
     : `${styles.face} ${isAnnual ? styles.frontAnnual : styles.front}`;
@@ -469,6 +481,11 @@ export default function SubscriptionCard({
                 <div className={styles.skinVeil} style={{ background: TORRES_SKIN.veil }} />
                 <div className={styles.glow} />
               </>
+            ) : isRouter ? (
+              <>
+                <FiberRouter />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -491,7 +508,8 @@ export default function SubscriptionCard({
                       isMosaico ||
                       isAuriculares ||
                       isVentanas ||
-                      isTorres
+                      isTorres ||
+                      isRouter
                     ? styles.skinTopRow
                     : styles.topRow
               }
@@ -669,6 +687,17 @@ export default function SubscriptionCard({
                   discShadow={TORRES_SKIN.ring.discShadow}
                 />
               </div>
+            ) : isRouter ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={ROUTER_SKIN.ring.color}
+                  trackColor={ROUTER_SKIN.ring.track}
+                  discBackground={ROUTER_SKIN.ring.disc}
+                  discShadow={ROUTER_SKIN.ring.discShadow}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -747,7 +776,7 @@ export default function SubscriptionCard({
               <div className={styles.skinVeil} style={{ background: AURICULARES_SKIN.veil }} />
             ) : isVentanas ? null : isTorres ? (
               <PowerLines towers={false} />
-            ) : (
+            ) : isRouter ? null : (
               <>
                 <div className={styles.innerFrame} />
                 <div className={styles.backBand} />
@@ -778,7 +807,8 @@ export default function SubscriptionCard({
                 !isMosaico &&
                 !isAuriculares &&
                 !isVentanas &&
-                !isTorres && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
+                !isTorres &&
+                !isRouter && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
             </div>
             {isVinilo ? (
               <div className={styles.skinRingWrap}>
@@ -900,6 +930,15 @@ export default function SubscriptionCard({
                   style={{ background: TORRES_SKIN.ring.disc, boxShadow: TORRES_SKIN.ring.discShadow }}
                 >
                   <span className={styles.torresBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isRouter ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.routerBackLabel}
+                  style={{ background: ROUTER_SKIN.ring.disc, boxShadow: ROUTER_SKIN.ring.discShadow }}
+                >
+                  <span className={styles.routerBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (

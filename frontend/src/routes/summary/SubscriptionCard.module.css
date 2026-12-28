@@ -393,6 +393,22 @@
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
 }
 
+/* Router (Fibra y móvil) — a soft white-tint icon badge, same treatment as Almacenamiento's. */
+.routerFace .iconBadge {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.routerFace .kindLabel,
+.routerFace .cycleLabel,
+.routerFace .name,
+.routerFace .price,
+.routerFace .backMultiplier,
+.routerFace .date,
+.routerFace .priceCaption,
+.routerFace .backDetail {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
 /* Shared by any skin with a flat darkening overlay on top of its decorations (Caja's vignette,
    Almacenamiento's veil) — just a plain full-bleed layer, background supplied inline per skin. */
 .skinVeil {
@@ -489,7 +505,8 @@
 .mosaicoBackLabel,
 .auricularesBackLabel,
 .ventanasBackLabel,
-.torresBackLabel {
+.torresBackLabel,
+.routerBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -516,7 +533,8 @@
 .mosaicoBackLabelText,
 .auricularesBackLabelText,
 .ventanasBackLabelText,
-.torresBackLabelText {
+.torresBackLabelText,
+.routerBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
@@ -531,7 +549,8 @@
 .mosaicoBackLabelText,
 .auricularesBackLabelText,
 .ventanasBackLabelText,
-.torresBackLabelText {
+.torresBackLabelText,
+.routerBackLabelText {
   color: #ffffff;
 }
 
