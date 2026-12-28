@@ -9,7 +9,6 @@ import { Link } from "react-router";
 import type { RecurringExpense } from "../../api/types";
 import { cardBackgroundLayers } from "../../lib/cardBackground";
 import { chargesPerYearDetail, cycleLabel, isAnnualCycle } from "../../lib/cycle";
-import { EASE_CARD_FLIP } from "../../lib/easing";
 import { withOpacity } from "../../lib/engraving";
 import { formatCurrency, formatShortDate } from "../../lib/format";
 import { kindLabel } from "../../lib/kind";
@@ -75,7 +74,7 @@ export default function SubscriptionCard({
       // First render for this card — nothing to turn through, just show the right one at rest.
       hasShownAFaceRef.current = true;
       showFace(inner, flipped);
-      gsap.set(inner, { scaleX: 1 });
+      gsap.set(inner, { scaleX: 1, rotateY: 0 });
       return;
     }
 
@@ -84,15 +83,36 @@ export default function SubscriptionCard({
       return;
     }
 
-    const halfDuration = 0.225;
-    const timeline = gsap.timeline({ delay });
-    timeline
-      .to(inner, { scaleX: 0, duration: halfDuration, ease: EASE_CARD_FLIP })
-      .call(() => showFace(inner, flipped))
-      .to(inner, { scaleX: 1, duration: halfDuration, ease: EASE_CARD_FLIP });
+    // One single continuous tween, not two stitched together — stitching two eased `.to()`
+    // calls (the previous approach) means each one decelerates to a stop and the next
+    // re-accelerates from rest, which reads as a visible pause right at the turn. Driving a
+    // plain 0→π "angle" with one ease instead, and deriving scaleX/rotateY from it every
+    // frame, never lets the motion's velocity hit zero mid-flip: `scaleX = |cos(angle)|` is
+    // exactly the apparent width of a flat card rotating at a steady rate (so it reads as
+    // genuinely turning, not just squeezing), and `rotateY = turnAngle · sin(angle)` adds the
+    // same small, safe tilt (±25°, nowhere near the ~90° danger zone, even stacked with
+    // `.tilt`'s own ±6.5° hover tilt) without ever stopping to swap signs.
+    const duration = 0.6;
+    const turnAngle = 25;
+    const state = { t: 0 };
+    let faceSwapped = false;
+    const tween = gsap.to(state, {
+      t: 1,
+      duration,
+      delay,
+      ease: "power2.inOut",
+      onUpdate: () => {
+        const angle = state.t * Math.PI;
+        gsap.set(inner, { scaleX: Math.abs(Math.cos(angle)), rotateY: turnAngle * Math.sin(angle) });
+        if (!faceSwapped && state.t >= 0.5) {
+          faceSwapped = true;
+          showFace(inner, flipped);
+        }
+      },
+    });
 
     return () => {
-      timeline.kill();
+      tween.kill();
     };
   }, [flipped, staggerDelay]);
 
