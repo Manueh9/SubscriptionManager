@@ -110,7 +110,6 @@ export default function CategorySunburst({ byKind, period, total }: CategorySunb
     <div className={styles.wrapper}>
       <div className={styles.titleRow}>
         <p className={styles.title}>Por tipo de gasto</p>
-        <p className={styles.note}>anillo exterior: cada gasto</p>
       </div>
       <div className={styles.row}>
         <div className={styles.chartBox}>

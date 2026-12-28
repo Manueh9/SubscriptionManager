@@ -109,7 +109,6 @@ export default function Wallet({ expenses, period }: WalletProps) {
     <div className={styles.wrapper}>
       <div className={styles.header}>
         <p className={styles.title}>Tu cartera</p>
-        <p className={styles.hint}>pulsa una tarjeta para darle la vuelta</p>
       </div>
       {hasEstimates && <p className={styles.estimateNote}>Los importes variables son estimados.</p>}
       {expenses.length === 0 ? (

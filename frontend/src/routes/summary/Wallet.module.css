@@ -20,13 +20,6 @@
   color: var(--color-text);
 }
 
-.hint {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: 13px;
-  color: var(--color-muted);
-}
-
 .estimateNote {
   margin: 0;
   font-family: var(--font-sans);
