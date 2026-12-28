@@ -14,7 +14,8 @@ export type CardSkin =
   | "almacenamiento"
   | "muro"
   | "mosaico"
-  | "auriculares";
+  | "auriculares"
+  | "ventanas";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
@@ -36,6 +37,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   filmin: "muro",
   "movistar-plus": "mosaico",
   audible: "auriculares",
+  "microsoft-365": "ventanas",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -638,4 +640,70 @@ export const AURICULARES_SKIN = {
   },
   iconColor: "#FFB234",
   iconBg: "rgba(255, 255, 255, 0.06)",
+} as const;
+
+// §1/§5.1 — the five cascading windows, in the order they come to the front. File names are
+// generic placeholders (§1's own note: no Word/Excel/PowerPoint/Outlook/OneNote icons or
+// branding — only the title bar's own color and what's drawn inside identify each app).
+export const M365_WINDOWS = [
+  { id: "doc", title: "Carta.docx", color: "#185ABD" },
+  { id: "sheet", title: "Gastos.xlsx", color: "#107C41" },
+  { id: "slides", title: "Ideas.pptx", color: "#C43E1C" },
+  { id: "mail", title: "Bandeja de entrada", color: "#0F6CBD" },
+  { id: "notes", title: "Mis notas", color: "#7719AA" },
+] as const;
+
+// "Ventanas" — Microsoft 365's own skin (design reference: Microsoft365Tarjetas.dc.html,
+// variant "04 · Ventanas"): five desktop windows cascading like Windows' own "Cascade"
+// button, one at a time stepping to the front every 2.4s of a 12s loop, each doing its own
+// small animation while it's there (WindowCascade.tsx). The ring and icon use a neutral blue,
+// since every app color already appears in its own window.
+export const VENTANAS_SKIN = {
+  front: [
+    "radial-gradient(70% 90% at 35% 50%, rgba(122,167,255,0.14) 0%, rgba(122,167,255,0) 70%)",
+    "linear-gradient(135deg, #1A1A1F 0%, #0B0B0E 100%)",
+  ].join(", "),
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  windows: M365_WINDOWS,
+  cascade: {
+    left: 30,
+    top: 62,
+    width: 168,
+    height: 98,
+    radius: 7,
+    titleBarHeight: 15,
+    body: "#FAFAFA",
+    cycleSeconds: 12,
+    stepSeconds: 2.4,
+    // §5.2 — the five cascade slots (front, three receding behind it, one hidden at the
+    // back where an exiting window reappears), used as each window's reduced-motion fallback
+    // pose (the CSS `cascada` keyframe overrides these while animating).
+    slots: {
+      F: { transform: "translate(0px,0px) scale(1)", opacity: 1, filter: "brightness(1)", z: 5 },
+      A: { transform: "translate(18px,-11px) scale(0.92)", opacity: 1, filter: "brightness(0.72)", z: 3 },
+      B: { transform: "translate(36px,-22px) scale(0.84)", opacity: 1, filter: "brightness(0.58)", z: 2 },
+      C: { transform: "translate(54px,-33px) scale(0.76)", opacity: 1, filter: "brightness(0.45)", z: 1 },
+      H: { transform: "translate(66px,-42px) scale(0.7)", opacity: 0, filter: "brightness(0.4)", z: 0 },
+    },
+    // §5.3 — "al cargar, el documento está delante, la hoja en A..." — the slot each window
+    // (by index into M365_WINDOWS) starts in, and reverts to when reduced motion is on.
+    startSlots: ["F", "A", "B", "C", "H"],
+  },
+  taskbar: {
+    left: 44,
+    top: 170,
+    width: 140,
+    height: 20,
+    bg: "rgba(255, 255, 255, 0.06)",
+    border: "rgba(255, 255, 255, 0.1)",
+  },
+  // §6 — the days ring: a neutral blue, not tied to any one app's own color.
+  ring: {
+    color: "#7AA7FF",
+    track: "rgba(255, 255, 255, 0.14)",
+    disc: "rgba(20, 20, 24, 0.94)",
+    discShadow: "0 0 18px rgba(122, 167, 255, 0.3)",
+  },
+  iconColor: "#7AA7FF",
+  iconBg: "rgba(255, 255, 255, 0.07)",
 } as const;

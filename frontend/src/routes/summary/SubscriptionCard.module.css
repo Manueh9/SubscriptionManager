@@ -370,6 +370,11 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
+/* Ventanas' icon badge is also a soft white tint, a touch stronger than Almacenamiento's. */
+.ventanasFace .iconBadge {
+  background: rgba(255, 255, 255, 0.07);
+}
+
 /* Shared by any skin with a flat darkening overlay on top of its decorations (Caja's vignette,
    Almacenamiento's veil) — just a plain full-bleed layer, background supplied inline per skin. */
 .skinVeil {
@@ -464,7 +469,8 @@
 .almacenamientoBackLabel,
 .muroBackLabel,
 .mosaicoBackLabel,
-.auricularesBackLabel {
+.auricularesBackLabel,
+.ventanasBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -489,7 +495,8 @@
 .almacenamientoBackLabelText,
 .muroBackLabelText,
 .mosaicoBackLabelText,
-.auricularesBackLabelText {
+.auricularesBackLabelText,
+.ventanasBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
@@ -502,7 +509,8 @@
 .almacenamientoBackLabelText,
 .muroBackLabelText,
 .mosaicoBackLabelText,
-.auricularesBackLabelText {
+.auricularesBackLabelText,
+.ventanasBackLabelText {
   color: #ffffff;
 }
 

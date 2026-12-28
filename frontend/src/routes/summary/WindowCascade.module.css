@@ -1,0 +1,769 @@
+.stack {
+  position: relative;
+}
+
+/* ---------- §5.1 window shell ---------- */
+
+.window {
+  position: absolute;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #fafafa;
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.3);
+  transform-origin: 50% 50%;
+  animation-name: cascada;
+  animation-duration: 12s;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  animation-iteration-count: infinite;
+  animation-delay: var(--delay);
+}
+
+@keyframes cascada {
+  0%,
+  15% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 1;
+    filter: brightness(1);
+    z-index: 5;
+  }
+  19% {
+    transform: translate(-22px, 18px) scale(0.94);
+    opacity: 0;
+    filter: brightness(1);
+    z-index: 5;
+  }
+  20%,
+  35% {
+    transform: translate(66px, -42px) scale(0.7);
+    opacity: 0;
+    filter: brightness(0.4);
+    z-index: 0;
+  }
+  40%,
+  55% {
+    transform: translate(54px, -33px) scale(0.76);
+    opacity: 1;
+    filter: brightness(0.45);
+    z-index: 1;
+  }
+  60%,
+  75% {
+    transform: translate(36px, -22px) scale(0.84);
+    opacity: 1;
+    filter: brightness(0.58);
+    z-index: 2;
+  }
+  80%,
+  95% {
+    transform: translate(18px, -11px) scale(0.92);
+    opacity: 1;
+    filter: brightness(0.72);
+    z-index: 3;
+  }
+  100% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 1;
+    filter: brightness(1);
+    z-index: 5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .window {
+    animation: none !important;
+  }
+}
+
+.titleBar {
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7px;
+  box-sizing: border-box;
+}
+
+.titleName {
+  font-family: var(--font-sans);
+  font-size: 7.5px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.titleButtons {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.btnMin {
+  width: 6px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.btnMax {
+  width: 5px;
+  height: 5px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+}
+
+.btnClose {
+  position: relative;
+  width: 7px;
+  height: 7px;
+}
+
+.btnClose::before,
+.btnClose::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 7px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.btnClose::before {
+  transform: rotate(45deg);
+}
+
+.btnClose::after {
+  transform: rotate(-45deg);
+}
+
+.body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 15px;
+  bottom: 0;
+  overflow: hidden;
+}
+
+/* ---------- §5.4 Doc ---------- */
+
+.docToolbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 7px;
+  background: #f1f1f1;
+  border-bottom: 1px solid #e1e1e1;
+}
+
+.docTitleBlock {
+  position: absolute;
+  left: 14px;
+  top: 15px;
+  width: 66px;
+  height: 5px;
+  background: #185abd;
+}
+
+.docLine {
+  position: absolute;
+  left: 14px;
+  height: 3px;
+  background: #c9ced8;
+}
+
+.docWriteLine {
+  position: absolute;
+  left: 14px;
+  top: 56px;
+  width: 84px;
+  height: 3px;
+  background: #c9ced8;
+  clip-path: inset(0 100% 0 0);
+  animation-name: escribir;
+  animation-duration: 12s;
+  animation-timing-function: steps(14, end);
+  animation-iteration-count: infinite;
+  animation-delay: var(--delay);
+}
+
+@keyframes escribir {
+  0%,
+  3% {
+    clip-path: inset(0 100% 0 0);
+  }
+  13%,
+  19% {
+    clip-path: inset(0 0 0 0);
+  }
+  20%,
+  100% {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+.docCursor {
+  position: absolute;
+  left: 14px;
+  top: 52px;
+  width: 1.5px;
+  height: 9px;
+  background: #185abd;
+  animation:
+    docCursorMove 12s steps(14, end) infinite var(--delay),
+    docCursorBlink 1s step-end infinite;
+}
+
+@keyframes docCursorMove {
+  0%,
+  3% {
+    transform: translateX(0);
+  }
+  13%,
+  19% {
+    transform: translateX(84px);
+  }
+  20%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes docCursorBlink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docWriteLine {
+    animation: none !important;
+    clip-path: inset(0 0 0 0);
+  }
+  .docCursor {
+    animation: none !important;
+    transform: translateX(84px);
+    opacity: 1;
+  }
+}
+
+/* ---------- §5.4 Sheet ---------- */
+
+.sheetFormulaBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 10px;
+  background: #ffffff;
+  border-bottom: 1px solid #e1e1e1;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 6px;
+  color: #8a8886;
+  padding-left: 3px;
+  box-sizing: border-box;
+  line-height: 10px;
+}
+
+.sheetColHeaders {
+  position: absolute;
+  left: 12px;
+  right: 0;
+  top: 10px;
+  height: 9px;
+  background: #f0f0f0;
+  border-bottom: 1px solid #e1e1e1;
+}
+
+.sheetColB {
+  position: absolute;
+  left: 31px;
+  top: 0;
+  width: 31px;
+  height: 9px;
+  background: #d3ebdd;
+  border-bottom: 2px solid #107c41;
+  box-sizing: border-box;
+}
+
+.sheetRowHeaders {
+  position: absolute;
+  left: 0;
+  top: 19px;
+  bottom: 0;
+  width: 12px;
+  background: #f0f0f0;
+  border-right: 1px solid #e1e1e1;
+}
+
+.sheetGrid {
+  position: absolute;
+  left: 12px;
+  right: 0;
+  top: 19px;
+  bottom: 0;
+  background-image:
+    repeating-linear-gradient(0deg, #e1e1e1 0px, #e1e1e1 1px, transparent 1px, transparent 11px),
+    repeating-linear-gradient(90deg, #e1e1e1 0px, #e1e1e1 1px, transparent 1px, transparent 31px);
+}
+
+.sheetValue {
+  position: absolute;
+  width: 20px;
+  height: 3px;
+  background: #9aa0a8;
+  left: 6px;
+}
+
+.sheetSelection {
+  position: absolute;
+  left: 31px;
+  top: 0;
+  width: 33px;
+  height: 13px;
+  box-sizing: border-box;
+  border: 2px solid #107c41;
+  animation-name: celda;
+  animation-duration: 12s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-delay: var(--delay);
+}
+
+.sheetFillHandle {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 4px;
+  height: 4px;
+  background: #107c41;
+}
+
+@keyframes celda {
+  0%,
+  4% {
+    transform: translateY(0);
+  }
+  7%,
+  10% {
+    transform: translateY(11px);
+  }
+  13%,
+  19% {
+    transform: translateY(22px);
+  }
+  20%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheetSelection {
+    animation: none !important;
+    transform: translateY(22px);
+  }
+}
+
+/* ---------- §5.4 Slides ---------- */
+
+.slidesRail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 34px;
+  background: #f1f1f1;
+}
+
+.slidesThumb {
+  position: absolute;
+  left: 5px;
+  width: 23px;
+  height: 14px;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+.slidesThumbActive {
+  border: 1.5px solid #c43e1c;
+}
+
+.slidesSlide {
+  position: absolute;
+  left: 42px;
+  top: 9px;
+  width: 116px;
+  height: 65px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
+.slidesTitle {
+  position: absolute;
+  left: 8px;
+  top: 7px;
+  width: 70px;
+  height: 5px;
+  background: #c43e1c;
+}
+
+.slidesText {
+  position: absolute;
+  left: 8px;
+  height: 2.5px;
+  width: 60px;
+  background: #d8d6d4;
+}
+
+.slidesBar {
+  position: absolute;
+  bottom: 8px;
+  width: 9px;
+  transform-origin: 50% 100%;
+  animation-name: barras;
+  animation-duration: 12s;
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes barras {
+  0%,
+  3% {
+    transform: scaleY(0);
+  }
+  11%,
+  19% {
+    transform: scaleY(1);
+  }
+  20%,
+  100% {
+    transform: scaleY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slidesBar {
+    animation: none !important;
+    transform: scaleY(1);
+  }
+}
+
+/* ---------- §5.4 Mail ---------- */
+
+.mailList {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 76px;
+  bottom: 0;
+  border-right: 1px solid #e1e1e1;
+  overflow: hidden;
+}
+
+.mailListInner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  animation-name: correo;
+  animation-duration: 12s;
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+  animation-delay: var(--delay);
+}
+
+@keyframes correo {
+  0%,
+  3% {
+    transform: translateY(-15px);
+  }
+  9%,
+  19% {
+    transform: translateY(0);
+  }
+  20%,
+  100% {
+    transform: translateY(-15px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mailListInner {
+    animation: none !important;
+    transform: translateY(0);
+  }
+}
+
+.mailRow {
+  position: relative;
+  height: 15px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-bottom: 1px solid #f1f1f1;
+}
+
+.mailRowNew {
+  background: #eaf3fb;
+}
+
+.mailRowNew::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #0f6cbd;
+}
+
+.mailDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.mailLines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mailLine {
+  height: 2.5px;
+  background: #c8c6c4;
+  border-radius: 1px;
+}
+
+.mailLineDark {
+  background: #323130;
+}
+
+.mailReading {
+  position: absolute;
+  left: 76px;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  padding: 7px 8px;
+  box-sizing: border-box;
+}
+
+.mailSubject {
+  width: 70%;
+  height: 4px;
+  background: #323130;
+  margin-bottom: 5px;
+}
+
+.mailSender {
+  width: 45%;
+  height: 2.5px;
+  background: #c8c6c4;
+  margin-bottom: 4px;
+}
+
+.mailSeparator {
+  height: 1px;
+  background: #edebe9;
+  margin-bottom: 5px;
+}
+
+.mailBody {
+  width: 90%;
+  height: 2.5px;
+  background: #e1dfdd;
+  border-radius: 1px;
+  margin-bottom: 4px;
+}
+
+.mailButton {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 30px;
+  height: 11px;
+  border-radius: 2px;
+  background: #0f6cbd;
+}
+
+/* ---------- §5.4 Notes ---------- */
+
+.notesRail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 30px;
+  background: #f6f1fa;
+}
+
+.notesTab {
+  position: absolute;
+  left: 6px;
+  width: 18px;
+  height: 6px;
+  border-radius: 1px;
+}
+
+.notesHeader {
+  position: absolute;
+  left: 36px;
+  top: 7px;
+  width: 80px;
+  height: 5px;
+  background: #3b3a39;
+}
+
+.notesDate {
+  position: absolute;
+  left: 36px;
+  top: 15px;
+  width: 40px;
+  height: 2.5px;
+  background: #c8c6c4;
+}
+
+.notesSeparator {
+  position: absolute;
+  left: 36px;
+  right: 6px;
+  top: 21px;
+  height: 1px;
+  background: #edebe9;
+}
+
+.notesInk {
+  position: absolute;
+  left: 36px;
+  top: 26px;
+}
+
+.notesInkPath {
+  stroke-dasharray: 160;
+  animation-name: tinta;
+  animation-duration: 12s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-delay: var(--delay);
+}
+
+@keyframes tinta {
+  0%,
+  3% {
+    stroke-dashoffset: 160;
+  }
+  14%,
+  19% {
+    stroke-dashoffset: 0;
+  }
+  20%,
+  100% {
+    stroke-dashoffset: 160;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notesInkPath {
+    animation: none !important;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- §5.5 taskbar ---------- */
+
+.taskbar {
+  position: absolute;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+}
+
+.taskItem {
+  position: relative;
+  width: 11px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chip {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.dot {
+  position: absolute;
+  left: 50%;
+  bottom: 1.5px;
+  width: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.45);
+  transform: translateX(-50%);
+}
+
+.activeBar {
+  position: absolute;
+  left: 50%;
+  bottom: 1.5px;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  filter: brightness(1.35);
+  animation-name: activa;
+  animation-duration: 12s;
+  animation-timing-function: ease;
+  animation-iteration-count: infinite;
+  animation-delay: var(--delay);
+}
+
+@keyframes activa {
+  0%,
+  16% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+  19%,
+  96% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.4);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activeBar {
+    animation: none !important;
+    opacity: 0;
+  }
+  .taskItem:first-child .activeBar {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+}
