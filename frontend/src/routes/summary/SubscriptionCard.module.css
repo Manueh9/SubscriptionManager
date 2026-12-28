@@ -252,11 +252,12 @@
 }
 
 /* Special card skins (lib/cardSkins.ts) — Telón (Netflix), Vinilo (Spotify), Noche estrellada
-   (Disney+). No border, no inner frame, no rosette: each skin's own background/decorations
-   fill the whole card, so `.face` loses its flex/padding layout in favor of absolutely-
-   positioned rows matching each design's exact coordinates. Icon-badge background and text
-   colors are identical across all three, so they're set once here on the shared `.skinFace`;
-   only the icon's own color varies, and that's cheap enough to just set inline per skin. */
+   (Disney+), Cielo de día (iCloud+). No border, no inner frame, no rosette: each skin's own
+   background/decorations fill the whole card, so `.face` loses its flex/padding layout in
+   favor of absolutely-positioned rows matching each design's exact coordinates. Icon-badge
+   background and text colors/shadows are identical across most of them, so they're set once
+   here on the shared `.skinFace`; only the icon's own color varies, cheap enough to set inline
+   per skin, and a couple of skins override the shadow/badge color below via source order. */
 
 .skinFace {
   padding: 0;
@@ -288,6 +289,28 @@
    shared rule above via source order (same selector specificity, declared later). */
 .nocheFace .iconBadge {
   background: rgba(2, 4, 24, 0.5);
+}
+
+/* Cielo de día is the only skin on a bright background, so its icon badge and text shadow both
+   need their own, lighter-reading colors — overriding the shared rules via source order. */
+.cieloFace .iconBadge {
+  background: rgba(6, 24, 60, 0.45);
+}
+
+.cieloFace .kindLabel,
+.cieloFace .cycleLabel,
+.cieloFace .name,
+.cieloFace .price,
+.cieloFace .backMultiplier,
+.cieloFace .date,
+.cieloFace .priceCaption,
+.cieloFace .backDetail {
+  /* A wider, stronger halo than the other skins' shared shadow — the back face's "Coste
+     anual" block sits over the large cloud (§5.2's own left:28/top:62 placement), and white
+     text needs real contrast against a white cloud, not just a soft offset shadow. */
+  text-shadow:
+    0 1px 3px rgba(6, 24, 60, 0.55),
+    0 0 8px rgba(6, 24, 60, 0.5);
 }
 
 .telonCenefa {
@@ -357,7 +380,8 @@
 }
 
 .viniloBackLabel,
-.nocheBackLabel {
+.nocheBackLabel,
+.cieloBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -367,7 +391,8 @@
 }
 
 .viniloBackLabelText,
-.nocheBackLabelText {
+.nocheBackLabelText,
+.cieloBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
@@ -379,4 +404,8 @@
 
 .nocheBackLabelText {
   color: #0a1340;
+}
+
+.cieloBackLabelText {
+  color: #0b3a7a;
 }

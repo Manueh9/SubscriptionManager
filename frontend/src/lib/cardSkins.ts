@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Manuel Garcia Rodriguez
 
-export type CardSkin = "default" | "telon" | "vinilo" | "noche";
+export type CardSkin = "default" | "telon" | "vinilo" | "noche" | "cielo";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
-// gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own skin.
+// gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
+// skin. Keyed by catalogId, not by name or kind — e.g. a bank import tagged generic "apple"
+// (Catalog/catalog.es.json's catch-all for any Apple charge) stays on the default card even if
+// renamed to "iCloud+" by the user; only an expense actually linked to catalogId "icloud" gets it.
 const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   netflix: "telon",
   spotify: "vinilo",
   "disney-plus": "noche",
+  icloud: "cielo",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -185,4 +189,43 @@ export const NOCHE_SKIN = {
   },
   iconColor: "#7FE9FF",
   textShadow: "0 1px 2px rgba(0, 0, 0, 0.5)",
+} as const;
+
+// "Cielo de día" — iCloud+'s own skin (design reference: ICloudTarjetas.dc.html, variant "01 ·
+// Cielo de día"): a daytime blue sky with drifting clouds (DriftingCloud.tsx), the only "day"
+// card in the wallet. The sun-glow sits centered on the ring, not higher up, so the white
+// "mensual" text in the top row stays over deep blue and legible (§4's own note).
+export const CIELO_SKIN = {
+  // §4 — bottom darkening (for the white text), the sun glow behind the ring, and the sky.
+  front: [
+    "linear-gradient(0deg, rgba(6,24,60,0.7) 0%, rgba(6,24,60,0) 45%)",
+    "radial-gradient(45% 60% at 82% 44%, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0) 60%)",
+    "linear-gradient(180deg, #1C64D6 0%, #3B8EF0 55%, #6DB8F7 100%)",
+  ].join(", "),
+  // §7 — one extra darkening layer on top of the same sky, for the back face.
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  // §5.2 — three clouds, back to front, each drifting side to side at its own pace (negative
+  // delays start it mid-drift so the three are never in sync).
+  clouds: [
+    { left: 226, top: 40, w: 74, opacity: 0.9, duration: 14, delay: -3 },
+    { left: 28, top: 62, w: 132, opacity: 1, duration: 11, delay: 0 },
+    { left: 166, top: 116, w: 104, opacity: 0.95, duration: 13, delay: -6 },
+  ],
+  cloudShadow: "drop-shadow(0 8px 10px rgba(8, 40, 110, 0.25))",
+  driftPx: 24,
+  // §6 — the days ring: a white progress arc (reads better on this sky than the accent color
+  // would) around a cloud-white disc, with navy text (white has no contrast on this disc).
+  ring: {
+    color: "#FFFFFF",
+    track: "rgba(10, 40, 110, 0.28)",
+    disc: "radial-gradient(circle at 40% 35%, #FFFFFF 0%, #EAF5FF 60%, #C9E4FF 100%)",
+    glow: "0 0 26px rgba(255, 255, 255, 0.65)",
+    numberColor: "#0B3A7A",
+    unitColor: "rgba(11, 58, 122, 0.8)",
+  },
+  iconColor: "#D6ECFF",
+  iconBg: "rgba(6, 24, 60, 0.45)",
+  // The only skin whose text shadow isn't black — a navy shadow reads better against this
+  // bright sky than the other skins' shared `rgba(0,0,0,0.5)` would.
+  textShadow: "0 1px 2px rgba(6, 24, 60, 0.45)",
 } as const;

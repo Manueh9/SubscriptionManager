@@ -1,0 +1,23 @@
+.cloud {
+  position: absolute;
+  pointer-events: none;
+  animation-name: drift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(calc(var(--drift) * -1px));
+  }
+  to {
+    transform: translateX(calc(var(--drift) * 1px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cloud {
+    animation: none !important;
+  }
+}
