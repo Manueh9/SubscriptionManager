@@ -463,7 +463,8 @@
 .cajaBackLabel,
 .almacenamientoBackLabel,
 .muroBackLabel,
-.mosaicoBackLabel {
+.mosaicoBackLabel,
+.auricularesBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -487,7 +488,8 @@
 .cajaBackLabelText,
 .almacenamientoBackLabelText,
 .muroBackLabelText,
-.mosaicoBackLabelText {
+.mosaicoBackLabelText,
+.auricularesBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
@@ -499,7 +501,8 @@
 .cajaBackLabelText,
 .almacenamientoBackLabelText,
 .muroBackLabelText,
-.mosaicoBackLabelText {
+.mosaicoBackLabelText,
+.auricularesBackLabelText {
   color: #ffffff;
 }
 

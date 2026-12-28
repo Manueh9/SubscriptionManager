@@ -10,6 +10,7 @@ import type { RecurringExpense } from "../../api/types";
 import { cardBackgroundLayers } from "../../lib/cardBackground";
 import {
   ALMACENAMIENTO_SKIN,
+  AURICULARES_SKIN,
   CAJA_SKIN,
   CIELO_SKIN,
   getCardSkin,
@@ -33,6 +34,7 @@ import ChannelMosaic from "./ChannelMosaic";
 import DaysRing from "./DaysRing";
 import DialTicks from "./DialTicks";
 import DriftingCloud from "./DriftingCloud";
+import Headphones from "./Headphones";
 import NightSky from "./NightSky";
 import PackingTape from "./PackingTape";
 import PosterWall from "./PosterWall";
@@ -215,6 +217,7 @@ export default function SubscriptionCard({
   const isAlmacenamiento = skin === "almacenamiento";
   const isMuro = skin === "muro";
   const isMosaico = skin === "mosaico";
+  const isAuriculares = skin === "auriculares";
   const isSkinned =
     isTelon ||
     isVinilo ||
@@ -226,7 +229,8 @@ export default function SubscriptionCard({
     isCaja ||
     isAlmacenamiento ||
     isMuro ||
-    isMosaico;
+    isMosaico ||
+    isAuriculares;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -249,7 +253,9 @@ export default function SubscriptionCard({
                       ? MURO_SKIN.front
                       : isMosaico
                         ? MOSAICO_SKIN.front
-                        : cardBackgroundLayers(expense.kind, expense.accentColor);
+                        : isAuriculares
+                          ? AURICULARES_SKIN.front
+                          : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -272,7 +278,9 @@ export default function SubscriptionCard({
                       ? `${MURO_SKIN.backOverlay}, ${MURO_SKIN.front}`
                       : isMosaico
                         ? `${MOSAICO_SKIN.backOverlay}, ${MOSAICO_SKIN.front}`
-                        : backgroundImage;
+                        : isAuriculares
+                          ? `${AURICULARES_SKIN.backOverlay}, ${AURICULARES_SKIN.front}`
+                          : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -295,7 +303,9 @@ export default function SubscriptionCard({
                       ? MURO_SKIN.iconColor
                       : isMosaico
                         ? MOSAICO_SKIN.iconColor
-                        : expense.accentColor;
+                        : isAuriculares
+                          ? AURICULARES_SKIN.iconColor
+                          : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
@@ -418,6 +428,12 @@ export default function SubscriptionCard({
                 <div className={styles.skinVeil} style={{ background: MOSAICO_SKIN.veil }} />
                 <div className={styles.glow} />
               </>
+            ) : isAuriculares ? (
+              <>
+                <Headphones />
+                <div className={styles.skinVeil} style={{ background: AURICULARES_SKIN.veil }} />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -437,7 +453,8 @@ export default function SubscriptionCard({
                       isCaja ||
                       isAlmacenamiento ||
                       isMuro ||
-                      isMosaico
+                      isMosaico ||
+                      isAuriculares
                     ? styles.skinTopRow
                     : styles.topRow
               }
@@ -582,6 +599,17 @@ export default function SubscriptionCard({
                   discShadow={MOSAICO_SKIN.ring.discShadow}
                 />
               </div>
+            ) : isAuriculares ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={AURICULARES_SKIN.ring.color}
+                  trackColor={AURICULARES_SKIN.ring.track}
+                  discBackground={AURICULARES_SKIN.ring.disc}
+                  discShadow={AURICULARES_SKIN.ring.discShadow}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -654,6 +682,8 @@ export default function SubscriptionCard({
               </>
             ) : isMosaico ? (
               <div className={styles.skinVeil} style={{ background: MOSAICO_SKIN.veil }} />
+            ) : isAuriculares ? (
+              <div className={styles.skinVeil} style={{ background: AURICULARES_SKIN.veil }} />
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -682,7 +712,8 @@ export default function SubscriptionCard({
                 !isCaja &&
                 !isAlmacenamiento &&
                 !isMuro &&
-                !isMosaico && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
+                !isMosaico &&
+                !isAuriculares && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
             </div>
             {isVinilo ? (
               <div className={styles.skinRingWrap}>
@@ -777,6 +808,15 @@ export default function SubscriptionCard({
                   style={{ background: MOSAICO_SKIN.ring.disc, boxShadow: MOSAICO_SKIN.ring.discShadow }}
                 >
                   <span className={styles.mosaicoBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isAuriculares ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.auricularesBackLabel}
+                  style={{ background: AURICULARES_SKIN.ring.disc, boxShadow: AURICULARES_SKIN.ring.discShadow }}
+                >
+                  <span className={styles.auricularesBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (

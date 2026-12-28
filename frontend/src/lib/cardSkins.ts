@@ -13,7 +13,8 @@ export type CardSkin =
   | "caja"
   | "almacenamiento"
   | "muro"
-  | "mosaico";
+  | "mosaico"
+  | "auriculares";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
@@ -34,6 +35,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   "google-one": "almacenamiento",
   filmin: "muro",
   "movistar-plus": "mosaico",
+  audible: "auriculares",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -582,5 +584,58 @@ export const MOSAICO_SKIN = {
     discShadow: "0 0 18px rgba(0, 96, 255, 0.35)",
   },
   iconColor: "#3D86FF",
+  iconBg: "rgba(255, 255, 255, 0.06)",
+} as const;
+
+// "Auriculares" — Audible's own skin (design reference: AudibleTarjetas.dc.html, variant
+// "04 · Auriculares"): a pair of headphones spans the whole card, the days ring standing in
+// for the right earcup (Headphones.tsx draws the headband, left earcup, and sound waves;
+// SubscriptionCard.tsx styles the DaysRing to match the left cup so both read as one pair).
+export const AURICULARES_SKIN = {
+  // §4 — a soft amber glow between the cups, over a near-black base.
+  front: [
+    "radial-gradient(70% 90% at 50% 40%, rgba(255,178,52,0.08) 0%, rgba(255,178,52,0) 70%)",
+    "linear-gradient(135deg, #111318 0%, #000000 100%)",
+  ].join(", "),
+  veil: "linear-gradient(0deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0) 42%)",
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  // §5.1 — the headband arc, from the top of the left cup (73,74) to the right cup/ring
+  // (337,74), passing through its peak around (205,29) — between "SUSCRIPCIÓN" and "mensual".
+  headband: {
+    path: "M73 74 C 73 14, 337 14, 337 74",
+    color: "#1E2128",
+    width: 14,
+    edge: "rgba(255,255,255,0.16)",
+    yoke: "#2A2E36",
+  },
+  // §5.2 — the left (decorative) cup: same body as the ring's own disc, plus a pulsing amber
+  // ring and a speaker grille, so it reads as the ring's twin.
+  leftCup: {
+    left: 24,
+    top: 64,
+    size: 98,
+    body: "radial-gradient(circle at 40% 35%, #2C3038 0%, #121418 70%)",
+    bodyShadow: "0 10px 22px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.1)",
+    ringColor: "#FFB234",
+    ringWidth: 6,
+    ringGlow: "0 0 18px rgba(255,178,52,0.45)",
+    pulseSeconds: 2.4,
+    grille: "repeating-radial-gradient(circle, rgba(255,255,255,0.12) 0 1px, rgba(255,255,255,0) 1px 4px)",
+  },
+  // §5.4 — three sound-wave arcs between the cups, lighting up small-to-large in sequence.
+  waves: [
+    { cx: 138, size: 24, delay: 0 },
+    { cx: 160, size: 40, delay: 0.3 },
+    { cx: 182, size: 56, delay: 0.6 },
+  ],
+  waveColor: "rgba(255, 178, 52, 0.85)",
+  // §6/§5.3 — the days ring, styled to match the left cup's own body exactly.
+  ring: {
+    color: "#FFB234",
+    track: "rgba(255, 255, 255, 0.14)",
+    disc: "radial-gradient(circle at 40% 35%, #2C3038 0%, #121418 70%)",
+    discShadow: "0 10px 22px rgba(0,0,0,0.6), 0 0 18px rgba(255,178,52,0.35)",
+  },
+  iconColor: "#FFB234",
   iconBg: "rgba(255, 255, 255, 0.06)",
 } as const;

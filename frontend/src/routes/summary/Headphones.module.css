@@ -1,0 +1,72 @@
+.headband {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.cupBody {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.cupRing {
+  position: absolute;
+  border-radius: 50%;
+  box-sizing: border-box;
+  animation-name: latido;
+  animation-duration: 2.4s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes latido {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.cupGrille {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.wave {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  opacity: 0.15;
+  animation-name: onda;
+  animation-duration: 1.5s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes onda {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  30% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cupRing {
+    animation: none !important;
+    opacity: 1;
+  }
+  .wave {
+    animation: none !important;
+    opacity: 0.6;
+  }
+}
