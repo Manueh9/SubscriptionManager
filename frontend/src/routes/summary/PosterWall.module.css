@@ -1,0 +1,106 @@
+.frame {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.grid {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  will-change: transform;
+  animation-name: wall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes wall {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid {
+    animation: none !important;
+  }
+}
+
+.poster {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.creditTop {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 6px;
+  height: 2px;
+  border-radius: 1px;
+  opacity: 0.45;
+}
+
+.creditBottom {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 6px;
+  height: 2px;
+  border-radius: 1px;
+  opacity: 0.35;
+}
+
+.title {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 16px;
+  text-align: center;
+  line-height: 1;
+}
+
+.titleAnton {
+  font-family: Anton, "Arial Narrow", Impact, sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.titleFraunces {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 19px;
+}
+
+.decoSun {
+  position: absolute;
+  left: 50%;
+  top: 28px;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border-radius: 50%;
+  opacity: 0.85;
+}
+
+.decoBand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30px;
+  height: 14px;
+  opacity: 0.25;
+}
+
+.decoLine {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 36px;
+  height: 1px;
+  opacity: 0.5;
+}

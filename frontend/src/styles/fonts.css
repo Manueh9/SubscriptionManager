@@ -13,3 +13,9 @@
    only); we don't need the italic or soft/wonk variants this package also offers.
    The package registers the family as "Fraunces Variable" (see tokens.css --font-serif). */
 @import "@fontsource-variable/fraunces/standard.css";
+
+/* Anton (condensed display) — "Muro de carteles" skin (lib/cardSkins.ts § MURO_SKIN) only,
+   for its poster titles. Weight 400, latin + latin-ext subsets only (the "Ñ" in "OTOÑO" needs
+   latin-ext; no vietnamese/extra glyphs are used anywhere). */
+@import "@fontsource/anton/latin-400.css";
+@import "@fontsource/anton/latin-ext-400.css";

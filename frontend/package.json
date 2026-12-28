@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^6.0.0",
+    "@fontsource/anton": "^6.0.1",
     "geist": "^1.10.0",
     "gsap": "^3.15.1",
     "react": "^19.3.1",

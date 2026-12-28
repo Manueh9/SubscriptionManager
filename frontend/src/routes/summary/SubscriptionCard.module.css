@@ -461,7 +461,8 @@
 .miniaturasBackLabel,
 .multideporteBackLabel,
 .cajaBackLabel,
-.almacenamientoBackLabel {
+.almacenamientoBackLabel,
+.muroBackLabel {
   width: 98px;
   height: 98px;
   border-radius: 50%;
@@ -483,7 +484,8 @@
 .miniaturasBackLabelText,
 .multideporteBackLabelText,
 .cajaBackLabelText,
-.almacenamientoBackLabelText {
+.almacenamientoBackLabelText,
+.muroBackLabelText {
   font-family: var(--font-serif);
   font-weight: 300;
   font-size: 34px;
@@ -493,7 +495,8 @@
 .miniaturasBackLabelText,
 .multideporteBackLabelText,
 .cajaBackLabelText,
-.almacenamientoBackLabelText {
+.almacenamientoBackLabelText,
+.muroBackLabelText {
   color: #ffffff;
 }
 

@@ -15,6 +15,7 @@ import {
   getCardSkin,
   MINIATURAS_SKIN,
   MULTIDEPORTE_SKIN,
+  MURO_SKIN,
   NOCHE_SKIN,
   TELEVISOR_SKIN,
   TELON_SKIN,
@@ -32,6 +33,7 @@ import DialTicks from "./DialTicks";
 import DriftingCloud from "./DriftingCloud";
 import NightSky from "./NightSky";
 import PackingTape from "./PackingTape";
+import PosterWall from "./PosterWall";
 import ShippingLabel from "./ShippingLabel";
 import SportsCycle from "./SportsCycle";
 import StorageBar from "./StorageBar";
@@ -209,6 +211,7 @@ export default function SubscriptionCard({
   const isMultideporte = skin === "multideporte";
   const isCaja = skin === "caja";
   const isAlmacenamiento = skin === "almacenamiento";
+  const isMuro = skin === "muro";
   const isSkinned =
     isTelon ||
     isVinilo ||
@@ -218,7 +221,8 @@ export default function SubscriptionCard({
     isMiniaturas ||
     isMultideporte ||
     isCaja ||
-    isAlmacenamiento;
+    isAlmacenamiento ||
+    isMuro;
   const backgroundImage = isTelon
     ? TELON_SKIN.front
     : isVinilo
@@ -237,7 +241,9 @@ export default function SubscriptionCard({
                   ? CAJA_SKIN.front
                   : isAlmacenamiento
                     ? ALMACENAMIENTO_SKIN.front
-                    : cardBackgroundLayers(expense.kind, expense.accentColor);
+                    : isMuro
+                      ? MURO_SKIN.front
+                      : cardBackgroundLayers(expense.kind, expense.accentColor);
   const backBackgroundImage = isTelon
     ? `${TELON_SKIN.backOverlay}, ${TELON_SKIN.front}`
     : isVinilo
@@ -256,7 +262,9 @@ export default function SubscriptionCard({
                   ? `${CAJA_SKIN.backOverlay}, ${CAJA_SKIN.front}`
                   : isAlmacenamiento
                     ? `${ALMACENAMIENTO_SKIN.backOverlay}, ${ALMACENAMIENTO_SKIN.front}`
-                    : backgroundImage;
+                    : isMuro
+                      ? `${MURO_SKIN.backOverlay}, ${MURO_SKIN.front}`
+                      : backgroundImage;
   const iconColor = isTelon
     ? TELON_SKIN.iconColor
     : isVinilo
@@ -275,7 +283,9 @@ export default function SubscriptionCard({
                   ? CAJA_SKIN.iconColor
                   : isAlmacenamiento
                     ? ALMACENAMIENTO_SKIN.iconColor
-                    : expense.accentColor;
+                    : isMuro
+                      ? MURO_SKIN.iconColor
+                      : expense.accentColor;
   const annualBorderColor = withOpacity(expense.accentColor, 0.9);
   const frameColor = withOpacity(expense.accentColor, 0.22);
   const rosetteBackground = `repeating-conic-gradient(${withOpacity(expense.accentColor, 0.35)} 0deg 3deg, transparent 3deg 15deg)`;
@@ -385,6 +395,13 @@ export default function SubscriptionCard({
                 <div className={styles.skinVeil} style={{ background: ALMACENAMIENTO_SKIN.veil }} />
                 <div className={styles.glow} />
               </>
+            ) : isMuro ? (
+              <>
+                <PosterWall />
+                <div className={styles.skinVeil} style={{ background: MURO_SKIN.sideVeil }} />
+                <div className={styles.skinVeil} style={{ background: MURO_SKIN.edgeVeil }} />
+                <div className={styles.glow} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -402,7 +419,8 @@ export default function SubscriptionCard({
                       isMiniaturas ||
                       isMultideporte ||
                       isCaja ||
-                      isAlmacenamiento
+                      isAlmacenamiento ||
+                      isMuro
                     ? styles.skinTopRow
                     : styles.topRow
               }
@@ -525,6 +543,17 @@ export default function SubscriptionCard({
                   discShadow={ALMACENAMIENTO_SKIN.ring.discShadow}
                 />
               </div>
+            ) : isMuro ? (
+              <div className={styles.skinRingWrap}>
+                <DaysRing
+                  progress={expense.cycleProgress ?? 0.04}
+                  days={expense.daysUntilNextCharge ?? 0}
+                  accentColor={MURO_SKIN.ring.color}
+                  trackColor={MURO_SKIN.ring.track}
+                  discBackground={MURO_SKIN.ring.disc}
+                  discShadow={MURO_SKIN.ring.discShadow}
+                />
+              </div>
             ) : (
               <div className={styles.middleRow}>
                 <div className={styles.rosette} style={{ backgroundImage: rosetteBackground }} />
@@ -589,6 +618,12 @@ export default function SubscriptionCard({
               </>
             ) : isAlmacenamiento ? (
               <div className={styles.skinVeil} style={{ background: ALMACENAMIENTO_SKIN.veil }} />
+            ) : isMuro ? (
+              <>
+                <PosterWall />
+                <div className={styles.skinVeil} style={{ background: MURO_SKIN.sideVeil }} />
+                <div className={styles.skinVeil} style={{ background: MURO_SKIN.edgeVeil }} />
+              </>
             ) : (
               <>
                 <div className={styles.innerFrame} />
@@ -615,7 +650,8 @@ export default function SubscriptionCard({
                 !isMiniaturas &&
                 !isMultideporte &&
                 !isCaja &&
-                !isAlmacenamiento && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
+                !isAlmacenamiento &&
+                !isMuro && <p className={`${styles.backMultiplier} tabular-nums`}>×{expense.chargesPerYear}</p>}
             </div>
             {isVinilo ? (
               <div className={styles.skinRingWrap}>
@@ -692,6 +728,15 @@ export default function SubscriptionCard({
                   style={{ background: ALMACENAMIENTO_SKIN.ring.disc, boxShadow: ALMACENAMIENTO_SKIN.ring.discShadow }}
                 >
                   <span className={styles.almacenamientoBackLabelText}>×{expense.chargesPerYear}</span>
+                </div>
+              </div>
+            ) : isMuro ? (
+              <div className={styles.skinRingWrap}>
+                <div
+                  className={styles.muroBackLabel}
+                  style={{ background: MURO_SKIN.ring.disc, boxShadow: MURO_SKIN.ring.discShadow }}
+                >
+                  <span className={styles.muroBackLabelText}>×{expense.chargesPerYear}</span>
                 </div>
               </div>
             ) : (

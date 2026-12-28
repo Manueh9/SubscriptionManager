@@ -11,7 +11,8 @@ export type CardSkin =
   | "miniaturas"
   | "multideporte"
   | "caja"
-  | "almacenamiento";
+  | "almacenamiento"
+  | "muro";
 
 // Decided purely in the frontend, by catalogId — never stored in the database (spec: "Si un
 // gasto no tiene piel, usa 'default'"). Add more entries here as more services get their own
@@ -30,6 +31,7 @@ const SKIN_BY_CATALOG_ID: Partial<Record<string, CardSkin>> = {
   dazn: "multideporte",
   "amazon-prime": "caja",
   "google-one": "almacenamiento",
+  filmin: "muro",
 };
 
 export function getCardSkin(catalogId: string | null): CardSkin {
@@ -491,5 +493,59 @@ export const ALMACENAMIENTO_SKIN = {
     discShadow: "0 0 18px rgba(66, 133, 244, 0.35)",
   },
   iconColor: "#4285F4",
+  iconBg: "rgba(255, 255, 255, 0.06)",
+} as const;
+
+// §5.2/§10 — fixed, invented posters: no real films, images, or people (§1's own note — real
+// poster art would be copyrighted). `font: "anton"` titles are uppercase display type;
+// `"fraunces"` ones reuse the app's own italic serif, already loaded.
+export const FILMIN_POSTERS = [
+  { bg: "linear-gradient(180deg, #1C2B4A 0%, #0B1224 100%)", title: "NOCHE", font: "anton", ink: "#F2EFE6", deco: "sun" },
+  { bg: "linear-gradient(180deg, #E8D9C0 0%, #C9B596 100%)", title: "la isla", font: "fraunces", ink: "#2A2420", deco: "line" },
+  { bg: "linear-gradient(180deg, #7A1E2B 0%, #3A0D16 100%)", title: "EL VIAJE", font: "anton", ink: "#F7E6D0", deco: "none" },
+  { bg: "#F2E14C", title: "OTOÑO", font: "anton", ink: "#1A1A1A", deco: "band" },
+  { bg: "linear-gradient(180deg, #2F4F3E 0%, #15261D 100%)", title: "Luz", font: "fraunces", ink: "#E9F2EA", deco: "sun" },
+  { bg: "#ECE7DF", title: "MAR", font: "anton", ink: "#C9473F", deco: "line" },
+  { bg: "linear-gradient(180deg, #5B3A6E 0%, #24152E 100%)", title: "ellas", font: "fraunces", ink: "#F5D6E6", deco: "none" },
+  { bg: "#141418", title: "FRONTERA", font: "anton", ink: "#00FFA2", deco: "band" },
+  { bg: "linear-gradient(180deg, #9CC3D9 0%, #4D7F9E 100%)", title: "VERANO", font: "anton", ink: "#FFFFFF", deco: "sun" },
+  { bg: "#D96C3B", title: "la casa", font: "fraunces", ink: "#1A0E08", deco: "line" },
+] as const;
+
+// "Muro de carteles" — Filmin's own skin (design reference: FilminTarjetas.dc.html, variant
+// "01 · Muro de carteles"): a slowly-scrolling, tilted wall of invented movie posters
+// (PosterWall.tsx) behind Filmin's own dark-navy veils and mint ring.
+export const MURO_SKIN = {
+  front: "linear-gradient(#03030B, #03030B)",
+  backOverlay: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.28))",
+  wall: {
+    left: -40,
+    top: -80,
+    width: 580,
+    height: 440,
+    rotate: -12,
+    columns: 7,
+    rows: 4,
+    posterW: 62,
+    posterH: 93,
+    gap: 10,
+    radius: 4,
+    seconds: 48,
+    posters: FILMIN_POSTERS,
+  },
+  // §4.3/§4.4 — dark to the left (where the wall is nearly opaque), lighter where the ring
+  // sits, plus top/bottom darkening for the labels and bottom row.
+  sideVeil:
+    "linear-gradient(90deg, rgba(3,3,11,0.97) 0%, rgba(3,3,11,0.88) 34%, rgba(3,3,11,0.42) 68%, rgba(3,3,11,0.58) 100%)",
+  edgeVeil:
+    "linear-gradient(0deg, rgba(3,3,11,0.7) 0%, rgba(3,3,11,0) 42%), linear-gradient(180deg, rgba(3,3,11,0.82) 0%, rgba(3,3,11,0.4) 16%, rgba(3,3,11,0) 32%)",
+  posterFonts: { anton: "Anton, 'Arial Narrow', Impact, sans-serif", fraunces: "var(--font-serif)" },
+  ring: {
+    color: "#00FFA2",
+    track: "rgba(255, 255, 255, 0.14)",
+    disc: "rgba(3, 3, 11, 0.92)",
+    discShadow: "0 0 18px rgba(0, 255, 162, 0.25)",
+  },
+  iconColor: "#00FFA2",
   iconBg: "rgba(255, 255, 255, 0.06)",
 } as const;
